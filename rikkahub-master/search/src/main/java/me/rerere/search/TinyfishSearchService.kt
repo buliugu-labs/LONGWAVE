@@ -1,10 +1,5 @@
 package me.rerere.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -24,18 +19,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 object TinyfishSearchService : SearchService<SearchServiceOptions.TinyfishOptions> {
     override val name: String = "Tinyfish"
-
-    @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://agent.tinyfish.ai/api-keys")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
 
     override fun parameters(options: SearchServiceOptions.TinyfishOptions): InputSchema? =
         InputSchema.Obj(

@@ -1,9 +1,5 @@
 package me.rerere.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -23,16 +19,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 object DoubaoSearchService : SearchService<SearchServiceOptions.DoubaoOptions> {
     override val name: String = "Doubao"
-
-    @Composable
-    override fun Description() {
-        val uriHandler = LocalUriHandler.current
-        TextButton(onClick = {
-            uriHandler.openUri("https://console.volcengine.com/search-infinity/api-key")
-        }) {
-            Text("豆包搜索 API Key")
-        }
-    }
 
     override fun parameters(options: SearchServiceOptions.DoubaoOptions): InputSchema =
         InputSchema.Obj(

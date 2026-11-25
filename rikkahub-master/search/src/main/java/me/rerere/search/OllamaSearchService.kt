@@ -1,10 +1,5 @@
 package me.rerere.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -24,14 +19,6 @@ private const val TAG = "OllamaSearchService"
 
 object OllamaSearchService : SearchService<SearchServiceOptions.OllamaOptions> {
     override val name: String = "Ollama"
-
-    @Composable
-    override fun Description() {
-        val uriHandler = LocalUriHandler.current
-        TextButton(onClick = { uriHandler.openUri("https://ollama.com/settings/keys") }) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
 
     override fun parameters(options: SearchServiceOptions.OllamaOptions): InputSchema? =
         InputSchema.Obj(

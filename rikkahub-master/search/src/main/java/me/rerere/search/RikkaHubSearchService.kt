@@ -1,7 +1,5 @@
 package me.rerere.search
 
-import android.util.Log
-import androidx.compose.runtime.Composable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -21,10 +19,6 @@ private const val TAG = "RikkaHubSearchService"
 
 object RikkaHubSearchService : SearchService<SearchServiceOptions.RikkaHubOptions> {
     override val name: String = "RikkaHub"
-
-    @Composable
-    override fun Description() {
-    }
 
     override fun parameters(options: SearchServiceOptions.RikkaHubOptions): InputSchema? =
         InputSchema.Obj(

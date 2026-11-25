@@ -1,11 +1,5 @@
 package me.rerere.search
 
-import android.util.Log
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -26,18 +20,6 @@ private const val TAG = "LinkUpService"
 
 object LinkUpService : SearchService<SearchServiceOptions.LinkUpOptions> {
     override val name: String = "LinkUp"
-
-    @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://www.linkup.so/")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
 
     override fun parameters(options: SearchServiceOptions.LinkUpOptions): InputSchema? =
         InputSchema.Obj(

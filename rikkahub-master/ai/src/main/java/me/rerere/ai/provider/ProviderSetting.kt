@@ -1,6 +1,5 @@
 package me.rerere.ai.provider
 
-import androidx.compose.runtime.Composable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -57,12 +56,6 @@ sealed class ProviderSetting {
     abstract val customHeaders: List<CustomHeader>
 
     abstract val builtIn: Boolean
-    abstract val description:
-        @Composable()
-        () -> Unit
-    abstract val shortDescription:
-        @Composable()
-        () -> Unit
 
     fun addModel(model: Model): ProviderSetting = copyProvider(models = models + model)
 
@@ -81,8 +74,6 @@ sealed class ProviderSetting {
         models: List<Model> = this.models,
         customHeaders: List<CustomHeader> = this.customHeaders,
         builtIn: Boolean = this.builtIn,
-        description: @Composable (() -> Unit) = this.description,
-        shortDescription: @Composable (() -> Unit) = this.shortDescription,
     ): ProviderSetting
 
     @Serializable
@@ -95,8 +86,6 @@ sealed class ProviderSetting {
         override val quotaQuery: QuotaQuery = QuotaQuery(),
         override val customHeaders: List<CustomHeader> = emptyList(),
         @Transient override val builtIn: Boolean = false,
-        @Transient override val description: @Composable (() -> Unit) = {},
-        @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override var apiKey: String = "",
         override var baseUrl: String = "https://api.openai.com/v1",
         var chatCompletionsPath: String = "/chat/completions",
@@ -113,8 +102,6 @@ sealed class ProviderSetting {
             models: List<Model>,
             customHeaders: List<CustomHeader>,
             builtIn: Boolean,
-            description: @Composable (() -> Unit),
-            shortDescription: @Composable (() -> Unit),
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -123,8 +110,6 @@ sealed class ProviderSetting {
                 models = models,
                 customHeaders = customHeaders,
                 builtIn = builtIn,
-                description = description,
-                shortDescription = shortDescription
             )
         }
     }
@@ -140,8 +125,6 @@ sealed class ProviderSetting {
             QuotaQuery(headers = listOf(CustomHeader("x-goog-api-key", "{{apiKey}}"))),
         override val customHeaders: List<CustomHeader> = emptyList(),
         @Transient override val builtIn: Boolean = false,
-        @Transient override val description: @Composable (() -> Unit) = {},
-        @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override var apiKey: String = "",
         override var baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
         var vertexAI: Boolean = false,
@@ -161,8 +144,6 @@ sealed class ProviderSetting {
             models: List<Model>,
             customHeaders: List<CustomHeader>,
             builtIn: Boolean,
-            description: @Composable (() -> Unit),
-            shortDescription: @Composable (() -> Unit),
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -171,8 +152,6 @@ sealed class ProviderSetting {
                 models = models,
                 customHeaders = customHeaders,
                 builtIn = builtIn,
-                description = description,
-                shortDescription = shortDescription,
             )
         }
     }
@@ -187,8 +166,6 @@ sealed class ProviderSetting {
         override val quotaQuery: QuotaQuery = QuotaQuery(headers = listOf(CustomHeader("x-api-key", "{{apiKey}}"))),
         override val customHeaders: List<CustomHeader> = emptyList(),
         @Transient override val builtIn: Boolean = false,
-        @Transient override val description: @Composable (() -> Unit) = {},
-        @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override var apiKey: String = "",
         override var baseUrl: String = "https://api.anthropic.com/v1",
         var promptCaching: Boolean = false,
@@ -203,8 +180,6 @@ sealed class ProviderSetting {
             models: List<Model>,
             customHeaders: List<CustomHeader>,
             builtIn: Boolean,
-            description: @Composable (() -> Unit),
-            shortDescription: @Composable (() -> Unit),
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -213,8 +188,6 @@ sealed class ProviderSetting {
                 models = models,
                 customHeaders = customHeaders,
                 builtIn = builtIn,
-                description = description,
-                shortDescription = shortDescription,
             )
         }
     }
@@ -254,8 +227,6 @@ sealed class ProviderSetting {
         override val models: List<Model> = emptyList(),
         override val customHeaders: List<CustomHeader> = emptyList(),
         @Transient override val builtIn: Boolean = false,
-        @Transient override val description: @Composable (() -> Unit) = {},
-        @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override val credential: OAuthCredential? = null,
     ) : Account() {
         override fun withCredential(credential: OAuthCredential?): Account = copy(credential = credential)
@@ -267,8 +238,6 @@ sealed class ProviderSetting {
             models: List<Model>,
             customHeaders: List<CustomHeader>,
             builtIn: Boolean,
-            description: @Composable (() -> Unit),
-            shortDescription: @Composable (() -> Unit),
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -277,8 +246,6 @@ sealed class ProviderSetting {
                 models = models,
                 customHeaders = customHeaders,
                 builtIn = builtIn,
-                description = description,
-                shortDescription = shortDescription,
             )
         }
     }
@@ -292,8 +259,6 @@ sealed class ProviderSetting {
         override val models: List<Model> = emptyList(),
         override val customHeaders: List<CustomHeader> = emptyList(),
         @Transient override val builtIn: Boolean = false,
-        @Transient override val description: @Composable (() -> Unit) = {},
-        @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override val credential: OAuthCredential? = null,
     ) : Account() {
         override fun withCredential(credential: OAuthCredential?): Account = copy(credential = credential)
@@ -305,8 +270,6 @@ sealed class ProviderSetting {
             models: List<Model>,
             customHeaders: List<CustomHeader>,
             builtIn: Boolean,
-            description: @Composable (() -> Unit),
-            shortDescription: @Composable (() -> Unit),
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -315,8 +278,6 @@ sealed class ProviderSetting {
                 models = models,
                 customHeaders = customHeaders,
                 builtIn = builtIn,
-                description = description,
-                shortDescription = shortDescription,
             )
         }
     }

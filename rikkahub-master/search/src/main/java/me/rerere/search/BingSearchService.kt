@@ -1,8 +1,5 @@
 package me.rerere.search
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -17,11 +14,6 @@ import java.util.Locale
 
 object BingSearchService : SearchService<SearchServiceOptions.BingLocalOptions> {
     override val name: String = "Bing"
-
-    @Composable
-    override fun Description() {
-        Text(stringResource(R.string.bing_desc))
-    }
 
     override fun parameters(options: SearchServiceOptions.BingLocalOptions): InputSchema? =
         InputSchema.Obj(

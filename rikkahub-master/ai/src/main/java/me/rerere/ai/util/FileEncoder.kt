@@ -1,16 +1,20 @@
 package me.rerere.ai.util
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
-import android.util.Base64
-import android.util.Base64OutputStream
-import androidx.core.net.toUri
+import com.drew.imaging.ImageMetadataReader
+import com.drew.metadata.exif.ExifIFD0Directory
 import me.rerere.ai.ui.UIMessagePart
+import java.awt.Color
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URI
+import java.util.Base64
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 private val supportedTypes = setOf(
@@ -36,26 +40,37 @@ internal enum class ExifTransformType {
     ROTATE_270,
 }
 
+// EXIF Orientation 标准值（与 Android ExifInterface 常量一致）
+private const val EXIF_ORIENTATION_NORMAL = 1
+private const val EXIF_ORIENTATION_FLIP_HORIZONTAL = 2
+private const val EXIF_ORIENTATION_ROTATE_180 = 3
+private const val EXIF_ORIENTATION_FLIP_VERTICAL = 4
+private const val EXIF_ORIENTATION_TRANSPOSE = 5
+private const val EXIF_ORIENTATION_ROTATE_90 = 6
+private const val EXIF_ORIENTATION_TRANSVERSE = 7
+private const val EXIF_ORIENTATION_ROTATE_270 = 8
+
 internal fun mapExifOrientationToTransform(orientation: Int): ExifTransformType = when (orientation) {
-    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> ExifTransformType.FLIP_HORIZONTAL
-    ExifInterface.ORIENTATION_ROTATE_180 -> ExifTransformType.ROTATE_180
-    ExifInterface.ORIENTATION_FLIP_VERTICAL -> ExifTransformType.FLIP_VERTICAL
-    ExifInterface.ORIENTATION_TRANSPOSE -> ExifTransformType.TRANSPOSE
-    ExifInterface.ORIENTATION_ROTATE_90 -> ExifTransformType.ROTATE_90
-    ExifInterface.ORIENTATION_TRANSVERSE -> ExifTransformType.TRANSVERSE
-    ExifInterface.ORIENTATION_ROTATE_270 -> ExifTransformType.ROTATE_270
-    ExifInterface.ORIENTATION_NORMAL,
-    ExifInterface.ORIENTATION_UNDEFINED
-    -> ExifTransformType.NONE
+    EXIF_ORIENTATION_FLIP_HORIZONTAL -> ExifTransformType.FLIP_HORIZONTAL
+    EXIF_ORIENTATION_ROTATE_180 -> ExifTransformType.ROTATE_180
+    EXIF_ORIENTATION_FLIP_VERTICAL -> ExifTransformType.FLIP_VERTICAL
+    EXIF_ORIENTATION_TRANSPOSE -> ExifTransformType.TRANSPOSE
+    EXIF_ORIENTATION_ROTATE_90 -> ExifTransformType.ROTATE_90
+    EXIF_ORIENTATION_TRANSVERSE -> ExifTransformType.TRANSVERSE
+    EXIF_ORIENTATION_ROTATE_270 -> ExifTransformType.ROTATE_270
+    EXIF_ORIENTATION_NORMAL -> ExifTransformType.NONE
 
     else -> ExifTransformType.NONE
 }
+
+/** 从 file:// URL 中取出本地文件路径（Windows 移植：替代 androidx.core.net.toUri） */
+private fun fileUrlToPath(url: String): String? = runCatching { URI(url).path }.getOrNull()
 
 fun UIMessagePart.Image.encodeBase64(withPrefix: Boolean = true): Result<EncodedImage> = runCatching {
     when {
         this.url.startsWith("file://") -> {
             val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+                fileUrlToPath(this.url) ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
             val file = File(filePath)
             if (!file.exists()) {
                 throw IllegalArgumentException("File does not exist: ${this.url}")
@@ -86,7 +101,7 @@ fun UIMessagePart.Video.encodeBase64(withPrefix: Boolean = true): Result<String>
     when {
         this.url.startsWith("file://") -> {
             val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+                fileUrlToPath(this.url) ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
             val file = File(filePath)
             if (!file.exists()) {
                 throw IllegalArgumentException("File does not exist: ${this.url}")
@@ -103,7 +118,7 @@ fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<String>
     when {
         this.url.startsWith("file://") -> {
             val filePath =
-                this.url.toUri().path ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
+                fileUrlToPath(this.url) ?: throw IllegalArgumentException("Invalid file URI: ${this.url}")
             val file = File(filePath)
             if (!file.exists()) {
                 throw IllegalArgumentException("File does not exist: ${this.url}")
@@ -141,98 +156,168 @@ private fun File.compressAndEncode(
 
     val jpegBytes = compressToJpeg(maxDimension = maxDimension, maxPixels = maxPixels, quality = quality)
     ImageEncodeCache.put(cacheKey, jpegBytes)
-    return Pair(Base64.encodeToString(jpegBytes, Base64.NO_WRAP), "image/jpeg")
+    return Pair(Base64.getEncoder().encodeToString(jpegBytes), "image/jpeg")
 }
 
 private fun File.compressToJpeg(maxDimension: Int, maxPixels: Long, quality: Int): ByteArray {
-    // 读取图片尺寸
-    val options = BitmapFactory.Options().apply {
-        inJustDecodeBounds = true
-    }
-    BitmapFactory.decodeFile(absolutePath, options)
+    val (width, height) = readImageSize() ?: throw IllegalArgumentException("Failed to decode image: $absolutePath")
 
     val target = calculateImageTargetSize(
-        width = options.outWidth,
-        height = options.outHeight,
+        width = width,
+        height = height,
         maxDimension = maxDimension,
         maxPixels = maxPixels
     )
-    // 先用 2 的幂次采样省解码内存，但不采到目标以下，剩下的缩放交给 createScaledBitmap
-    options.inSampleSize = calculateImageInSampleSize(
-        width = options.outWidth,
-        height = options.outHeight,
-        targetWidth = target.width,
-        targetHeight = target.height
-    )
-    options.inJustDecodeBounds = false
 
-    val decoded = BitmapFactory.decodeFile(absolutePath, options)
+    val decoded = ImageIO.read(this)
         ?: throw IllegalArgumentException("Failed to decode image: $absolutePath")
-    // 采样后尺寸可能和 outWidth/outHeight 的整除结果差一两像素，以实际解码结果为准
-    val bitmap = if (decoded.width > target.width || decoded.height > target.height) {
-        Bitmap.createScaledBitmap(decoded, target.width, target.height, true).also {
-            if (it !== decoded) decoded.recycle()
-        }
-    } else {
-        decoded
-    }
-    val normalizedBitmap = normalizeByExif(bitmap)
+
+    val scaled = scaleTo(decoded, target.width, target.height)
+    val normalized = normalizeByExif(scaled)
 
     return try {
         val outputStream = ByteArrayOutputStream()
         // 强制使用 JPEG 格式，因为很多提供商不支持 webp
-        check(normalizedBitmap.compress(Bitmap.CompressFormat.JPEG, quality, outputStream)) {
+        check(writeJpeg(normalized, quality, outputStream)) {
             "Failed to compress image: $absolutePath"
         }
         outputStream.toByteArray()
     } finally {
-        if (normalizedBitmap !== bitmap) {
-            normalizedBitmap.recycle()
-        }
-        bitmap.recycle()
+        if (normalized !== scaled) normalized.flush()
+        if (scaled !== decoded) scaled.flush()
     }
 }
 
-private fun File.normalizeByExif(bitmap: Bitmap): Bitmap {
+/** 只读头部取宽高，避免为拿尺寸整图解码 */
+private fun File.readImageSize(): Pair<Int, Int>? = runCatching {
+    ImageIO.createImageInputStream(this).use { stream ->
+        val readers = ImageIO.getImageReaders(stream)
+        if (!readers.hasNext()) return@runCatching null
+        val reader = readers.next()
+        try {
+            reader.setInput(stream)
+            reader.getWidth(0) to reader.getHeight(0)
+        } finally {
+            reader.dispose()
+        }
+    }
+}.getOrNull()
+
+private fun scaleTo(image: BufferedImage, width: Int, height: Int): BufferedImage {
+    if (image.width == width && image.height == height) return image
+
+    var current = image
+    // 逐步减半缩放，双线性下更接近高质量缩小
+    while (current.width / 2 >= width && current.height / 2 >= height) {
+        current = drawScaled(current, max(current.width / 2, width), max(current.height / 2, height))
+    }
+    if (current.width == width && current.height == height) return current
+    return drawScaled(current, width, height)
+}
+
+private fun drawScaled(src: BufferedImage, width: Int, height: Int): BufferedImage {
+    val target = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+    val g: Graphics2D = target.createGraphics()
+    try {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+        g.color = Color.WHITE
+        g.fillRect(0, 0, width, height)
+        g.drawImage(src, 0, 0, width, height, null)
+    } finally {
+        g.dispose()
+    }
+    return target
+}
+
+private fun File.normalizeByExif(image: BufferedImage): BufferedImage {
     val orientation = runCatching {
-        ExifInterface(absolutePath).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL
-        )
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        ImageMetadataReader.readMetadata(this)
+            .getFirstDirectoryOfType(ExifIFD0Directory::class.java)
+            ?.getInt(ExifIFD0Directory.TAG_ORIENTATION)
+    }.getOrNull() ?: EXIF_ORIENTATION_NORMAL
     val transform = mapExifOrientationToTransform(orientation)
-    return applyExifTransform(bitmap, transform)
+    return applyExifTransform(image, transform)
 }
 
-private fun applyExifTransform(bitmap: Bitmap, transform: ExifTransformType): Bitmap {
-    if (transform == ExifTransformType.NONE) return bitmap
+private fun applyExifTransform(image: BufferedImage, transform: ExifTransformType): BufferedImage {
+    if (transform == ExifTransformType.NONE) return image
 
-    val matrix = Matrix()
-    when (transform) {
-        ExifTransformType.NONE -> return bitmap
-        ExifTransformType.FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-        ExifTransformType.ROTATE_180 -> matrix.setRotate(180f)
-        ExifTransformType.FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-        ExifTransformType.TRANSPOSE -> {
-            matrix.setRotate(90f)
-            matrix.postScale(-1f, 1f)
+    val w = image.width
+    val h = image.height
+    val swap = transform == ExifTransformType.TRANSPOSE || transform == ExifTransformType.TRANSVERSE ||
+        transform == ExifTransformType.ROTATE_90 || transform == ExifTransformType.ROTATE_270
+    val target = BufferedImage(
+        if (swap) h else w,
+        if (swap) w else h,
+        BufferedImage.TYPE_INT_RGB,
+    )
+    val g: Graphics2D = target.createGraphics()
+    try {
+        // 通过 AffineTransform 的矩阵分量表达 8 种 EXIF 变换
+        val at = java.awt.geom.AffineTransform()
+        when (transform) {
+            ExifTransformType.NONE -> Unit
+            ExifTransformType.FLIP_HORIZONTAL -> {
+                at.scale(-1.0, 1.0)
+                at.translate(-w.toDouble(), 0.0)
+            }
+            ExifTransformType.ROTATE_180 -> {
+                at.rotate(Math.PI)
+                at.translate(-w.toDouble(), -h.toDouble())
+            }
+            ExifTransformType.FLIP_VERTICAL -> {
+                at.scale(1.0, -1.0)
+                at.translate(0.0, -h.toDouble())
+            }
+            ExifTransformType.TRANSPOSE -> {
+                at.rotate(Math.PI / 2)
+                at.scale(1.0, -1.0)
+            }
+            ExifTransformType.ROTATE_90 -> {
+                at.rotate(Math.PI / 2)
+                at.translate(0.0, -w.toDouble())
+            }
+            ExifTransformType.TRANSVERSE -> {
+                at.rotate(-Math.PI / 2)
+                at.scale(-1.0, 1.0)
+                at.translate(-h.toDouble(), 0.0)
+            }
+            ExifTransformType.ROTATE_270 -> {
+                at.rotate(-Math.PI / 2)
+                at.translate(-h.toDouble(), 0.0)
+            }
         }
-        ExifTransformType.ROTATE_90 -> matrix.setRotate(90f)
-        ExifTransformType.TRANSVERSE -> {
-            matrix.setRotate(270f)
-            matrix.postScale(-1f, 1f)
-        }
-        ExifTransformType.ROTATE_270 -> matrix.setRotate(270f)
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        g.color = Color.WHITE
+        g.fillRect(0, 0, target.width, target.height)
+        g.drawImage(image, at, null)
+    } finally {
+        g.dispose()
     }
+    return target
+}
 
-    return runCatching {
-        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    }.getOrElse { bitmap }
+private fun writeJpeg(image: BufferedImage, quality: Int, out: ByteArrayOutputStream): Boolean {
+    val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+    try {
+        ImageIO.createImageOutputStream(out).use { ios ->
+            writer.output = ios
+            val param = writer.getDefaultWriteParam().apply {
+                setMode(ImageWriteParam.MODE_EXPLICIT)
+                compressionQuality = (quality / 100f).coerceIn(0f, 1f)
+            }
+            writer.write(null, javax.imageio.ImageIOImage(image, null, null), param)
+        }
+    } finally {
+        writer.dispose()
+    }
+    return out.size() > 0
 }
 
 private fun File.encodeToBase64Streaming(): String {
     val byteArrayOutputStream = ByteArrayOutputStream()
-    Base64OutputStream(byteArrayOutputStream, Base64.NO_WRAP).use { base64Stream ->
+    Base64.getEncoder().wrap(byteArrayOutputStream).use { base64Stream ->
         inputStream().use { input ->
             input.copyTo(base64Stream, bufferSize = 8 * 1024)
         }

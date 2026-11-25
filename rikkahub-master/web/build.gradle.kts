@@ -1,12 +1,14 @@
 import org.apache.tools.ant.taskdefs.condition.Os
 
 plugins {
-    id("rikkahub.android.library")
+    id("rikkahub.jvm.library")
 }
 
 val webUiDir = rootProject.layout.projectDirectory.dir("web-ui")
 val webStaticResourcesDir = layout.projectDirectory.dir("src/main/resources/static")
 
+// 构建 web-ui 并把产物复制到 classpath:/static。
+// 一期不挂到 preBuild，避免每次编译都要跑 pnpm；出桌面版发行包时显式执行 :web:buildWebUi。
 val buildWebUi = tasks.register<Exec>("buildWebUi") {
     group = "build"
     description = "Build web-ui and copy its static output into the web module resources."
@@ -33,22 +35,8 @@ val buildWebUi = tasks.register<Exec>("buildWebUi") {
     outputs.dir(webStaticResourcesDir)
 }
 
-android {
-    namespace = "me.rerere.rikkahub.web"
-
-    defaultConfig {
-        minSdk = 24
-    }
-}
-
-tasks.named("preBuild") {
-    dependsOn(buildWebUi)
-}
-
 dependencies {
-    implementation(libs.androidx.core.ktx)
-
-    // ktor server
+    // ktor server（Ktor CIO 为纯 JVM/协程实现）
     implementation(libs.ktor.server.default.headers)
     implementation(libs.ktor.server.conditional.headers)
     implementation(libs.ktor.server.compression)
@@ -62,6 +50,4 @@ dependencies {
     api(libs.ktor.server.cio)
 
     testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
 }

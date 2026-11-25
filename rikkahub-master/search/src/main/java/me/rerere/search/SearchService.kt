@@ -1,7 +1,5 @@
 package me.rerere.search
 
-import android.content.Context
-import androidx.compose.runtime.Composable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -32,9 +30,6 @@ interface SearchService<T : SearchServiceOptions> {
     fun parameters(options: T): InputSchema?
 
     fun scrapingParameters(options: T): InputSchema?
-
-    @Composable
-    fun Description()
 
     suspend fun search(
         params: JsonObject,
@@ -86,9 +81,10 @@ interface SearchService<T : SearchServiceOptions> {
         @Volatile
         internal var keyRoulette: KeyRoulette = KeyRoulette.default()
 
-        fun init(client: OkHttpClient, context: Context? = null) {
+        // Windows 移植：原实现接收 Android Context 用于 KeyRoulette 缓存目录，改为 File
+        fun init(client: OkHttpClient, cacheDir: File? = null) {
             httpClient = client
-            keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
+            keyRoulette = if (cacheDir != null) KeyRoulette.lru(cacheDir) else KeyRoulette.default()
         }
 
         internal val json by lazy {

@@ -1,7 +1,5 @@
 package me.rerere.oauth
 
-import android.content.Context
-import androidx.annotation.StringRes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -19,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -57,62 +56,27 @@ class OAuthLoopbackCallbackServer(
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private var redirectUri: String? = null
 
-    @Volatile
-    private var localizedContext: Context? = null
-
     init {
         require(port in 0..65535) { "非法的 OAuth 回调端口: $port" }
     }
 
     suspend fun openSession(expectedState: String): OAuthLoopbackCallbackSession {
-        return openSession(expectedState, foregroundServiceContext = null)
-    }
-
-    /**
-     * 打开由前台服务保活的授权会话。
-     *
-     * 应在应用仍处于用户可见状态时调用；返回时前台服务已经成功启动，可以安全打开浏览器。
-     */
-    suspend fun openSession(
-        context: Context,
-        expectedState: String,
-    ): OAuthLoopbackCallbackSession {
-        return openSession(expectedState, context.applicationContext)
-    }
-
-    private suspend fun openSession(
-        expectedState: String,
-        foregroundServiceContext: Context?,
-    ): OAuthLoopbackCallbackSession {
         require(expectedState.isNotBlank()) { "OAuth state 不能为空" }
         val registration = CallbackRegistration()
         return lifecycleMutex.withLock {
-            foregroundServiceContext?.let { localizedContext = it }
             check(callbacks.putIfAbsent(expectedState, registration) == null) {
                 "OAuth state 已存在待处理的授权会话"
             }
             try {
                 val uri = ensureStarted()
-                if (foregroundServiceContext != null) {
-                    check(
-                        OAuthCallbackForegroundService.acquire(
-                            context = foregroundServiceContext,
-                            sessionId = expectedState,
-                        )
-                    ) { "无法启动 OAuth 回调前台服务" }
-                }
                 OAuthLoopbackCallbackSession(
                     redirectUri = uri,
                     expectedState = expectedState,
                     callback = registration.result,
-                    foregroundServiceContext = foregroundServiceContext,
                     owner = this,
                 )
             } catch (e: Exception) {
                 callbacks.remove(expectedState, registration)
-                foregroundServiceContext?.let {
-                    OAuthCallbackForegroundService.release(it, expectedState)
-                }
                 stopServerIfIdle()
                 throw e
             }
@@ -196,16 +160,12 @@ class OAuthLoopbackCallbackServer(
     internal suspend fun closeSession(
         expectedState: String,
         callback: CompletableDeferred<OAuthCallback>,
-        foregroundServiceContext: Context?,
     ) {
         lifecycleMutex.withLock {
             callbacks[expectedState]
                 ?.takeIf { it.result === callback }
                 ?.let { callbacks.remove(expectedState, it) }
             callback.cancel()
-            foregroundServiceContext?.let {
-                OAuthCallbackForegroundService.release(it, expectedState)
-            }
             stopServerIfIdle()
         }
     }
@@ -215,7 +175,6 @@ class OAuthLoopbackCallbackServer(
             server?.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 1_000)
             server = null
             redirectUri = null
-            localizedContext = null
         }
     }
 
@@ -233,70 +192,38 @@ class OAuthLoopbackCallbackServer(
         const val LOOPBACK_HOST = "127.0.0.1"
     }
 
+    // Windows 移植：原实现经 Context.getString(R.string.*) 本地化，桌面端直接用英文兜底文案。
     private fun successHtml() = callbackPage(
         tone = "success",
         symbol = "&#10003;",
-        title = localizedString(R.string.oauth_callback_success_title, "Authorization complete"),
-        message = localizedString(
-            R.string.oauth_callback_success_message,
-            "The account has been connected successfully.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_success_hint,
-            "You can close this tab and return to RikkaHub.",
-        ),
+        title = "Authorization complete",
+        message = "The account has been connected successfully.",
+        hint = "You can close this tab and return to RikkaHub.",
     )
 
     private fun errorHtml() = callbackPage(
         tone = "error",
         symbol = "&#10005;",
-        title = localizedString(R.string.oauth_callback_error_title, "Authorization failed"),
-        message = localizedString(
-            R.string.oauth_callback_error_message,
-            "The authorization provider did not approve this request.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_error_hint,
-            "Close this tab and try again from RikkaHub.",
-        ),
+        title = "Authorization failed",
+        message = "The authorization provider did not approve this request.",
+        hint = "Close this tab and try again from RikkaHub.",
     )
 
     private fun invalidCallbackHtml() = callbackPage(
         tone = "warning",
         symbol = "!",
-        title = localizedString(
-            R.string.oauth_callback_invalid_title,
-            "Invalid authorization callback",
-        ),
-        message = localizedString(
-            R.string.oauth_callback_invalid_message,
-            "The authorization callback is missing information or has expired.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_invalid_hint,
-            "Return to RikkaHub and start the authorization again.",
-        ),
+        title = "Invalid authorization callback",
+        message = "The authorization callback is missing information or has expired.",
+        hint = "Return to RikkaHub and start the authorization again.",
     )
 
     private fun callbackAlreadyHandledHtml() = callbackPage(
         tone = "info",
         symbol = "i",
-        title = localizedString(
-            R.string.oauth_callback_handled_title,
-            "Authorization already handled",
-        ),
-        message = localizedString(
-            R.string.oauth_callback_handled_message,
-            "This authorization callback has already been handled.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_handled_hint,
-            "You can safely close this tab and return to RikkaHub.",
-        ),
+        title = "Authorization already handled",
+        message = "This authorization callback has already been handled.",
+        hint = "You can safely close this tab and return to RikkaHub.",
     )
-
-    private fun localizedString(@StringRes resourceId: Int, fallback: String): String =
-        localizedContext?.getString(resourceId) ?: fallback
 
     private fun callbackPage(
         tone: String,
@@ -308,14 +235,7 @@ class OAuthLoopbackCallbackServer(
         val safeTitle = title.escapeHtml()
         val safeMessage = message.escapeHtml()
         val safeHint = hint.escapeHtml()
-        val languageTag = localizedContext
-            ?.resources
-            ?.configuration
-            ?.locales
-            ?.get(0)
-            ?.toLanguageTag()
-            ?.escapeHtml()
-            ?: "en"
+        val languageTag = Locale.getDefault().toLanguageTag().escapeHtml()
         return """
             <!doctype html>
             <html lang="$languageTag">
@@ -437,7 +357,6 @@ class OAuthLoopbackCallbackSession internal constructor(
     val redirectUri: String,
     private val expectedState: String,
     private val callback: CompletableDeferred<OAuthCallback>,
-    private val foregroundServiceContext: Context?,
     private val owner: OAuthLoopbackCallbackServer,
 ) {
     private val closed = AtomicBoolean(false)
@@ -447,7 +366,7 @@ class OAuthLoopbackCallbackSession internal constructor(
 
     suspend fun close() {
         if (closed.compareAndSet(false, true)) {
-            owner.closeSession(expectedState, callback, foregroundServiceContext)
+            owner.closeSession(expectedState, callback)
         }
     }
 }

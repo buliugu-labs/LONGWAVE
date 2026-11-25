@@ -1,6 +1,6 @@
 package me.rerere.ai.util
 
-import android.util.Log
+import me.rerere.ai.util.Log
 import java.io.File
 import java.security.MessageDigest
 

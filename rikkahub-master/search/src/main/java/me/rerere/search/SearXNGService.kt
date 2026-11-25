@@ -1,9 +1,5 @@
 package me.rerere.search
 
-import android.util.Log
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -25,12 +21,6 @@ private const val TAG = "SearXNGService"
 
 object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
     override val name: String = "SearXNG"
-
-    @Composable
-    override fun Description() {
-        Text(stringResource(R.string.searxng_desc_1))
-        Text(stringResource(R.string.searxng_desc_2))
-    }
 
     override fun parameters(options: SearchServiceOptions.SearXNGOptions): InputSchema? =
         InputSchema.Obj(

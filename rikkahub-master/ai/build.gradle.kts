@@ -1,46 +1,17 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
-    id("rikkahub.android.library.compose")
+    id("rikkahub.jvm.library")
     alias(libs.plugins.kotlin.serialization)
 }
 
-android {
-    namespace = "me.rerere.ai"
-
-    buildFeatures {
-        // 请求体日志只在调试构建里打印，靠 BuildConfig.DEBUG 判断
-        buildConfig = true
-    }
-
-    defaultConfig {
-//        externalNativeBuild {
-//            cmake {
-//                cppFlags += listOf("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-//                abiFilters += listOf("arm64-v8a", "x86_64")
-//            }
-//        }
-    }
-
-//    externalNativeBuild {
-//        cmake {
-//            path = file("src/main/cpp/CMakeLists.txt")
-//            version = "3.22.1"
-//        }
-//    }
-    tasks.withType<KotlinCompile>().configureEach {
-        compilerOptions.optIn.add("kotlin.uuid.ExperimentalUuidApi")
-        compilerOptions.optIn.add("kotlin.time.ExperimentalTime")
-    }
+tasks.withType<KotlinCompile>().configureEach {
+    compilerOptions.optIn.add("kotlin.uuid.ExperimentalUuidApi")
+    compilerOptions.optIn.add("kotlin.time.ExperimentalTime")
 }
 
 dependencies {
     implementation(project(":common"))
-
-    // Compose
-    implementation(libs.androidx.core.ktx)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.material3)
 
     // okhttp
     api(libs.okhttp)
@@ -52,9 +23,10 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.datetime)
 
-    // tests
+    // 图片处理（Windows 移植：替代 android.graphics.Bitmap / ExifInterface）
+    implementation(libs.metadata.extractor)
+    runtimeOnly(libs.imageio.webp)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
 }

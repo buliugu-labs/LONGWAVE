@@ -1,8 +1,5 @@
 package me.rerere.search
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import com.dokar.quickjs.quickJs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -20,11 +17,6 @@ import me.rerere.search.SearchService.Companion.json
 
 object CustomJsSearchService : SearchService<SearchServiceOptions.CustomJsOptions> {
     override val name: String = "Custom JS"
-
-    @Composable
-    override fun Description() {
-        Text(stringResource(R.string.custom_js_desc))
-    }
 
     override fun parameters(options: SearchServiceOptions.CustomJsOptions): InputSchema? =
         InputSchema.Obj(
