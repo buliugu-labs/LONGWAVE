@@ -48,6 +48,8 @@ include(":document")
 include(":web")
 include(":mediagen")
 include(":oauth")
+// Windows 移植：app 数据层抽取（JVM）
+include(":core")
 
 // Android 专属，移植一期不参与构建（保留备查）：
 // include(":app")

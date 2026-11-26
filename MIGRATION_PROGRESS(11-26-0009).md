@@ -84,13 +84,34 @@
       - DAO（12 个）/实体（14 个）注解与 suspend/Flow 风格预计原样可用；PagingSource 需确认 room3-paging jvm 变体 + androidx.paging KMP，撞上了再议（可先降 Flow<List>）。
       - 淘汰项：requery sqlite-android（jitpack fork）、libsimple .so、SQLiteConfiguration.openHelperFactory 整套删除。
    - `Conversation.files` 一行改 `List<String>`；`AppDatabaseFactory`/`SQLiteConfiguration` 重做
+
+### 四之二、:core 第一批落地（11-26，编译+冒烟测试已绿）✅
+
+已建 `:core`（`rikkahub.jvm.library` + serialization + ksp，catalog 加 `room3=3.0.3`/`sqlite-bundled=2.7.1`），搬入并适配：14 实体 + 12 DAO + AppDatabase(v34) + 25 AutoMigration(含 4 spec) + 8 手写 Migration + DatabaseMigrationTracker + utils/Json + utils/Log(internal 简版 shim)；`core/schemas` junction 指向 `app/schemas`（保留 34 个上游 schema 做回归）。
+
+- **Room3 落地新发现（补充「四、2」清单）**：
+  ⑥ `@TypeConverter/@TypeConverters` 已删除 → `@ColumnTypeConverter/@ColumnTypeConverters`（方法名随意、object 直接注册；带构造参数才用 `@ProvidedColumnTypeConverter` + `addColumnTypeConverter(instance)`）。这是 AppDatabase 报 `MissingType` 的根因。
+  ⑦ `SQLiteConnection` 无事务 API：Room 自动把迁移包进事务，原 beginTransaction 样板全部删除（`migrations/MigrationConn.kt` 提供 `execSQL/queryRows` 等价样板）。
+  ⑧ `room3-paging` **无 JVM 变体** → 一期删 DAO 的 4 个 PagingSource 方法：ConversationDAO 分页由 WebApi 层 LIMIT/OFFSET 替代；MediaCreationDAO.nodePagingSource→`getNodes(sessionId,limit,offset)`；TranslationHistoryDAO.pagingAll→`getAll()`；GenMediaDAO 用已有 suspend 全量。
+  ⑨ `androidx.sqlite.db.SupportSQLiteDatabase` 在 sqlite **jvm** 变体不存在，迁移签名固定 `suspend fun migrate(db: androidx.sqlite.SQLiteConnection)`（`AutoMigrationSpec.onPostMigrate` 同）。
+  ⑩ 迁移对 app 层模型的依赖最小内联：`Migration_6_7` 用等价 `LegacyMessageNode`（JSON 字段名/顺序一致）；`Migration_27_28` 内联 `PROFILE_PATH="/profile.md"`；`Migration_11_12` 去掉 Android 特有 `SQLiteBlobTooBigException` cursor 窗口分支。`WorkspaceEntity` 删 `me.rerere.workspace.*` helper（字段全字符串，语义不变），`SshWorkspaceSettings/SshHostKey/SshAuthType` 暂内联到 core（workspace 迁移后回接）。
+- **schema 兼容性实证**：Room3 KSP 重跑后 `app/schemas/.../34.json` **未改写**（同内容跳过导出）→ Room3 schema 与 Room 2.8.5 逐字节一致；impl identity `4c94f9b43fb6614c97afcc5e53648650`。
+- **`:core:test` 冒烟绿**（`AppDatabaseSmokeTest`）：`Room.databaseBuilder<AppDatabase>(path).setDriver(BundledSQLiteDriver()).setJournalMode(WAL)` 建库、DAO insert + Flow 查询（含中文）、FTS5 trigram 中文子串 MATCH，Windows JVM 全过。
+- 未动：`AppDatabaseFactory`/`SQLiteConfiguration`（等 `Paths` 抽象）、MessageFtsManager、data/model 其余、datastore。
+
+### 四之三、:core 下一批（建议顺序）
+
+1. `Paths` 抽象 + `AppDatabaseFactory` JVM 版；`SQLiteConfiguration` 删 requery 依赖
+2. `MessageFtsManager`：`simple`→`trigram` 重写（onOpen suspend 化；`simple_query/simple_snippet` → 原生 MATCH + `snippet()`；短查询退化 LIKE；对齐 `FtsMatchQueryTest`）
+3. `data/model` 大头（Conversation/Assistant/Settings 依赖链）+ datastore JVM 化
+4. `StringsProvider`、`FileStore`/Uri→String、service 层、data/ai/transformers
 3. **桌面壳 `:desktop`**：Ktor 起服 + `configureWebApi()` 5 处薄壳修改（见子任务报告 6.1 表格）+ WebView2/Tauri 托盘 + jpackage 出 exe
 4. web-ui 补缺口：提供商/助手 CRUD 页（目前只读）；Mermaid 从 CDN 本地化
 5. 二期再议：workspace→WSL2/SSH 后端、terminal→pty4j(ConPTY)、speech 按需
 
 ## 五、待验证的点 ⚠️
 
-1. ~~Room 3 KMP 坐标/包名~~ → **已验证**（见「四、2」选型结论）。剩余：34 个 schema 迁移链在 Room3 编译器下重生成后与上游 schema JSON 的 diff 回归；`room3-paging` jvm 变体与 `androidx.paging` KMP 兼容性
+1. ~~Room 3 KMP 坐标/包名~~ → **已验证**（见「四、2」「四之二」）。~~34 个 schema 迁移链 diff 回归~~ → **已验证一致**（Room3 未改写 34.json）。剩余：真实 Android v≤33 备份库在桌面端跑迁移链的端到端回归（二期随导入功能做）
 2. DataStore Preferences 的 JVM 版（上游 1.3.0）在 Windows 路径下的行为
 3. `Ktor CIO SSE` 长连接 + web-ui 手写 SSE 解析（带 Authorization 头）桌面浏览器实测
 4. quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral

@@ -24,6 +24,8 @@ retrofit = "3.0.0"
 coil = "3.6.3"
 quickjs = "1.0.15"
 room = "2.8.5"
+room3 = "3.0.3"
+sqlite-bundled = "2.7.1"
 koin-bom = "4.2.2"
 datastore = "1.3.0"
 serialization-json = "1.12.0"
@@ -110,6 +112,10 @@ androidx-room-compiler = { group = "androidx.room", name = "room-compiler", vers
 androidx-room-paging = { group = "androidx.room", name = "room-paging", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+# Windows 移植：Room3（KMP JVM 变体）+ 内嵌 FTS5 的 sqlite-bundled 驱动（见 tools/room3-probe）
+androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
+androidx-sqlite-bundled-jvm = { module = "androidx.sqlite:sqlite-bundled-jvm", version.ref = "sqlite-bundled" }
 androidx-paging-runtime = { group = "androidx.paging", name = "paging-runtime", version.ref = "paging" }
 androidx-paging-compose = { group = "androidx.paging", name = "paging-compose", version.ref = "paging" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
