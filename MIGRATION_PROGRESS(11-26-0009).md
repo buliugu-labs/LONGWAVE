@@ -1,0 +1,105 @@
+# RikkaHub Windows 移植进度日志（A 方案：Ktor 后端 + web-ui + 桌面壳）
+
+> 时间：2026-11-26 00:09 创建；10:50 更新
+> 仓库：`D:\dev\rikkahub`（git 根，代码在 `rikkahub-master/`；**已从 `D:\编程\RIKKAHUB移植` 迁移，勿再用旧路径**，旧目录为残留副本可删）
+> 决策记录：路线 A；功能范围＝核心聊天 + MCP/Skills/联网搜索 + 文档解析 + 图片解析；
+> 同步采用「单一后端」思路，实时同步工具（后端 + 安卓分支）日后在**新项目**做。
+
+## 一、环境与基础
+
+- JDK 21、Node 22、pnpm 12.23（已全局装）；无 Android SDK（一期不构建 Android 模块，无影响）
+- git 仓库已初始化（无远端），每阶段一个 commit，可回退
+- Gradle 9.6 wrapper 已改走 **腾讯云镜像**（`gradle-wrapper.properties`），仓库加了 **阿里云镜像**（`settings.gradle.kts` 与 `build-logic/settings.gradle.kts`），否则下载超时
+- `build.gradle.kts`（根）：spotless 已禁用（依赖不存在的 origin/master 远端）
+- `settings.gradle.kts`：只 include 了 ai/search/common/document/web/mediagen/oauth；app、ui、speech、terminal、workspace、material3 注释保留备查
+
+## 二、已完成 ✅
+
+### build-logic
+- 新增 `JvmLibraryConventionPlugin.kt`（插件 id `rikkahub.jvm.library`）：kotlin("jvm") + Java/Kotlin 目标均锁 17（已修复 JVM target 21/17 不一致问题）+ 注册到 `build-logic/build.gradle.kts`
+- `gradle/libs.versions.toml` 新增：`quickjs-jvm`、`slf4j-simple`、`imageio-webp`(3.12.0)
+
+### common 模块 → JVM
+- `build.gradle.kts` 转 `rikkahub.jvm.library`；删 floatingx/core-ktx/androidTest/Manifest/ExampleUnitTest
+- 删 `common/android/ContextUtil.kt`（仅 app/speech 用）
+- `AcceptLang.kt`：删 `fromAndroid`/`systemLocalesAndroid`（JVM 用 `fromJvmSystem()`）
+- `Logging.kt` 是纯代码，保留（包名仍叫 `me.rerere.common.android`，无害）
+
+### document / mediagen → JVM（零代码改动）
+- 仅换插件、删 Manifest/androidTest/core-ktx。自研 PDF 解析器和 6 家生图厂商适配器直接可编译
+
+### web 模块 → JVM
+- 转插件、删 Manifest；Ktor CIO 纯 JVM 可直接用
+- `buildWebUi`（pnpm 构建 web-ui → `web/src/main/resources/static`）保留但**不再挂 preBuild**，出包时显式跑 `:web:buildWebUi`
+
+### oauth 模块 → JVM
+- 删 `OAuthCallbackForegroundService.kt`、Manifest、res/
+- `OAuthLoopbackCallbackServer.kt`：剥离 Context/StringRes/前台服务保活；HTML 页用英文兜底文案；`languageTag` 改 `Locale.getDefault()`
+- `OAuthAuthorizationLauncher.kt`：重写为 `SystemBrowserOAuthAuthorizationLauncher`（ProcessBuilder 开系统浏览器）
+
+### ai 模块 → JVM
+- 新增 `ai/util/Log.kt`（internal slf4j 门面，签名同 android.util.Log，28 处调用点零改动）
+- 新增 `ai/util/RequestLog.kt` 重写：`BuildConfig.DEBUG` → `-Drikkahub.debug=true` 系统属性
+- `KeyRoulette`：`lru(Context)` → `lru(cacheDir: File)`；`LruKeyRoulette` 改持 File
+- `ProviderManager`/`OpenAI|Google|ClaudeProvider`：构造参数 `context: Context?` → `cacheDir: File?`
+- `ProviderSetting.kt`：删除 `@Composable description/shortDescription`（纯 UI 字段，全链路 5 处）
+- `FileEncoder.kt` 重写：Bitmap/ExifInterface → ImageIO + java.awt（双线性渐进缩放、EXIF 8 种摆正、JPEG 质量参数、webp 解码靠 `imageio-webp` runtime 依赖、HEIC 仍然解码失败=与上游行为一致）
+- `build.gradle.kts` 加 `metadata-extractor`、`imageio-webp`、删 compose/core-ktx/buildConfig
+
+### search 模块 → JVM
+- 脚本批量剥离 21 个文件的 `@Composable fun Description() {...}` 块与 android/androidx import
+- ⚠️ 脚本曾把 `SearchService.kt` 接口的 companion object **误删**（regex 吞到接口闭合括号），已手工重建（search/scrape 声明 + getService + init(client, cacheDir: File?) + httpClient/keyRoulette/json）——**必须 diff 复核**
+- 新增 `search/Log.kt` slf4j 门面（Grok/LinkUp/Perplexity/RikkaHub/SearXNG 5 处 Log 调用）
+- build 转 JVM 插件，quickjs 用 `-jvm` 变体
+
+## 三、已完成 ✅（一期模块全绿）
+
+- 2026-11-26 上午：`gradlew :common:test :document:build :mediagen:build :oauth:test :ai:build :search:test :web:classes` **BUILD SUCCESSFUL**
+  - common/oauth/search/ai 全部单测 0 失败（合计 ~360 用例，含 `FileEncoderExifTransformTest` 6 例、ChatGPT/Claude/Google/OpenAI provider 请求构造测试等）
+  - 本轮修掉的编译错误：ai 两处 `import java.io.File` 重复（Conflicting import）；`FileEncoder.kt` 用对 `javax.imageio.IIOImage`（此前误写 ImageIOImage），JPEG writer 不再 setMode（`JPEGImageWriteParam` 默认即 MODE_EXPLICIT，且 JVM 下 `ImageWriteParam` 无 getMode 配对，Kotlin 合成属性不可用）；document 加 `xmlpull:xmlpull:1.1.3.1` + `kxml2:kxml2:2.3.0`（Android framework 内置 org.xmlpull，JVM 需显式加）；search `SearchService.kt` 手工重建部分补回 `import java.io.File`
+
+## 三之一、踩坑记录：中文路径导致 Gradle 测试 worker 必挂 🚩
+
+- 症状：`:common:test` 报 `Could not execute test class` → 真因 `ClassNotFoundException`，但 class 明明在 `build/classes/kotlin/test`、目录也在 test classpath 上。
+- 根因：**Gradle bug [#30304](https://github.com/gradle/gradle/issues/30304)**。Gradle 把 worker 的 classpath 以 **UTF-8** 写进 `@argfile`（`gradle-worker-classpath*.txt`），而 JDK Windows 原生启动器按 **系统 ANSI 代码页(GBK)** 解析 argfile → 含中文的路径条目乱码 → worker 类加载器找不到类。与配置缓存/JUnit 版本/测试框架选择均无关（已用最小 Java 复现工程证实：UTF-8 argfile 挂，GBK argfile 正常）。
+- 已验证无效的方案：`subst F:`（Gradle canonicalize 会把虚拟盘符解析回真实中文路径）；`-Dfile.encoding=UTF-8`（JDK 读 argfile 不吃此参数，属 by-design）。
+- **最终解法：整个仓库物理迁移到 ASCII 路径 `D:\dev\rikkahub`**（robocopy 镜像 + git log/status 验证完整）。今后凡 fork JVM 子进程传 classpath/路径的场景都受此坑约束，**保持 ASCII 路径**。
+
+## 三之二、遗留 ⚠️
+
+- `search/SearchService.kt` companion object 是手工重建的，编译+测试已绿，仍建议与上游 diff 复核语义。
+
+## 四、下一步（按优先级）
+
+1. **修编译错误** ✅ 已全部完成（见第三节）；下一步直接从 :core 抽取开始
+2. **抽 `:core` 模块（移植主战场）**，把 app 的数据层搬进来（参考子任务分析结论，70% 可直接复制）：
+   - 新建 `core/` + `rikkahub.jvm.library`，从 `app/src/main/java/me/rerere/rikkahub/` 复制：`data/db`(实体+DAO+migrations)、`data/model`、`data/datastore`、`service/ChatService.kt`+`ConversationSession*`、`data/ai/`(transformers+mcp+tools 大部分)、`data/sync`(BackupManager+WebDAV/S3)、`data/remote`、`utils` 纯文件
+   - 三个关键抽象（分析报告估 15-20 个抽象点，先做这三个）：
+     a) `StringsProvider`：ChatService 34 处 + 数据层共 ~80 处 `context.getString(R.string.*)` → 接口或先直接塞英文字面量
+     b) `Paths { dataDir, cacheDir, filesDir }`：替换 ~25 处 Context 注入
+     c) `FileStore`：`FilesManager`(29 处 Uri)/`FileUtils`/`Conversation.files: List<Uri>`→String，Windows 实现=java.io.File
+   - **Room 选型待定**（见待验证 1）：切 Room3-KMP vs 裸 SQLDelight/SQLite-JDBC
+   - `Conversation.files` 一行改 `List<String>`；`AppDatabaseFactory`/`SQLiteConfiguration` 重做
+3. **桌面壳 `:desktop`**：Ktor 起服 + `configureWebApi()` 5 处薄壳修改（见子任务报告 6.1 表格）+ WebView2/Tauri 托盘 + jpackage 出 exe
+4. web-ui 补缺口：提供商/助手 CRUD 页（目前只读）；Mermaid 从 CDN 本地化
+5. 二期再议：workspace→WSL2/SSH 后端、terminal→pty4j(ConPTY)、speech 按需
+
+## 五、待验证的点 ⚠️
+
+1. **Room 3 KMP**：androidx.room3 的 Maven 坐标/注解包名（是否仍 `androidx.room.*`）未确认；上游 Room 2.8.5 的 **34 个 schema 版本迁移链**在 JVM 驱动下要回归。`requery sqlite-android` + **libsimple(jieba) FTS 扩展 Windows 不可用** → 一期降级：去掉自定义 FTS 分词，用 SQLite 内置 unicode61 tokenizer
+2. DataStore Preferences 的 JVM 版（上游 1.3.0）在 Windows 路径下的行为
+3. `Ktor CIO SSE` 长连接 + web-ui 手写 SSE 解析（带 Authorization 头）桌面浏览器实测
+4. quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral
+5. imageio-webp 读 webp、metadata-extractor 读 EXIF 的真实图片单测（可用 ai/src/test 现成语料）
+6. MCP SDK `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4`（jitpack fork）是否有 JVM 产物（app 层用到，抽 core 时会撞上）
+7. `DefaultProviders.kt` 混着 Compose 的提供商默认列表需要拆分（还没动）
+8. ~~中文路径对 Gradle 的影响~~ → **已确认必炸并解决**：见「三之一」，仓库已迁 `D:\dev\rikkahub`。pnpm 构建 web-ui 用 ASCII 路径后理论无碍，出包时再验
+
+## 六、快速恢复现场
+
+```powershell
+cd D:\dev\rikkahub\rikkahub-master
+.\gradlew :common:test :document:build :mediagen:build :oauth:test :ai:build :search:test :web:classes --console=plain
+# 日志: D:\dev\rikkahub\build-modules.log
+# git log 查看阶段提交; 三份上游分析报告（子模块可移植性/数据层耦合/Web架构）的关键结论已浓缩进本文档第四节
+```

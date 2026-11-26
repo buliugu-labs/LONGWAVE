@@ -12,6 +12,7 @@ import java.io.File
 import java.net.URI
 import java.util.Base64
 import javax.imageio.ImageIO
+import javax.imageio.IIOImage
 import javax.imageio.ImageWriteParam
 import kotlin.math.max
 import kotlin.math.min
@@ -299,15 +300,16 @@ private fun applyExifTransform(image: BufferedImage, transform: ExifTransformTyp
 }
 
 private fun writeJpeg(image: BufferedImage, quality: Int, out: ByteArrayOutputStream): Boolean {
-    val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+    val iter = ImageIO.getImageWritersByFormatName("jpeg")
+    if (!iter.hasNext()) return false
+    val writer = iter.next()
     try {
         ImageIO.createImageOutputStream(out).use { ios ->
             writer.output = ios
-            val param = writer.getDefaultWriteParam().apply {
-                setMode(ImageWriteParam.MODE_EXPLICIT)
-                compressionQuality = (quality / 100f).coerceIn(0f, 1f)
-            }
-            writer.write(null, javax.imageio.ImageIOImage(image, null, null), param)
+            // JPEGImageWriteParam 构造时已是 MODE_EXPLICIT，无需再 setMode
+            val param: ImageWriteParam = writer.defaultWriteParam
+            param.compressionQuality = (quality / 100f).coerceIn(0f, 1f)
+            writer.write(null, IIOImage(image, null, null), param)
         }
     } finally {
         writer.dispose()
