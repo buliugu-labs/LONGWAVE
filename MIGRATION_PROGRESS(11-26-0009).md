@@ -119,18 +119,26 @@
   - `ConversationConfig.kt` 暂删 5 个 Settings 扩展（withAssistantUpdate/getStoredAssistantOf/getAssistantOf/getChatModelOf/bindConfig），文件尾有 TODO 标注，随 datastore 批次回迁。
 - 测试：`ModelSerializationTest`（MessageNode 分支/Conversation 含 Document 附件往返+files 字符串化/Assistant 往返/MemoryFile.PROFILE_PATH 与 Migration_27_28 常量一致性）；`:core:test` 及全模块回归（common/oauth/search/ai/core 测试 + document/mediagen 构建 + web classes）BUILD SUCCESSFUL。
 
-### 四之四之一、:core 下一批（建议顺序）
+### 四之五、:core 第四批：datastore/Settings 体系（11-26 续，编译+测试绿）✅
 
-1. **datastore 批次（硬骨头）**：`PreferencesStore`（DataStore Preferences JVM 变体）+ `Settings/SettingsFields/SettingsExt/DefaultSettings/SettingsNormalization`；要处理的纠缠点——`ui.theme.CustomTheme/PresetThemes`（纯数据部分剥出）、`asr/tts` 设置类型（speech 模块，可先剥类型）、`McpServerConfig`（先查 MCP SDK JVM 产物）、`DefaultProviders/RecommendedProviders` 的 Compose 混入（待验证 7）
-2. repository 层（ConversationRepository 等，顺带接 `MessageFtsManager.indexMessages` 的 DTO 映射与 FtsQuery 搜索端点）+ `service/ChatService`+`ConversationSession`
-3. `data/ai/transformers`、`data/sync`（备份）、`FilesManager`/FileStore、`StringsProvider`
-4. WebApi：会话分页 LIMIT/OFFSET 端点；桌面壳 `:desktop`（Ktor 起服 + configureWebApi 薄改 + WebView2/托盘 + jpackage）
+- 搬入 25 个文件：`data/datastore` 8 个（Settings/SettingsFields/SettingsExt/SettingsNormalization/DefaultSettings/DefaultProviders/RecommendedProviders/PreferencesStore）+ `datastore/migration` 6 个（V1–V5 DataMigration + SettingsJsonMigrator，本就 JVM 干净）+ `data/ai/prompts` 7 个 + `data/ai/mcp/McpConfig.kt`(McpServerConfig，只依赖 ai InputSchema) + `data/sync/s3/S3Config.kt` + `ui/theme/CustomTheme.kt`(瘦身版) + speech 模块的 `TTSProviderSetting.kt`/`ASRProviderSetting.kt`（纯 @Serializable 类型，speech 模块本体仍不出货）。
+- ⚠️ 快照不一致发现：app 层的 DefaultProviders/RecommendedProviders/SettingsNormalization 引用 `ProviderSetting.description/shortDescription`（Compose 展示元数据），但本快照 ai 模块的 ProviderSetting 没有这些字段（app 模块被注释出构建，此不一致从未暴露）。core 移植时剥掉这些多行 `description = { }` 实参与 Compose 辅助函数，recommended 分支只剩 builtIn 同步；不影响持久化 JSON。
+- JVM 化细节：`PreferencesStore`：Context→`AppPaths`（磁盘文件保持 Android 同名 `settings.preferences_pb`）、`AppScope`→`CoroutineScope` 注入、Log→core shim；`Settings.themeId` 默认值内联 `DEFAULT_THEME_ID = "sakura"`（= PresetThemes[0].id）；CustomTheme 只留序列化字段（generateColorScheme 留 app 侧）；MemoryPrompts 的 `NEW_FILE_VERSION` 常量内联；Conversation.kt 的内联 DEFAULT_ASSISTANT_ID 改回 import datastore 版。
+- ✅ 待验证点 2 关闭：androidx.datastore-preferences 1.3.0 的 JVM 变体在 Windows 路径下编译+读写测试通过。
+- 测试：`SettingsStoreTest`（空盘首读归一化补齐内置提供商/助手/TTS → update/selectAssistant 落盘 → 无效助手 ID 被 withoutInvalidReferences 回退 → largeStoredFieldsFlow 大字段视图）；`:core:test` 12 例全绿，全模块回归 BUILD SUCCESSFUL。
+
+### 四之五之一、:core 下一批（建议顺序）
+
+1. **repository 层**：ConversationRepository（接 `MessageFtsManager.indexMessages` DTO 映射）/AssistantRepository/FilesManager(FileStore) 等，依赖 AppDatabaseFactory+SettingsStore 已齐
+2. `data/ai/transformers`、`data/skills` 其余、`service/ChatService`+`ConversationSession`（生成主流程，重头戏）
+3. WebApi 补端点（会话分页 LIMIT/OFFSET 等）+ 桌面壳 `:desktop`（Ktor 起服 + configureWebApi 薄改 + WebView2/托盘 + jpackage）
+4. MCP：`McpManager` 等运行时依赖（`McpServerConfig` 类型已入 core），撞 MCP SDK JVM 产物问题（待验证 6）时再处理
 5. web-ui 补缺口（提供商/助手 CRUD、Mermaid 本地化）；二期：workspace→WSL2/SSH、terminal→pty4j、speech 按需
 
 ## 五、待验证的点 ⚠️
 
 1. ~~Room 3 KMP 坐标/包名~~ → **已验证**（见「四、2」「四之二」）。~~34 个 schema 迁移链 diff 回归~~ → **已验证一致**（Room3 未改写 34.json）。剩余：真实 Android v≤33 备份库在桌面端跑迁移链的端到端回归（二期随导入功能做）
-2. DataStore Preferences 的 JVM 版（上游 1.3.0）在 Windows 路径下的行为
+2. ~~DataStore Preferences 的 JVM 版（上游 1.3.0）在 Windows 路径下的行为~~ → **已验证**（`:core` SettingsStoreTest 绿，见「四之五」）
 3. `Ktor CIO SSE` 长连接 + web-ui 手写 SSE 解析（带 Authorization 头）桌面浏览器实测
 4. quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral
 5. imageio-webp 读 webp、metadata-extractor 读 EXIF 的真实图片单测（可用 ai/src/test 现成语料）

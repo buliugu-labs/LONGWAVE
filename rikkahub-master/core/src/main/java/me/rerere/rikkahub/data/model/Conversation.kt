@@ -1,4 +1,5 @@
 package me.rerere.rikkahub.data.model
+import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -10,10 +11,6 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.util.InstantSerializer
 import java.time.Instant
 import kotlin.uuid.Uuid
-
-// Windows 移植：原定义在 datastore 的 DefaultSettings.kt（internal），先内联在这里
-// （值与数据库 assistant_id 列的默认值一致），datastore 迁入 core 后统一回接
-private val DEFAULT_ASSISTANT_ID = Uuid.parse("0950e2dc-9bd5-4801-afa3-aa887aa36b4e")
 
 @Serializable
 data class Conversation(

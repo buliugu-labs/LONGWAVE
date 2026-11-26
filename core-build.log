@@ -1,29 +1,22 @@
-Calculating task graph as configuration cache cannot be reused because file 'core\build.gradle.kts' has changed.
-> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :build-logic:compileKotlin UP-TO-DATE
-> Task :build-logic:compileJava NO-SOURCE
-> Task :build-logic:pluginDescriptors UP-TO-DATE
-> Task :build-logic:processResources UP-TO-DATE
-> Task :build-logic:classes UP-TO-DATE
-> Task :build-logic:jar UP-TO-DATE
-> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Reusing configuration cache.
 > Task :search:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :common:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :mediagen:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :ai:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :common:processResources NO-SOURCE
+> Task :common:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :ai:processResources NO-SOURCE
-> Task :mediagen:processResources NO-SOURCE
+> Task :mediagen:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :search:processResources NO-SOURCE
+> Task :mediagen:processResources NO-SOURCE
+> Task :common:processResources NO-SOURCE
 > Task :common:compileKotlin UP-TO-DATE
 > Task :common:compileJava NO-SOURCE
 > Task :common:classes UP-TO-DATE
 > Task :common:jar UP-TO-DATE
-> Task :mediagen:compileKotlin UP-TO-DATE
 > Task :ai:compileKotlin UP-TO-DATE
-> Task :ai:compileJava NO-SOURCE
+> Task :mediagen:compileKotlin UP-TO-DATE
 > Task :mediagen:compileJava NO-SOURCE
 > Task :mediagen:classes UP-TO-DATE
+> Task :ai:compileJava NO-SOURCE
 > Task :ai:classes UP-TO-DATE
 > Task :ai:jar UP-TO-DATE
 > Task :mediagen:jar UP-TO-DATE
@@ -38,17 +31,32 @@ Calculating task graph as configuration cache cannot be reused because file 'cor
 > Task :core:classes UP-TO-DATE
 > Task :core:kspTestKotlin SKIPPED
 > Task :core:processTestResources NO-SOURCE
-> Task :core:jar
+> Task :core:jar UP-TO-DATE
 
 > Task :core:compileTestKotlin
 w: file:///D:/dev/rikkahub/rikkahub-master/core/src/test/java/me/rerere/rikkahub/data/model/ModelSerializationTest.kt:67:23 This extension is shadowed by a member: 'fun toText(): String' defined in 'me.rerere.ai.ui.UIMessage'.
 
 > Task :core:compileTestJava NO-SOURCE
 > Task :core:testClasses UP-TO-DATE
-> Task :core:test
+
+> Task :core:test FAILED
+
+SettingsStoreTest > loadDefaultsUpdateAndPersist FAILED
+    org.junit.ComparisonFailure at SettingsStoreTest.kt:25
+
+12 tests completed, 1 failed
 
 [Incubating] Problems report is available at: file:///D:/dev/rikkahub/rikkahub-master/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 14s
-17 actionable tasks: 3 executed, 14 up-to-date
-Configuration cache entry stored.
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:test'.
+> There were failing tests. See the report at: file:///D:/dev/rikkahub/rikkahub-master/core/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 13s
+13 actionable tasks: 2 executed, 11 up-to-date
+Configuration cache entry reused.

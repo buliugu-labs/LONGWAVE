@@ -22,6 +22,8 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.datetime)
+    // datastore 1.3.0 是 KMP 库，JVM 变体直接可用（PreferencesStore 用）
+    api(libs.androidx.datastore.preferences)
     // MemoryFile/SkillFrontmatterParser 的 frontmatter 解析
     implementation(libs.snakeyaml)
 
