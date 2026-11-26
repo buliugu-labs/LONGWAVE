@@ -138,13 +138,27 @@
 - 未搬（后续批次）：MediaCreationRepository（Context+FileFolders+Bitmap 文件层，随 mediagen 接线做）、WorkspaceRepository（542 行，深度依赖 workspace 模块的 SSH/PRoot 后端，二期 WSL2 改造时一起做）。
 - 测试：`ConversationRepositoryTest` 端到端（DB+FTS+FilesManager 全链路：含附件 Document 的会话插入/读回/分支 selectIndex、FTS 中文搜索随保存生效、update 后旧内容出索引、hasFileReference、LIMIT/OFFSET 翻页 nextOffset 链、标题搜索分页、删除会话连带文件+登记记录+FTS 清理）。`:core:test` 13 例全绿，全模块回归 BUILD SUCCESSFUL。
 
-### 四之六之一、:core 下一批（建议顺序）
+### 四之七、:core 第六批：生成流程地基（session/转换器/技能）（11-26 续，编译+测试绿）✅
 
-1. **service/ChatService + ConversationSession**（生成主流程，repository 地基已齐）+ `data/ai/transformers`
-2. WebApi：把 ConversationRepository 的分页/搜索接进 :web 端点；桌面壳 `:desktop`（Ktor 起服 + configureWebApi 薄改 + WebView2/托盘 + jpackage）
-3. MCP 运行时（McpServerConfig 类型已在 core，McpManager 撞 SDK JVM 产物问题时处理，待验证 6）
-4. MediaCreationRepository + mediagen 接线；二期：workspace（WSL2/SSH）、terminal(pty4j)、speech 按需
-5. web-ui 补缺口（提供商/助手 CRUD、Mermaid 本地化）
+- `service/ConversationSession.kt`、`ConversationSessionManager.kt`、`ConversationInbox.kt` 搬入（只换 Log 与包名）：会话内存态唯一权威（update/flush/updateDraft/updateMetadata/replace + incarnation）、引用计数与空闲回收、收件箱（排队/编辑/通知/暂停）。
+- `data/ai/transformers` 全套 10 个（`WorkspaceReminderTransformer` 随 workspace 二期）：
+  - `TransformerContext` 的 `android.content.Context` → `AppPaths`；靠 Koin 的 object 改构造注入 class（Ocr/Base64Image/Placeholder）。
+  - Placeholder：`@Composable` 显示名 → 纯字符串；`battery_level` 删除（JVM 无标准 API），`system_version`/`device_info` 换成 os.name/version/arch。OCR 缓存文件落 `paths.cacheDir/ocr_cache.json`。
+  - DocumentAsPrompt：`uri.toUri().toFile()` → `FileUtils.urlToFile()`（用 `URI.path` 才能解 %20）；`path="..."` 属性只对真实存在的文件给出。
+- `data/skills` 全套：内置技能从 APK assets 改为 **classpath 资源 `builtin_skills/`**（exploded classes 与 jar 两种形态都支持），版本戳由 packageManager.lastUpdateTime 改为资源根 URL；`skill-creator/SKILL.md` 已复制进 `core/src/main/resources`。
+- `data/ai`：UsageRecorder（provider 包一层记 usage）、TranslationHandler、ConversationMetaGenerator、AIRequestInterceptor、RequestLoggingInterceptor；`backgroundTextGenerationParams`/`Settings.retryPolicy` 拆到 `BackgroundRequests.kt`（避免依赖 ChatRequestFactory）。
+- `utils/StringUtils.kt`(commons-text)、`utils/TimeUtil.kt`、`data/event/AppEvent(+Bus)` 搬入；core 新增依赖 pebble、commons-text、`:common`、`:document`。
+- ⚠️ **修掉一个真 bug**：`PreferencesStore` 里 `settingsDataStore` 是全局单变量（Android 进程只有一份设置文件所以没暴露），JVM 多 AppPaths 场景下第二个 store 会读到第一个 store 的文件——新增测试后 `SettingsStoreTest` 直接被污染成读别人的 assistantId。改为按设置文件绝对路径 `ConcurrentHashMap` 缓存。
+- ✅ **待验证点 6 有结论**：MCP SDK fork `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4` 的 Gradle module metadata 里有 `jvmApiElements-published`/`jvmRuntimeElements-published`（platformType=jvm、standard-jvm）→ **JVM 产物可用，McpManager 可以移植**。
+- 测试：`:core:test` 30 例全绿（新增 17 例）：会话内存态/落库语义/收件箱 6 例，转换器管线 8 例（占位符、时间提醒、提示注入、think 标签、正则、Pebble 模板、附件转文本、base64 落盘），技能层 3 例（内置技能解包、无效目录清理、路径穿越与校验器）。全模块回归 BUILD SUCCESSFUL。
+
+### 四之七之一、:core 下一批（建议顺序）
+
+1. MCP 运行时：`data/ai/mcp`（McpManager/McpSessionRegistry/McpStatus/McpToolSchema + OAuth，CustomTabs 部分换桌面浏览器拉起）
+2. `data/ai/tools`（ChatToolFactory/Conversation/Memory/Search/Skills/TextReplacers + local 的桌面可用子集）+ `ChatRequestFactory` + `MemoryConsolidator`
+3. `service/ChatService`（1439 行，生成主流程；ForegroundService/Notification 全删）
+4. WebApi 端点 + `:desktop` 桌面壳（Ktor 起服 + WebView2 + jpackage）
+5. MediaCreationRepository 接线；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需；web-ui 补提供商/助手 CRUD
 
 ## 五、待验证的点 ⚠️
 
@@ -153,7 +167,7 @@
 3. `Ktor CIO SSE` 长连接 + web-ui 手写 SSE 解析（带 Authorization 头）桌面浏览器实测
 4. quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral
 5. imageio-webp 读 webp、metadata-extractor 读 EXIF 的真实图片单测（可用 ai/src/test 现成语料）
-6. MCP SDK `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4`（jitpack fork）是否有 JVM 产物（app 层用到，抽 core 时会撞上）
+6. MCP SDK `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4`（jitpack fork）是否有 JVM 产物（app 层用到，抽 core 时会撞上） → 已确认：module metadata 有 jvmApiElements/jvmRuntimeElements，JVM 产物可用（见四之七）
 7. `DefaultProviders.kt` 混着 Compose 的提供商默认列表需要拆分（还没动）
 8. ~~中文路径对 Gradle 的影响~~ → **已确认必炸并解决**：见「三之一」，仓库已迁 `D:\dev\rikkahub`。pnpm 构建 web-ui 用 ASCII 路径后理论无碍，出包时再验
 9. **Android 备份 .db 导入**：message_fts 的 `simple` 分词器在 JVM 不存在，导入需重建 FTS 表（见「四之三」注意事项）；另外旧库文件锁/WAL 检查点行为待导入功能实测

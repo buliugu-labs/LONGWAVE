@@ -32,6 +32,19 @@ object FileUtils {
         return "${Uuid.random()}.$ext"
     }
 
+    /**
+     * 本地 URL（file:///、`/abs`、盘符路径）→ File；http(s)、data: 等非本地 URL 返回 null。
+     * Windows 移植：替代 Android 的 `uri.toUri().toFile()`。
+     */
+    fun urlToFile(url: String): File? = runCatching {
+        when {
+            // URI.path 会解码 %20 这类转义，URL.path 不会
+            url.startsWith("file:") -> File(java.net.URI(url).path)
+            url.startsWith("/") || Regex("^[A-Za-z]:[\\\\/]").matches(url) -> File(url)
+            else -> null
+        }
+    }.getOrNull()
+
     fun buildRelativePath(folder: String, file: File): String =
         "$folder/${file.name}"
 

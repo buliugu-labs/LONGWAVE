@@ -36,13 +36,7 @@ class FilesManager(
     private fun File.toUrl(): String = FileUtils.toFileUrl(this)
 
     /** URL 字符串（file:///、/abs、盘符路径）→ File；http(s) 等非本地 URL 返回 null */
-    private fun urlToFile(url: String): File? = runCatching {
-        when {
-            url.startsWith("file:") -> File(URL(url).path)
-            url.startsWith("/") || Regex("^[A-Za-z]:[\\\\/]").matches(url) -> File(url)
-            else -> null
-        }
-    }.getOrNull()
+    private fun urlToFile(url: String): File? = FileUtils.urlToFile(url)
 
     /** 从任意来源 URL 打开输入流（本地文件或 HTTP 下载） */
     private fun openStream(url: String): java.io.InputStream {

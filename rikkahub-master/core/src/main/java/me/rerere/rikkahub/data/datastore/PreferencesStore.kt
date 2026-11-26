@@ -49,13 +49,14 @@ private const val SETTINGS_STORE_NAME = "settings"
 // 读取失败时的最大重试次数
 private const val READ_MAX_RETRIES = 3
 
-@Volatile
-private var settingsDataStore: DataStore<Preferences>? = null
+// Windows 移植：Android 版进程内只有一份设置文件，全局单变量就够；
+// JVM 测试/多数据目录场景必须按文件路径缓存，否则第二个 AppPaths 会拿到第一个的 DataStore
+private val settingsDataStores = java.util.concurrent.ConcurrentHashMap<String, DataStore<Preferences>>()
 
 // 进程内单例, 同一文件只能存在一个 DataStore 实例
 private val AppPaths.settingsStore: DataStore<Preferences>
-    get() = settingsDataStore ?: synchronized(SettingsStore::class) {
-        settingsDataStore ?: createSettingsDataStore(this).also { settingsDataStore = it }
+    get() = settingsDataStores.getOrPut(File(dataDir, "$SETTINGS_STORE_NAME.preferences_pb").absolutePath) {
+        createSettingsDataStore(this)
     }
 
 // Windows 移植：Android 的 preferencesDataStoreFile(name) 在 dataDir 下生成 "$name.preferences_pb"，

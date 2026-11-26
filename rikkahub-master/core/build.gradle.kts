@@ -12,6 +12,9 @@ dependencies {
     api(project(":ai"))
     api(project(":mediagen"))
     api(project(":search"))
+    // RequestLoggingInterceptor 用 common 的 Logging；document 给 DocumentAsPromptTransformer 解析附件
+    api(project(":common"))
+    api(project(":document"))
 
     // Room3（包名 androidx.room3.*，见 tools/room3-probe README 的迁移注意）
     api(libs.androidx.room3.runtime)
@@ -26,6 +29,17 @@ dependencies {
     api(libs.androidx.datastore.preferences)
     // MemoryFile/SkillFrontmatterParser 的 frontmatter 解析
     implementation(libs.snakeyaml)
+    // TemplateTransformer 的 Pebble 模板引擎
+    implementation(libs.pebble)
+    // StringUtils 的 HTML 实体反转义
+    implementation(libs.commons.text)
 
     testImplementation(libs.junit)
+}
+
+kotlin {
+    compilerOptions {
+        // ThinkTagTransformer 等用 kotlin.time.Clock/Instant（与 :ai 模块保持一致）
+        optIn.add("kotlin.time.ExperimentalTime")
+    }
 }
