@@ -22,6 +22,8 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.datetime)
+    // MemoryFile/SkillFrontmatterParser 的 frontmatter 解析
+    implementation(libs.snakeyaml)
 
     testImplementation(libs.junit)
 }

@@ -1,0 +1,113 @@
+Calculating task graph as no cached configuration is available for tasks: :common:test :oauth:test :search:test :ai:test :core:test :document:build :mediagen:build :web:classes
+> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :build-logic:compileKotlin UP-TO-DATE
+> Task :build-logic:compileJava NO-SOURCE
+> Task :build-logic:pluginDescriptors UP-TO-DATE
+> Task :build-logic:processResources UP-TO-DATE
+> Task :build-logic:classes UP-TO-DATE
+> Task :build-logic:jar UP-TO-DATE
+> Task :ai:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :common:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :oauth:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :search:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ai:processResources NO-SOURCE
+> Task :common:processResources NO-SOURCE
+> Task :mediagen:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :search:processResources NO-SOURCE
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :document:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :mediagen:processResources NO-SOURCE
+> Task :web:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :search:processTestResources NO-SOURCE
+> Task :common:compileKotlin UP-TO-DATE
+> Task :common:compileJava NO-SOURCE
+> Task :common:classes UP-TO-DATE
+> Task :common:processTestResources NO-SOURCE
+> Task :mediagen:processTestResources NO-SOURCE
+> Task :oauth:processTestResources NO-SOURCE
+> Task :oauth:processResources NO-SOURCE
+> Task :common:jar UP-TO-DATE
+> Task :web:processResources NO-SOURCE
+> Task :mediagen:compileKotlin UP-TO-DATE
+> Task :ai:compileKotlin UP-TO-DATE
+> Task :mediagen:compileJava NO-SOURCE
+> Task :mediagen:classes UP-TO-DATE
+> Task :ai:compileJava NO-SOURCE
+> Task :ai:classes UP-TO-DATE
+> Task :mediagen:jar UP-TO-DATE
+> Task :document:processResources UP-TO-DATE
+> Task :mediagen:assemble UP-TO-DATE
+> Task :ai:jar UP-TO-DATE
+> Task :document:processTestResources UP-TO-DATE
+> Task :search:compileKotlin UP-TO-DATE
+> Task :search:compileJava NO-SOURCE
+> Task :search:classes UP-TO-DATE
+> Task :search:jar UP-TO-DATE
+> Task :ai:processTestResources UP-TO-DATE
+> Task :core:kspKotlin UP-TO-DATE
+> Task :core:processResources NO-SOURCE
+> Task :core:compileKotlin UP-TO-DATE
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :core:kspTestKotlin SKIPPED
+> Task :core:compileTestKotlin UP-TO-DATE
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+> Task :core:test UP-TO-DATE
+> Task :common:compileTestKotlin
+> Task :common:compileTestJava NO-SOURCE
+> Task :common:testClasses UP-TO-DATE
+> Task :web:compileKotlin
+> Task :common:test UP-TO-DATE
+> Task :web:compileJava NO-SOURCE
+> Task :web:classes UP-TO-DATE
+> Task :search:compileTestKotlin
+> Task :search:compileTestJava NO-SOURCE
+> Task :search:testClasses UP-TO-DATE
+> Task :search:test UP-TO-DATE
+> Task :oauth:compileKotlin
+> Task :oauth:compileJava NO-SOURCE
+> Task :oauth:classes UP-TO-DATE
+> Task :oauth:jar UP-TO-DATE
+> Task :mediagen:compileTestKotlin
+> Task :mediagen:compileTestJava NO-SOURCE
+> Task :mediagen:testClasses UP-TO-DATE
+> Task :mediagen:test UP-TO-DATE
+> Task :mediagen:check UP-TO-DATE
+> Task :mediagen:build UP-TO-DATE
+
+> Task :oauth:compileTestKotlin
+w: file:///D:/dev/rikkahub/rikkahub-master/oauth/src/test/java/me/rerere/oauth/OAuthHttpClientTest.kt:62:96 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Request'.
+w: file:///D:/dev/rikkahub/rikkahub-master/oauth/src/test/java/me/rerere/oauth/OAuthHttpClientTest.kt:78:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Request'.
+w: file:///D:/dev/rikkahub/rikkahub-master/oauth/src/test/java/me/rerere/oauth/OAuthHttpClientTest.kt:79:51 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Request'.
+w: file:///D:/dev/rikkahub/rikkahub-master/oauth/src/test/java/me/rerere/oauth/OAuthHttpClientTest.kt:171:31 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+
+> Task :oauth:compileTestJava NO-SOURCE
+> Task :oauth:testClasses UP-TO-DATE
+> Task :oauth:test UP-TO-DATE
+> Task :document:compileKotlin
+> Task :document:compileJava NO-SOURCE
+> Task :document:classes UP-TO-DATE
+> Task :document:jar UP-TO-DATE
+> Task :document:assemble UP-TO-DATE
+> Task :document:compileTestKotlin
+> Task :document:compileTestJava NO-SOURCE
+> Task :document:testClasses UP-TO-DATE
+> Task :document:test UP-TO-DATE
+> Task :document:check UP-TO-DATE
+> Task :document:build UP-TO-DATE
+
+> Task :ai:compileTestKotlin
+w: file:///D:/dev/rikkahub/rikkahub-master/ai/src/test/java/me/rerere/ai/ui/MessageNoticeTest.kt:25:35 'fun List<UIMessagePart>.toSortedMessageParts(): List<UIMessagePart>' is deprecated. Only use for migration. May break semantic order for messages with multiple Reasoning/Text parts.
+
+> Task :ai:compileTestJava NO-SOURCE
+> Task :ai:testClasses UP-TO-DATE
+> Task :ai:test UP-TO-DATE
+
+[Incubating] Problems report is available at: file:///D:/dev/rikkahub/rikkahub-master/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 30s
+37 actionable tasks: 9 executed, 28 up-to-date
+Configuration cache entry stored.

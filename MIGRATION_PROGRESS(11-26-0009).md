@@ -109,14 +109,23 @@
   - 测试：`FtsQueryTest`（5 例）+ `MessageFtsManagerTest` 集成（建库→索引两会话→中文子串/snippet 高亮/2 字 LIKE/ASCII 大小写不敏感/助手过滤/增量更新与删除/删会话/deleteAll），`:core:test` 全绿。
 - ⚠️ 备份导入注意：Android 备份 .db 的 message_fts 用 `simple` 分词器建，JVM 打开即报 "no such tokenizer"，导入流程必须先 DROP message_fts(+message_fts_rowid) 重建再全量索引。
 
-### 四之三之一、:core 下一批（建议顺序）
+### 四之四、:core 第三批：data/model 主体（11-26 续，编译+测试绿）✅
 
-1. `data/model` 大头（Conversation/Assistant/Settings 依赖链，含 `Conversation.files: List<Uri>`→String）+ datastore JVM 化
-2. `StringsProvider`、`FileStore`/FilesManager、repository 层（ConversationRepository 接 FTS indexMessages 映射）、service 层、data/ai/transformers
-3. WebApi：会话分页改 LIMIT/OFFSET 查询后在 :web/core 侧补端点
-4. **桌面壳 `:desktop`**：Ktor 起服 + `configureWebApi()` 5 处薄壳修改（见子任务报告 6.1 表格）+ WebView2/Tauri 托盘 + jpackage 出 exe
-5. web-ui 补缺口：提供商/助手 CRUD 页（目前只读）；Mermaid 从 CDN 本地化
-6. 二期再议：workspace→WSL2/SSH 后端、terminal→pty4j(ConPTY)、speech 按需
+- 搬入 16 个文件：`data/model` 全家（Conversation/MessageNode、Assistant、ConversationConfig、ConversationFork、ConversationMessages、Favorite、MediaCreation、MemoryFile、GenerationPhase、Avatar/Folder/Tag/Leaderboard/Sponsor 等）+ `utils/CacheUtil.kt`(SimpleCache) + `data/ai/tools/local/LocalToolOption.kt` + `data/skills/SkillFrontmatterParser.kt`（core 加 snakeyaml 依赖）。
+- 三处 JVM 化修改：
+  - `Conversation.files`：`List<Uri>` → `List<String>`（file:// URL 直接排序返回），删 android.net.Uri/toUri。
+  - `Conversation.fillModelSnapshots(Settings)` → `(models: Map<Uuid, Model>)`，调用方从 Settings 里取 models。
+  - `DEFAULT_ASSISTANT_ID` 在 Conversation.kt 内联（值=DB 列默认 assistant_id），datastore 迁入后统一。
+  - `ConversationConfig.kt` 暂删 5 个 Settings 扩展（withAssistantUpdate/getStoredAssistantOf/getAssistantOf/getChatModelOf/bindConfig），文件尾有 TODO 标注，随 datastore 批次回迁。
+- 测试：`ModelSerializationTest`（MessageNode 分支/Conversation 含 Document 附件往返+files 字符串化/Assistant 往返/MemoryFile.PROFILE_PATH 与 Migration_27_28 常量一致性）；`:core:test` 及全模块回归（common/oauth/search/ai/core 测试 + document/mediagen 构建 + web classes）BUILD SUCCESSFUL。
+
+### 四之四之一、:core 下一批（建议顺序）
+
+1. **datastore 批次（硬骨头）**：`PreferencesStore`（DataStore Preferences JVM 变体）+ `Settings/SettingsFields/SettingsExt/DefaultSettings/SettingsNormalization`；要处理的纠缠点——`ui.theme.CustomTheme/PresetThemes`（纯数据部分剥出）、`asr/tts` 设置类型（speech 模块，可先剥类型）、`McpServerConfig`（先查 MCP SDK JVM 产物）、`DefaultProviders/RecommendedProviders` 的 Compose 混入（待验证 7）
+2. repository 层（ConversationRepository 等，顺带接 `MessageFtsManager.indexMessages` 的 DTO 映射与 FtsQuery 搜索端点）+ `service/ChatService`+`ConversationSession`
+3. `data/ai/transformers`、`data/sync`（备份）、`FilesManager`/FileStore、`StringsProvider`
+4. WebApi：会话分页 LIMIT/OFFSET 端点；桌面壳 `:desktop`（Ktor 起服 + configureWebApi 薄改 + WebView2/托盘 + jpackage）
+5. web-ui 补缺口（提供商/助手 CRUD、Mermaid 本地化）；二期：workspace→WSL2/SSH、terminal→pty4j、speech 按需
 
 ## 五、待验证的点 ⚠️
 
