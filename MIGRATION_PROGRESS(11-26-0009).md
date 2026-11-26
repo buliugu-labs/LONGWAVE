@@ -127,13 +127,24 @@
 - ✅ 待验证点 2 关闭：androidx.datastore-preferences 1.3.0 的 JVM 变体在 Windows 路径下编译+读写测试通过。
 - 测试：`SettingsStoreTest`（空盘首读归一化补齐内置提供商/助手/TTS → update/selectAssistant 落盘 → 无效助手 ID 被 withoutInvalidReferences 回退 → largeStoredFieldsFlow 大字段视图）；`:core:test` 12 例全绿，全模块回归 BUILD SUCCESSFUL。
 
-### 四之五之一、:core 下一批（建议顺序）
+### 四之六、:core 第五批：repository 层主体（11-26 续，编译+测试绿）✅
 
-1. **repository 层**：ConversationRepository（接 `MessageFtsManager.indexMessages` DTO 映射）/AssistantRepository/FilesManager(FileStore) 等，依赖 AppDatabaseFactory+SettingsStore 已齐
-2. `data/ai/transformers`、`data/skills` 其余、`service/ChatService`+`ConversationSession`（生成主流程，重头戏）
-3. WebApi 补端点（会话分页 LIMIT/OFFSET 等）+ 桌面壳 `:desktop`（Ktor 起服 + configureWebApi 薄改 + WebView2/托盘 + jpackage）
-4. MCP：`McpManager` 等运行时依赖（`McpServerConfig` 类型已入 core），撞 MCP SDK JVM 产物问题（待验证 6）时再处理
-5. web-ui 补缺口（提供商/助手 CRUD、Mermaid 本地化）；二期：workspace→WSL2/SSH、terminal→pty4j、speech 按需
+- 搬入 9 个 repository + `data/files/FilesManager.kt`、`FileUtils.kt` 的 JVM 版：Favorite(+Adapter/NodeFavoriteAdapter)、Files、Folder、Memory、GenMedia、TranslationHistory、Conversation（核心）。
+- Paging 落地方案：ConversationDAO 补 4 个 `LIMIT :limit OFFSET :offset` 的 suspend 分页查询（原 6 个 PagingSource 方法换掉），`ConversationPageResult(items, nextOffset)` 语义兼容原 nextKey 翻页；GenMedia/TranslationHistory 改 suspend 全量。Flow<PagingData> 系方法整体不迁（Android UI 专属）。
+- `FilesManager` JVM 化：Context/AppScope→`AppPaths`/CoroutineScope；`android.net.Uri` 参数全换 URL 字符串（file:///、本地路径、http(s) 可远程拉取复制）；contentResolver 复制→本地流；Base64 图不再 Bitmap 重压缩（原字节按声明格式落盘）；`FileUtils` 的 MimeTypeMap→内置扩展名表（嗅探逻辑保留）；SAF（DocumentsContract）/相册导出（saveMessageImage）删除。
+  - ⚠️ 坑：JDK 某些路径 `File.toURI()` 产出 `file:/D:/` 单斜杠形式，与 `localFileUrls()` 的 `file://` 前缀判断不兼容 → 统一走 `FileUtils.toFileUrl()` 补齐为 `file:///`。
+- ConversationRepository 其他改造：`withTransaction`→Room3 `withWriteTransaction(database)`（本批发现 Room3 有顶层 `withWriteTransaction`/`withReadTransaction` 扩展）；FTS 索引经 `ftsMessagesOf()` 映射（messageId=UIMessage.id，同上游）；SQLiteBlobTooBigException catch 删除（JVM 无此异常），IllegalStateException 跳坏节点兜底保留。
+- `MemoryPrompts` 的 NEW_FILE_VERSION 回归 MemoryRepository 伴生对象定义。
+- 未搬（后续批次）：MediaCreationRepository（Context+FileFolders+Bitmap 文件层，随 mediagen 接线做）、WorkspaceRepository（542 行，深度依赖 workspace 模块的 SSH/PRoot 后端，二期 WSL2 改造时一起做）。
+- 测试：`ConversationRepositoryTest` 端到端（DB+FTS+FilesManager 全链路：含附件 Document 的会话插入/读回/分支 selectIndex、FTS 中文搜索随保存生效、update 后旧内容出索引、hasFileReference、LIMIT/OFFSET 翻页 nextOffset 链、标题搜索分页、删除会话连带文件+登记记录+FTS 清理）。`:core:test` 13 例全绿，全模块回归 BUILD SUCCESSFUL。
+
+### 四之六之一、:core 下一批（建议顺序）
+
+1. **service/ChatService + ConversationSession**（生成主流程，repository 地基已齐）+ `data/ai/transformers`
+2. WebApi：把 ConversationRepository 的分页/搜索接进 :web 端点；桌面壳 `:desktop`（Ktor 起服 + configureWebApi 薄改 + WebView2/托盘 + jpackage）
+3. MCP 运行时（McpServerConfig 类型已在 core，McpManager 撞 SDK JVM 产物问题时处理，待验证 6）
+4. MediaCreationRepository + mediagen 接线；二期：workspace（WSL2/SSH）、terminal(pty4j)、speech 按需
+5. web-ui 补缺口（提供商/助手 CRUD、Mermaid 本地化）
 
 ## 五、待验证的点 ⚠️
 

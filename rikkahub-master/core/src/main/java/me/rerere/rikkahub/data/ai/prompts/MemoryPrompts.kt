@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai.prompts
 
 import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.repository.MemoryRepository
 import java.time.Instant
 import java.time.ZoneId
 
@@ -225,7 +226,7 @@ private fun StringBuilder.appendMemoryState(files: List<MemoryFile>) {
 }
 
 private fun StringBuilder.appendPinnedFile(tag: String, file: MemoryFile?) {
-    appendLine("<$tag version=\"${file?.version ?: NEW_FILE_VERSION}\">")
+    appendLine("<$tag version=\"${file?.version ?: MemoryRepository.NEW_FILE_VERSION}\">")
     appendLine(file?.content?.trim().orEmpty().ifEmpty { "(empty)" })
     appendLine("</$tag>")
 }
@@ -242,5 +243,3 @@ private fun MemoryFile.toListingLine(): String = buildString {
     append(Instant.ofEpochMilli(updatedAt).atZone(ZoneId.systemDefault()).toLocalDate())
 }
 
-// Windows 移植：原常量在 data/repository/MemoryRepository.kt（依赖 Android 文件层），值与其一致
-internal const val NEW_FILE_VERSION = "new"

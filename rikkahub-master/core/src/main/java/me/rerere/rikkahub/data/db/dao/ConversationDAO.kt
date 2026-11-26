@@ -7,6 +7,7 @@ import androidx.room3.Query
 import androidx.room3.Update
 import kotlinx.coroutines.flow.Flow
 import me.rerere.rikkahub.data.db.entity.ConversationEntity
+import me.rerere.rikkahub.data.repository.LightConversationEntity
 
 @Dao
 interface ConversationDAO {
@@ -19,10 +20,46 @@ interface ConversationDAO {
     @Query("SELECT title FROM conversationentity WHERE assistant_id = :assistantId")
     suspend fun getTitlesOfAssistant(assistantId: String): List<String>
 
-    // Windows 移植一期：以下 PagingSource 分页方法暂不迁移（room3-paging 无 JVM 变体），
-    // 桌面端分页由 WebApi 层用 LIMIT/OFFSET 查询替代
-    // getAllPaging / getConversationsOfAssistantPaging / getUnfiledConversationsOfAssistantPaging /
-    // getConversationsOfFolderPaging / searchConversationsPaging / searchConversationsOfAssistantPaging
+    // Windows 移植一期：room3-paging 无 JVM 变体，原 PagingSource 方法换成
+    // LIMIT/OFFSET 的 suspend 查询（WebApi 层自己做翻页，见 ConversationRepository 的 *Page 方法）
+    @Query(
+        "SELECT id, assistant_id as assistantId, title, is_pinned as isPinned, create_at as createAt, update_at as updateAt, folder_id as folderId FROM conversationentity WHERE assistant_id = :assistantId ORDER BY is_pinned DESC, update_at DESC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getConversationsOfAssistantPage(
+        assistantId: String,
+        limit: Int,
+        offset: Int,
+    ): List<LightConversationEntity>
+
+    @Query(
+        "SELECT id, assistant_id as assistantId, title, is_pinned as isPinned, create_at as createAt, update_at as updateAt, folder_id as folderId FROM conversationentity WHERE assistant_id = :assistantId AND folder_id = '' ORDER BY is_pinned DESC, CASE WHEN :sortByCreateTime THEN create_at ELSE update_at END DESC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getUnfiledConversationsOfAssistantPage(
+        assistantId: String,
+        sortByCreateTime: Boolean,
+        limit: Int,
+        offset: Int,
+    ): List<LightConversationEntity>
+
+    @Query(
+        "SELECT id, assistant_id as assistantId, title, is_pinned as isPinned, create_at as createAt, update_at as updateAt, folder_id as folderId FROM conversationentity WHERE folder_id = :folderId ORDER BY is_pinned DESC, CASE WHEN :sortByCreateTime THEN create_at ELSE update_at END DESC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getConversationsOfFolderPage(
+        folderId: String,
+        sortByCreateTime: Boolean,
+        limit: Int,
+        offset: Int,
+    ): List<LightConversationEntity>
+
+    @Query(
+        "SELECT id, assistant_id as assistantId, title, is_pinned as isPinned, create_at as createAt, update_at as updateAt, folder_id as folderId FROM conversationentity WHERE assistant_id = :assistantId AND title LIKE '%' || :searchText || '%' ORDER BY is_pinned DESC, update_at DESC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchConversationsOfAssistantPage(
+        assistantId: String,
+        searchText: String,
+        limit: Int,
+        offset: Int,
+    ): List<LightConversationEntity>
 
     @Query(
         "SELECT * FROM conversationentity WHERE assistant_id = :assistantId ORDER BY is_pinned DESC, update_at DESC LIMIT :limit"
