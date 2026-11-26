@@ -78,7 +78,11 @@
      a) `StringsProvider`：ChatService 34 处 + 数据层共 ~80 处 `context.getString(R.string.*)` → 接口或先直接塞英文字面量
      b) `Paths { dataDir, cacheDir, filesDir }`：替换 ~25 处 Context 注入
      c) `FileStore`：`FilesManager`(29 处 Uri)/`FileUtils`/`Conversation.files: List<Uri>`→String，Windows 实现=java.io.File
-   - **Room 选型待定**（见待验证 1）：切 Room3-KMP vs 裸 SQLDelight/SQLite-JDBC
+    - **Room 选型已定（11-26 探针验证）**：**Room3（androidx.room3:room3-runtime:3.0.3 + room3-compiler:3.0.3 KSP）+ androidx.sqlite:sqlite-bundled-jvm:2.7.1（BundledSQLiteDriver）**。
+      - 探针实测（temp/room3-probe）：纯 JVM 无 AGP 下 KSP2 代码生成 OK；bundled 驱动自带 natives/windows_x64/sqliteJni.dll；FTS5 可用；**trigram 分词器中文子串匹配直接命中**（unicode61 不行）→ 消息搜索用 tokenize='trigram' 替代 libsimple 的 simple，simple_query()/simple_snippet() 换原生 MATCH 语法 + snippet()（2 字以内短查询 trigram 退化处理，MessageFtsManager 适配）。
+      - Room3 破坏性变更（移植必处理）：① import 全换 androidx.room3.*（app 数据层 121 处，机械替换）；② Room.databaseBuilder<T>(绝对路径)（reified、无 Context）+ setDriver()；③ Migration.migrate/Callback.onOpen suspend 化且收 androidx.sqlite.SQLiteConnection（不再是 SupportSQLiteDatabase），8 个手写迁移 + 4 个 AutoMigrationSpec + MessageFtsManager 回调改调用样板（SQL 不变）；④ 非 DAO 原生 SQL 用 db.useWriterConnection { tx.usePrepared(sql){...} }；⑤ 生成类 internal X_Impl 由 builder 反射实例化。
+      - DAO（12 个）/实体（14 个）注解与 suspend/Flow 风格预计原样可用；PagingSource 需确认 room3-paging jvm 变体 + androidx.paging KMP，撞上了再议（可先降 Flow<List>）。
+      - 淘汰项：requery sqlite-android（jitpack fork）、libsimple .so、SQLiteConfiguration.openHelperFactory 整套删除。
    - `Conversation.files` 一行改 `List<String>`；`AppDatabaseFactory`/`SQLiteConfiguration` 重做
 3. **桌面壳 `:desktop`**：Ktor 起服 + `configureWebApi()` 5 处薄壳修改（见子任务报告 6.1 表格）+ WebView2/Tauri 托盘 + jpackage 出 exe
 4. web-ui 补缺口：提供商/助手 CRUD 页（目前只读）；Mermaid 从 CDN 本地化
@@ -86,7 +90,7 @@
 
 ## 五、待验证的点 ⚠️
 
-1. **Room 3 KMP**：androidx.room3 的 Maven 坐标/注解包名（是否仍 `androidx.room.*`）未确认；上游 Room 2.8.5 的 **34 个 schema 版本迁移链**在 JVM 驱动下要回归。`requery sqlite-android` + **libsimple(jieba) FTS 扩展 Windows 不可用** → 一期降级：去掉自定义 FTS 分词，用 SQLite 内置 unicode61 tokenizer
+1. ~~Room 3 KMP 坐标/包名~~ → **已验证**（见「四、2」选型结论）。剩余：34 个 schema 迁移链在 Room3 编译器下重生成后与上游 schema JSON 的 diff 回归；`room3-paging` jvm 变体与 `androidx.paging` KMP 兼容性
 2. DataStore Preferences 的 JVM 版（上游 1.3.0）在 Windows 路径下的行为
 3. `Ktor CIO SSE` 长连接 + web-ui 手写 SSE 解析（带 Authorization 头）桌面浏览器实测
 4. quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral
