@@ -99,15 +99,24 @@
 - **`:core:test` 冒烟绿**（`AppDatabaseSmokeTest`）：`Room.databaseBuilder<AppDatabase>(path).setDriver(BundledSQLiteDriver()).setJournalMode(WAL)` 建库、DAO insert + Flow 查询（含中文）、FTS5 trigram 中文子串 MATCH，Windows JVM 全过。
 - 未动：`AppDatabaseFactory`/`SQLiteConfiguration`（等 `Paths` 抽象）、MessageFtsManager、data/model 其余、datastore。
 
-### 四之三、:core 下一批（建议顺序）
+### 四之三、:core 第二批落地（11-26 续，Paths + 工厂 + FTS trigram）✅
 
-1. `Paths` 抽象 + `AppDatabaseFactory` JVM 版；`SQLiteConfiguration` 删 requery 依赖
-2. `MessageFtsManager`：`simple`→`trigram` 重写（onOpen suspend 化；`simple_query/simple_snippet` → 原生 MATCH + `snippet()`；短查询退化 LIKE；对齐 `FtsMatchQueryTest`）
-3. `data/model` 大头（Conversation/Assistant/Settings 依赖链）+ datastore JVM 化
-4. `StringsProvider`、`FileStore`/Uri→String、service 层、data/ai/transformers
-3. **桌面壳 `:desktop`**：Ktor 起服 + `configureWebApi()` 5 处薄壳修改（见子任务报告 6.1 表格）+ WebView2/Tauri 托盘 + jpackage 出 exe
-4. web-ui 补缺口：提供商/助手 CRUD 页（目前只读）；Mermaid 从 CDN 本地化
-5. 二期再议：workspace→WSL2/SSH 后端、terminal→pty4j(ConPTY)、speech 按需
+- `data/paths/AppPaths.kt`：`AppPaths { dataDir/cacheDir/filesDir }` 接口 + `DesktopAppPaths(rootDir)` + `defaultAppRootDir()`（%APPDATA%/RikkaHub，回落 ~/.rikkahub）。桌面壳注入，core 不感知平台。
+- `AppDatabaseFactory.create(paths, name)`（public）：`Room.databaseBuilder<AppDatabase>(File(dataDir, "rikka_hub").absolutePath).setDriver(BundledSQLiteDriver())` + WAL + 8 手写迁移 + onOpen 回调（suspend，删 simple_dict 残留 + 建 FTS 表）。core 版 `SQLiteConfiguration` 只剩库名常量（requery/libsimple 整套已删）。
+- `MessageFtsManager` trigram 重写（core 版与上游语义差异点）：
+  - `indexConversation(Conversation)` → `indexMessages(conversationId, List<FtsIndexedMessage>)`：core 无 data.model，DTO 解耦，调用方（repository 层后续）负责映射；`ftsTextOf(UIMessage)` 保留提取逻辑。
+  - 查询构建 `buildFtsQuery(keyword) → FtsQuery(match, likeTerms)`：≥3 codepoint 片段拼成 trigram MATCH 字面量（AND 连接，"" 转义）；1-2 字片段退化为 LIKE（无 MATCH 时 snippet() 换 substr、ORDER BY 去掉 rank）。替代上游 simple_query/NEAR 方案。
+  - 测试：`FtsQueryTest`（5 例）+ `MessageFtsManagerTest` 集成（建库→索引两会话→中文子串/snippet 高亮/2 字 LIKE/ASCII 大小写不敏感/助手过滤/增量更新与删除/删会话/deleteAll），`:core:test` 全绿。
+- ⚠️ 备份导入注意：Android 备份 .db 的 message_fts 用 `simple` 分词器建，JVM 打开即报 "no such tokenizer"，导入流程必须先 DROP message_fts(+message_fts_rowid) 重建再全量索引。
+
+### 四之三之一、:core 下一批（建议顺序）
+
+1. `data/model` 大头（Conversation/Assistant/Settings 依赖链，含 `Conversation.files: List<Uri>`→String）+ datastore JVM 化
+2. `StringsProvider`、`FileStore`/FilesManager、repository 层（ConversationRepository 接 FTS indexMessages 映射）、service 层、data/ai/transformers
+3. WebApi：会话分页改 LIMIT/OFFSET 查询后在 :web/core 侧补端点
+4. **桌面壳 `:desktop`**：Ktor 起服 + `configureWebApi()` 5 处薄壳修改（见子任务报告 6.1 表格）+ WebView2/Tauri 托盘 + jpackage 出 exe
+5. web-ui 补缺口：提供商/助手 CRUD 页（目前只读）；Mermaid 从 CDN 本地化
+6. 二期再议：workspace→WSL2/SSH 后端、terminal→pty4j(ConPTY)、speech 按需
 
 ## 五、待验证的点 ⚠️
 
@@ -119,6 +128,7 @@
 6. MCP SDK `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4`（jitpack fork）是否有 JVM 产物（app 层用到，抽 core 时会撞上）
 7. `DefaultProviders.kt` 混着 Compose 的提供商默认列表需要拆分（还没动）
 8. ~~中文路径对 Gradle 的影响~~ → **已确认必炸并解决**：见「三之一」，仓库已迁 `D:\dev\rikkahub`。pnpm 构建 web-ui 用 ASCII 路径后理论无碍，出包时再验
+9. **Android 备份 .db 导入**：message_fts 的 `simple` 分词器在 JVM 不存在，导入需重建 FTS 表（见「四之三」注意事项）；另外旧库文件锁/WAL 检查点行为待导入功能实测
 
 ## 六、快速恢复现场
 
