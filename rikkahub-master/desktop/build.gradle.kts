@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.okhttp)
     // DesktopApp 组装 PebbleEngine（core 的 TemplateTransformer 要）
     implementation(libs.pebble)
+    // 开发/调试时把 SLF4J 事件打到 stdout（Ktor 引擎异常不再被 NOP 吞掉）
+    runtimeOnly(libs.slf4j.simple)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -53,6 +55,19 @@ val jlinkRuntime = tasks.register<Exec>("jlinkRuntime") {
         "--strip-debug", "--no-header-files", "--no-man-pages",
         "--output", runtimeDirFile.absolutePath,
     )
+}
+
+// 种子工具：往真实数据目录灌局域网 provider（应用未运行时执行）
+tasks.register<JavaExec>("seedTool") {
+    group = "application"
+    description = "Seed a LAN OpenAI-compatible provider into desktop settings."
+    mainClass.set("me.rerere.rikkahub.desktop.SeedToolKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    val seedArgs = (project.findProperty("seedArgs") as String?)
+        ?.takeIf { it.isNotBlank() }
+        ?.split(" ")
+        ?: listOf("--base-url=http://192.168.1.21:8080/v1")
+    args(seedArgs)
 }
 
 tasks.register<Exec>("jpackageImage") {

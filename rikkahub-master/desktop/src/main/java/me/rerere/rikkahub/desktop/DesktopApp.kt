@@ -130,6 +130,7 @@ class DesktopApp(
         folderRepo = folderRepo,
         settingsStore = settingsStore,
         filesManager = filesManager,
+        providerManager = providerManager,
         filesDir = paths.filesDir,
     )
 

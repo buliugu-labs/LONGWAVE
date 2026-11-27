@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import me.rerere.ai.provider.ProviderManager
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.repository.ConversationRepository
@@ -44,6 +45,7 @@ class WebServerManager(
     private val folderRepo: FolderRepository,
     private val settingsStore: SettingsStore,
     private val filesManager: FilesManager,
+    private val providerManager: ProviderManager,
     private val filesDir: File,
     private val assetsDir: File? = null,
 ) {
@@ -85,6 +87,7 @@ class WebServerManager(
                         folderRepo = folderRepo,
                         settingsStore = settingsStore,
                         filesManager = filesManager,
+                        providerManager = providerManager,
                         filesDir = filesDir,
                         assetsDir = assetsDir,
                     )

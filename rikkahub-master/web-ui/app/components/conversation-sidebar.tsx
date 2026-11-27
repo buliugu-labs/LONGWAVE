@@ -21,10 +21,12 @@ import {
   Plus,
   RefreshCw,
   LogOut,
+  Settings2,
   Sun,
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 
 import { InfiniteScrollArea } from "~/components/extended/infinite-scroll-area";
 import { Badge } from "~/components/ui/badge";
@@ -558,6 +560,24 @@ const ConversationListRow = React.memo(
 
 function resolveLanguage(language: string): (typeof LANGUAGE_OPTIONS)[number]["value"] {
   return language.startsWith("zh") ? "zh-CN" : "en-US";
+}
+
+function SettingsButton() {
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="outline"
+      size="icon-sm"
+      className="text-foreground"
+      type="button"
+      onClick={() => navigate("/settings")}
+      aria-label={t("settings_page.title")}
+      title={t("settings_page.title")}
+    >
+      <Settings2 className="size-4" />
+    </Button>
+  );
 }
 
 function LanguageSwitcher() {
@@ -1141,6 +1161,8 @@ export const ConversationSidebar = React.memo(
                 <LogOut className="size-4" />
               </Button>
             )}
+
+            <SettingsButton />
 
             <LanguageSwitcher />
 

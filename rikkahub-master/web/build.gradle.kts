@@ -42,6 +42,9 @@ val buildWebUi = tasks.register<Exec>("buildWebUi") {
     outputs.dir(webStaticResourcesDir)
 }
 
+// 静态产物在 processResources 的输入目录里，必须显式声明先后（Gradle 9 校验）
+tasks.named("processResources") { dependsOn(buildWebUi) }
+
 dependencies {
     // 数据层：路由直接吃 :core 的 ChatService/仓库
     api(project(":core"))
@@ -63,4 +66,5 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp)
 }

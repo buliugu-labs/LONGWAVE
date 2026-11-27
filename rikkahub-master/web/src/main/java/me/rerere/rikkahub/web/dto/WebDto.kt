@@ -139,6 +139,28 @@ data class UpdateBuiltInToolRequest(
     val enabled: Boolean,
 )
 
+/** 提供商/助手写端点的请求体；provider 与 assistant 本体走原始 JSON（多态由 "type" 判别） */
+@Serializable
+data class DeleteProviderRequest(
+    val providerId: String,
+)
+
+@Serializable
+data class ToggleProviderRequest(
+    val providerId: String,
+    val enabled: Boolean,
+)
+
+@Serializable
+data class SelectModelRequest(
+    val modelId: String,
+)
+
+@Serializable
+data class DeleteAssistantRequest(
+    val assistantId: String,
+)
+
 @Serializable
 data class UpdateFavoriteModelsRequest(
     val modelIds: List<String>,
