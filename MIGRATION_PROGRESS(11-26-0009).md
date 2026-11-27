@@ -191,12 +191,24 @@
 - 测试 +1 例（`:core:test` 47 例全绿）：**端到端冒烟**——注册 fake OpenAI Provider（流式 3 个 chunk），`sendMessage` 走完 runAgent → 收件箱 → 落库，验证内存与库里都是 user+assistant 两个节点、流式合并文本 `echo: hello world`、任务槽清空。
 - 坑：① `TemplateTransformer` 的 PebbleEngine 必须挂 `AssistantTemplateLoader`（助手 ID 当模板名），裸 `PebbleEngine.Builder().build()` 会在 prepareStep 炸 LoaderException——app 里是 Koin 组装的，DI 还没抽所以测试里手动拼。② ChatService 吞掉生成异常只进 `errors` StateFlow，测试失败要先把它抖出来才看得到真因。③ 测试收尾顺序：`getConversation` 会在 session 已回收时回落 DB，必须在 `db.close()` 之前。
 
+### 四之七之六、WebApi 路由层迁入 :web（11-27，编译+测试绿）✅
+
+- app `web/` 整层搬到 `:web`（包名不变）：`WebApiModule.kt`(configureWebApi)、`WebJwt.kt`(HS256 自研 JWT)、`dto/WebDto.kt`(383 行 DTO+toDto)、routes 全套（Conversation 含 SSE stream/收件箱动作、Events 多路 SSE、Settings、Folder、Files+assets、AIIcon、RouteUtils、ConversationDiff）。
+- **`:web` 改为 `api(project(":core"))`** 并补 ktor-serialization-kotlinx-json、serialization 插件、Uuid/Time opt-in；toml 加 `ktor-server-test-host`。
+- **Android 触点拆法**：`configureWebApi(context,...)` → `(chatService, conversationRepo, folderRepo, settingsStore, filesManager, filesDir: File, assetsDir: File? = null)`；`/api/files/path` 根目录 = AppPaths.filesDir；上传 DTO 的 url `toUri()` → core `FileUtils.toFileUrl()`（file:// 前缀，Conversation.localFileUrls 认得）。
+- **ai-icon 从 assets 改 classpath**：`app/src/main/assets/icons`(57 个 svg/png, 289KB) 拷进 `web/src/main/resources/icons/`，路由走 `getResourceAsStream("/icons/...")`，未命中回落首字母 SVG。`AIIconMatcher.kt`（纯正则）拷进 `:web` 的 `me.rerere.rikkahub.utils`。
+- `WebServerManager` JVM 版：去 `Context`/`NsdServiceRegistrar`（Android mDNS+MulticastLock，桌面一期本机 WebView2 不需要，二期要局域网再上 JmDNS）；`AppScope` → 注入 `CoroutineScope`。`DEFAULT_SERVICE_NAME` 常量挪进来。
+- core `utils/Log` 从 internal 改 public（`:web` 要用；注释重写时差点被 PS5 编码搞坏——Get-Content/Set-Content 不带 -Encoding UTF8 会按 GBK 读写，**改写含中文的 Kotlin 文件一律用 write 工具或 .NET UTF8Encoding(false)**）。
+- 测试 `:web:test` 6 例绿：WebJwt 四例（round-trip/错密钥/过期/垃圾串）+ ai-icon 两例（testApplication：已知品牌命中 classpath 图标、未知品牌回落）。
+- 坑：`call.respondOutputStream { input.copyTo(this) }` 包在 `input.use{}`+`runCatching` 里，在 testApplication 下写出**空 body**（200+头齐全但零字节）。改成资源 `readBytes()` 后 `respondBytes(bytes, contentType)` 即稳。
+- 至此 **app 侧对话主链路（数据层+服务层+Web API）全部可在 JVM 编译**；剩：`:desktop` 桌面壳（main 入口组装 ChatService/仓库 + WebServerManager + WebView2 + 托盘 + jpackage）、web-ui 构建挂 `:web:buildWebUi`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
 2. ~~`data/ai/tools` + `ChatRequestFactory` + `MemoryConsolidator`~~ ✅（见「四之七之三」「四之七之四」）
 3. ~~`service/ChatService`~~ ✅（见「四之七之五」；**:core 大件到此全部搬完**，剩 MediaCreationRepository 等小件）
-4. WebApi 端点（app `ui/web/api` 的 Ktor 路由搬到 `:web`）+ `:desktop` 桌面壳（Ktor 起服 + WebView2 + 托盘 + jpackage）
+4. ~~WebApi 端点搬到 `:web`~~ ✅（见「四之七之六」）；剩 `:desktop` 桌面壳（Ktor 起服 + WebView2 + 托盘 + jpackage）
 5. MediaCreationRepository 接线；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需；web-ui 补提供商/助手 CRUD
 
 ## 五、待验证的点 ⚠️
