@@ -203,13 +203,24 @@
 - 坑：`call.respondOutputStream { input.copyTo(this) }` 包在 `input.use{}`+`runCatching` 里，在 testApplication 下写出**空 body**（200+头齐全但零字节）。改成资源 `readBytes()` 后 `respondBytes(bytes, contentType)` 即稳。
 - 至此 **app 侧对话主链路（数据层+服务层+Web API）全部可在 JVM 编译**；剩：`:desktop` 桌面壳（main 入口组装 ChatService/仓库 + WebServerManager + WebView2 + 托盘 + jpackage）、web-ui 构建挂 `:web:buildWebUi`。
 
+### 四之七之七、:desktop 桌面壳（11-27，编译+测试绿+exe 真跑通）✅
+
+- 新模块 `:desktop`（`application` 插件，mainClass `me.rerere.rikkahub.desktop.MainKt`），依赖 `:web`（api 带 `:core`）+ `libs.pebble`（core 是 implementation 不传递）。
+- `DesktopApp.kt`：**手写装配替代 Koin**（照 ChatServiceTest 接线：db/SettingsStore/FilesManager/UsageRecorder/仓库/ProviderManager/ChatRequestFactory+4 transformer/MCP/skills/MemoryConsolidation/ChatService/WebServerManager），`AccountCredentialProvider` 一期抛错（chatgpt/grok 账号登录型要搬 app 的 ProviderAccountManager，二期再说）。
+- `Main.kt`：参数 `--data-dir/--port/--plain-browser`；根目录 `%APPDATA%\RikkaHub`（core 的 `defaultAppRootDir()` 已有）；端口从 8080 起扫 50 个；`WebServerManager(localhostOnly=true)` 只绑 127.0.0.1，异步 start 轮询 state 到 running；**Edge `--app=` 模式**当窗口（等效 WebView2 独立窗口，`--user-data-dir=<root>/edge-profile` 顺带天然单实例），找不到 msedge 回落默认浏览器；**AWT SystemTray** 托盘（打开/退出菜单+双击回窗口，图标为代码画的 R 圆角方块）。
+- 打包：`jlinkRuntime`（最小 runtime：java.base/desktop/naming/management/sql/logging/net.http/jdk.unsupported/jdk.crypto.ec）+ `jpackageImage`（`--type app-image` 免 WiX，产物 `desktop/build/jpackage/image/RikkaHub/RikkaHub.exe`），已 `dependsOn(":web:buildWebUi")`。
+- **真验证**：pnpm web-ui 构建成功 → 静态文件进 `web/src/main/resources/static` → 重打包 → 双击 exe 起进程 → `GET /`=200 index.html、`GET /api/ai-icon?name=OpenAI`=200 svg；测后按 profile 精确杀 Edge 窗口 + RikkaHub 进程。
+- 测试 `:desktop:test` 1 例绿：DesktopWiringTest（临时目录全接线 + 随机端口起服 + 两个 HTTP 探活 + stop/shutdown 干净退出，headless 不碰托盘）。
+- 坑：① `Thread(runnable, name)` 别把 `ActionListener` 当 Runnable 传（编译报 no candidates）。② Exec 任务与 configuration cache 相性差（doFirst 闭包捕获引发 "cannot serialize Gradle script object"）→ `notCompatibleWithConfigurationCache` + 路径在配置期算成纯 File，跑时加 `--no-configuration-cache`。③ 托盘/Edge 窗口在无头 CI 跑不了，所以冒烟测试只测起服链路。
+- **桌面版端到端链路到此全通**。下一步建议：在真实 exe 里过一遍 web-ui 主流程发现功能缺口（提供商/助手 CRUD、Mermaid 渲染、附件上传预览），再补 MediaCreationRepository、ProviderAccountManager、备份导入（记得 FTS `simple`→`trigram` 重建）。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
 2. ~~`data/ai/tools` + `ChatRequestFactory` + `MemoryConsolidator`~~ ✅（见「四之七之三」「四之七之四」）
 3. ~~`service/ChatService`~~ ✅（见「四之七之五」；**:core 大件到此全部搬完**，剩 MediaCreationRepository 等小件）
-4. ~~WebApi 端点搬到 `:web`~~ ✅（见「四之七之六」）；剩 `:desktop` 桌面壳（Ktor 起服 + WebView2 + 托盘 + jpackage）
-5. MediaCreationRepository 接线；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需；web-ui 补提供商/助手 CRUD
+4. ~~WebApi 端点搬到 `:web`~~ ✅（见「四之七之六」）；~~`:desktop` 桌面壳~~ ✅（见「四之七之七」，dev 跑 `gradlew :desktop:run`，打包 `gradlew :desktop:jpackageImage --no-configuration-cache`）
+5. 真机过 web-ui 主流程找功能缺口（提供商/助手 CRUD、Mermaid、附件预览）；MediaCreationRepository 接线；ProviderAccountManager（账号登录型 provider）；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需
 
 ## 五、待验证的点 ⚠️
 
