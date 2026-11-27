@@ -214,13 +214,23 @@
 - 坑：① `Thread(runnable, name)` 别把 `ActionListener` 当 Runnable 传（编译报 no candidates）。② Exec 任务与 configuration cache 相性差（doFirst 闭包捕获引发 "cannot serialize Gradle script object"）→ `notCompatibleWithConfigurationCache` + 路径在配置期算成纯 File，跑时加 `--no-configuration-cache`。③ 托盘/Edge 窗口在无头 CI 跑不了，所以冒烟测试只测起服链路。
 - **桌面版端到端链路到此全通**。下一步建议：在真实 exe 里过一遍 web-ui 主流程发现功能缺口（提供商/助手 CRUD、Mermaid 渲染、附件上传预览），再补 MediaCreationRepository、ProviderAccountManager、备份导入（记得 FTS `simple`→`trigram` 重建）。
 
+### 四之七之八、真机验证 + 设置页（提供商/助手/默认模型）（11-27，编译+测试绿+exe E2E 绿）✅
+
+- **种子工具** `desktop/SeedTool.kt` + gradle 任务 `:desktop:seedTool`（`-PseedArgs="--base-url=... [--model=...]"`）：GET {base}/models 拉模型 → upsert OpenAI provider 进真实数据目录 `%APPDATA%\RikkaHub` → chatModelId/fastModelId 一起指。**必须在应用停止时跑**（DataStore 单进程）。用户的局域网 API `http://192.168.1.21:8080/v1`（无 key，模型 qwen3.8-flash-next）已灌好。
+- **exe 真机 E2E 全过**：发消息 202 → assistant 节点带 reasoning+text parts（模型真回复"你好"/"早安"）；`/stream` SSE heartbeat+snapshot；regenerate 出第二分支 selectIndex 切换；pin/stop 200；`regenerate-title` 配好 fastModelId 后生成「你好」。
+- **后端新端点**（`SettingsRoutes.kt`，签名加了 `providerManager: ProviderManager`）：`POST /settings/provider`（原始 provider JSON upsert，多态判别字段就是 kotlinx 默认 `"type"`=SerialName）、`/provider/models`（未落库 JSON 直接拉模型列表，返回 `{models:[...]}` 不落库）、`/provider/toggle`、`/provider/delete`、`/model/chat`、`/model/fast`、`/assistant/save`（原始 Assistant JSON upsert）、`/assistant/delete`（拒绝删最后一个）。`configureWebApi`/`WebServerManager` 构造参数随之加 `providerManager`。
+- **web-ui 设置页**：路由 `/settings`（routes.ts 注册，Ktor `singlePageApplication()` 天然 fallback）；页面三段：默认模型（chat/fast 下拉即选即存）、提供商列表（AIIcon/类型 badge/模型数/开关/编辑/删除）+ 编辑弹窗（type/name/baseUrl/apiKey + **获取模型**按钮 + 模型列表预览，编辑保留 quotaQuery 等未知字段 spread 透传）、助手列表 + 编辑弹窗（name/模型(可空=全局默认)/systemPrompt）。侧栏底部加齿轮按钮（`SettingsButton`，navigate /settings）。i18n `settings_page.*` 进 `locales/{en-US,zh-CN}/common.json`。
+- 测试：`:web:test` 新增 SettingsRoutesTest 2 例（upsert/toggle/delete/模型选择/垃圾 JSON 400/不存在 404 全断言，testApplication+真 SettingsStore+StatusPages）；web-ui `pnpm run typecheck` 绿；全量回归 BUILD SUCCESSFUL。
+- 坑（都很疼）：① **残留进程抢 8080 会把你骗到怀疑人生**——旧 exe 半新半旧 jar 时所有 settings 端点回 `500 me/rerere/rikkahub/web/dto/ErrorResponse`（StatusPages 序列化 ErrorResponse 时 NoClassDefFound 把异常消息当 body 吐）。**先杀干净 `RikkaHub` 进程再测**；dev run 与 exe 别同时想占同端口。② SLF4J NOP 会吞掉 Ktor 引擎异常，`:desktop` 加了 `runtimeOnly(libs.slf4j.simple)` 才看得见栈。③ PS5 的 `WebClient` 没有可写的 `ContentType` 属性、`Headers.Add('ContentType',...)` 无效 → 请求没 Content-Type，Ktor 报 "Cannot transform this request's content"，**HTTP 探测一律用 Invoke-WebRequest -ContentType**。④ `SettingsStore.update{}` 里 throw NotFoundException 要配合已安装的 StatusPages 才回 404（测试环境要自己装）。⑤ 多态收 JSON 用 `JsonInstant.decodeFromJsonElement(ProviderSetting.serializer(), json)` 显式传 serializer（reified 重载在 Ktor 里偶尔解析不过来）。⑥ 删掉某 provider 后 `normalized()` **不会**把悬空的 chatModelId 修回去，生成会静默不出 assistant 节点——用 seedTool 重灌即可（web-ui 保存的默认模型端点自带"模型必须存在"校验，正常操作不会悬空）。⑦ `web:processResources` 与 `buildWebUi` 输出同目录要显式 `dependsOn`（Gradle 9 隐式依赖校验会拦）。
+- 提交：`7ce2b02`（后端端点+测试+设置页+SeedTool+side bar 入口）。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
 2. ~~`data/ai/tools` + `ChatRequestFactory` + `MemoryConsolidator`~~ ✅（见「四之七之三」「四之七之四」）
 3. ~~`service/ChatService`~~ ✅（见「四之七之五」；**:core 大件到此全部搬完**，剩 MediaCreationRepository 等小件）
 4. ~~WebApi 端点搬到 `:web`~~ ✅（见「四之七之六」）；~~`:desktop` 桌面壳~~ ✅（见「四之七之七」，dev 跑 `gradlew :desktop:run`，打包 `gradlew :desktop:jpackageImage --no-configuration-cache`）
-5. 真机过 web-ui 主流程找功能缺口（提供商/助手 CRUD、Mermaid、附件预览）；MediaCreationRepository 接线；ProviderAccountManager（账号登录型 provider）；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需
+5. ~~真机过 web-ui 主流程~~ ✅（见「四之七之八」：聊天/分支/标题/SSE 全通，提供商/助手 CRUD 设置页已做）；剩：Mermaid 渲染、附件上传预览验证、MediaCreationRepository 接线、ProviderAccountManager（账号登录型 provider）、备份导入（FTS `simple`→`trigram` 重建）；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需
 
 ## 五、待验证的点 ⚠️
 
