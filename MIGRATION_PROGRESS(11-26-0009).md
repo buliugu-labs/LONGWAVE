@@ -224,6 +224,27 @@
 - 坑（都很疼）：① **残留进程抢 8080 会把你骗到怀疑人生**——旧 exe 半新半旧 jar 时所有 settings 端点回 `500 me/rerere/rikkahub/web/dto/ErrorResponse`（StatusPages 序列化 ErrorResponse 时 NoClassDefFound 把异常消息当 body 吐）。**先杀干净 `RikkaHub` 进程再测**；dev run 与 exe 别同时想占同端口。② SLF4J NOP 会吞掉 Ktor 引擎异常，`:desktop` 加了 `runtimeOnly(libs.slf4j.simple)` 才看得见栈。③ PS5 的 `WebClient` 没有可写的 `ContentType` 属性、`Headers.Add('ContentType',...)` 无效 → 请求没 Content-Type，Ktor 报 "Cannot transform this request's content"，**HTTP 探测一律用 Invoke-WebRequest -ContentType**。④ `SettingsStore.update{}` 里 throw NotFoundException 要配合已安装的 StatusPages 才回 404（测试环境要自己装）。⑤ 多态收 JSON 用 `JsonInstant.decodeFromJsonElement(ProviderSetting.serializer(), json)` 显式传 serializer（reified 重载在 Ktor 里偶尔解析不过来）。⑥ 删掉某 provider 后 `normalized()` **不会**把悬空的 chatModelId 修回去，生成会静默不出 assistant 节点——用 seedTool 重灌即可（web-ui 保存的默认模型端点自带"模型必须存在"校验，正常操作不会悬空）。⑦ `web:processResources` 与 `buildWebUi` 输出同目录要显式 `dependsOn`（Gradle 9 隐式依赖校验会拦）。
 - 提交：`7ce2b02`（后端端点+测试+设置页+SeedTool+side bar 入口）。
 
+### 四之七之九、助手详情页（一级 + 六分节二级）（11-27，typecheck+build+exe E2E 绿）✅
+
+- web-ui 新增 `/settings/assistants/:id`（基础信息）与 `/settings/assistants/:id/:section`（prompt/extensions/memory/local-tools 等分节，见 `components/assistant-settings/{shell,basic,prompt,extensions,memory,local-tools}.tsx`）；`lib/assistant-editor.tsx` 提供草稿 hook（无未保存修改时跟随服务端快照）+ 表单原子组件 + `AssistantEditorApi` 类型。i18n `assistant_page.*` en+zh。
+- E2E（LAN API）：全字段助手往返 OK；悬空 `quickMessageIds` 服务端 `normalized()` 自动剔除。
+- 提交：`d30c817`（+gitignore 清理 `2fb43b4`）。
+
+### 四之七之十、设置页重建为移动端二级菜单（batch 15）（11-27，编译+typecheck+build+patch E2E 绿）✅
+
+- **后端新端点** `POST /settings/patch`（`SettingsRoutes.kt`）：请求体顶层 key 合并进当前 Settings 后整体重新序列化校验（Room 列直存的形态），保留 key `providers`/`assistants` 拒绝（400）。theme/prefs/backup 配置/search/speech/models/prompts 全部写入走这一个端点；保存后 SSE 回推全量快照页面自动刷新。真机验证：themeId/enableAutoTitle/backupReminderConfig/searchCommonOptions/networkSetting 五项一次 patch 全部落盘；`{"providers":[]}` 如期 400。
+- **web-ui 菜单结构**（对齐安卓端 SettingPage）：`/settings` 变总览 —— 组「模型与服务」= 提供商与模型(`/settings/providers`)、模型设置(`/settings/models`)、联网搜索(`/settings/search`)、语音服务(`/settings/speech`)；组「助手」= 助手管理(`/settings/assistants`)；组「数据与设置」= 数据备份(`/settings/backup`)、主题设置(`/settings/theme`)、其他设置(`/settings/prefs`)、关于(`/settings/about`)。**MCP 与 Web 服务器两项按要求跳过**。公共外壳 `components/settings/menu.tsx`（SettingsPageShell/MenuGroup/MenuLink）。
+- **提供商**：列表页 + 详情页 `/settings/providers/:id`（配置/模型双 tab）：enabled/name/baseUrl/apiKey/customHeaders 行编辑、获取模型按钮、模型编辑器对话框（modelId/displayName/type/输入输出模态/abilities/contextLength 预设 128k/200k/1M/自定义）、底部悬浮保存条、删除。
+- **模型设置**：MODEL tab=chat/fast/memory/image/translate/ocr 六个模型下拉 + fast/memory 思考预算 + 自动标题/回复建议开关；PROMPT tab=title/suggestion/translate/ocr 四个提示词卡（可编辑、显示"已修改"、一键重置为安卓端 DEFAULT_* 默认值，默认文案同步自 `core/data/ai/prompts`，存 `lib/default-prompts.ts`）+ 翻译思考预算。
+- **联网搜索**：resultSize、服务列表（选中 radio/▲▼ 排序含选中跟随/删除）、添加弹窗覆盖全部 **20 种** SearchServiceOptions（bing_local…custom_js，字段表单按 sealed class 逐类型生成：text/password/number/select/switch/textarea），整数组 patch 保存。
+- **语音服务**：TTS/ASR 双 tab，13 种 TTS + 6 种 ASR 类型全配置表单、增删改选、默认播放倍速滑条；试听按钮位 = ComingSoon。
+- **数据备份**：本地 tab=ComingSoon（BackupManager 依赖 Android Context，二期）；WebDAV/S3 配置表单 + 备份内容勾选（DATABASE/FILES）；提醒 tab=enabled+间隔(1/3/7/14/30 天)+上次备份时间。
+- **主题设置**：配色模式（system/light/dark 走 ThemeProvider）、动态取色开关、7 个预设主题（`lib/theme-presets.ts` 由 `scripts/gen-theme-presets.mjs` 从安卓 `ui/theme/presets` 抽取生成，MD3 roles→shadcn CSS vars 亮/暗两套）、自定义主题 CRUD（primary/secondary/tertiary 取色器 → `@material/material-color-utilities` Hct+ColorSpec2025+TONAL_SPOT 合成整套 MD3 配色，算法复刻安卓 `CustomTheme.generateColorScheme`，`lib/theme-custom.ts`）；`components/settings/theme-sync.tsx` 挂 root 注入 `<style>`。
+- **其他设置**：通用（回车发送/自动压缩/跳过裁剪/开发者模式）、界面（16 个 displaySetting 开关 + 背景效果 + 字号滑条 + 长文本阈值）、网络（UA/代理三件套/自动重试）。
+- 类型扩展 `app/types/settings.ts`；`lib/settings-patch.ts` 统一 patch 封装；i18n `settings_page.*` +~130 键 en+zh。
+- 坑：`@material/material-color-utilities` 内部 import 不带扩展名，Vite SSR 构建 Node 原生解析报 Cannot find module → `vite.config.ts` 加 `ssr.noExternal`。
+- 提交：`f1851a6`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
