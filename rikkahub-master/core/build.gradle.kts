@@ -15,6 +15,15 @@ dependencies {
     // RequestLoggingInterceptor 用 common 的 Logging；document 给 DocumentAsPromptTransformer 解析附件
     api(project(":common"))
     api(project(":document"))
+    // McpManager/McpOAuthCoordinator：loopback 回调服务器 + OAuth 客户端 + 系统浏览器授权
+    api(project(":oauth"))
+
+    // MCP SDK fork 带 standard-jvm 产物（jvmRuntimeElements-published），可直接在 JVM 使用
+    api(libs.modelcontextprotocol.kotlin.sdk)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
 
     // Room3（包名 androidx.room3.*，见 tools/room3-probe README 的迁移注意）
     api(libs.androidx.room3.runtime)
