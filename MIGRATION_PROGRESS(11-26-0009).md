@@ -173,10 +173,18 @@
 - 测试 5 例（`:core:test` 38 例全绿）：guard 三类敏感号与误伤检查、replaceText 三级降级与多匹配报错、QuickJS 执行/超时、记忆库读写冲突全流程、ChatToolFactory 组装（memory 6 + local 3 + conversation 2 名单精确匹配）。
 - 坑：测试里 2 空格缩进的 oldText 恰好是 4 空格缩进内容的**子串**，exact 级先命中——line_trimmed 用例必须构造非子串关系。
 
+### 四之七之四、:core 第九批：ChatRequestFactory + MemoryConsolidator（11-27，编译+测试绿）✅
+
+- `ChatRequestFactory`：`Context → AppPaths`；`R` 字符串（压缩摘要报错文案）内联；`WorkspaceReminderTransformer` 随 workspace 二期加回。`Ocr/Placeholder/Base64Image/Template` 四个原来靠 Koin 的 transformer 改为构造注入。`ChatTurnContext`/`AgentHooks` 组装、压缩摘要（withRetry + 独立协程取消）原样保留。
+- **补齐** `data/model/ConversationConfig.kt`：批次三时留桩的 `withAssistantUpdate / getStoredAssistantOf / getAssistantOf / getChatModelOf / bindConfig` 五个函数迁入（依赖的 `findModelById/getAssistantById/getCurrentAssistant` 在 core `SettingsExt`）。
+- `MemoryConsolidator`：**零改动**照搬（409 行全无 Android 依赖，`Logging` 在 common JVM 版已有）。
+- 测试 8 例（`:core:test` 46 例全绿）：continuation hint 三种位置、compressionSummary 剥 think 标签/拒绝工具调用、createContext 全接线冒烟（SettingsStore+db+MCP+skills 组装出 `get_time_info`）、initialMemoryProgress 回看 12 轮、pendingMemoryTurns 未完成尾轮扣留/14 轮批次截断进度停在第 13 轮前/检查点与纯图片轮不成轮、collectPending 先确认再截断。
+- 坑：DataStore 序列化往返后 Settings 里的 provider **不是同一实例**，断言只能 `assertEquals` 不能 `assertSame`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
-2. ~~`data/ai/tools`~~ ✅（见「四之七之三」）；剩 `ChatRequestFactory`(335) + `MemoryConsolidator`(409)
+2. ~~`data/ai/tools` + `ChatRequestFactory` + `MemoryConsolidator`~~ ✅（见「四之七之三」「四之七之四」）
 3. `service/ChatService`（1439 行，生成主流程；ForegroundService/Notification 全删）
 4. WebApi 端点 + `:desktop` 桌面壳（Ktor 起服 + WebView2 + jpackage）
 5. MediaCreationRepository 接线；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需；web-ui 补提供商/助手 CRUD
