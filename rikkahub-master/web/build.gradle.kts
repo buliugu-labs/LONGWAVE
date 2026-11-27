@@ -1,7 +1,14 @@
 import org.apache.tools.ant.taskdefs.condition.Os
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     id("rikkahub.jvm.library")
+    alias(libs.plugins.kotlin.serialization)
+}
+
+tasks.withType<KotlinCompile>().configureEach {
+    compilerOptions.optIn.add("kotlin.uuid.ExperimentalUuidApi")
+    compilerOptions.optIn.add("kotlin.time.ExperimentalTime")
 }
 
 val webUiDir = rootProject.layout.projectDirectory.dir("web-ui")
@@ -36,6 +43,9 @@ val buildWebUi = tasks.register<Exec>("buildWebUi") {
 }
 
 dependencies {
+    // 数据层：路由直接吃 :core 的 ChatService/仓库
+    api(project(":core"))
+
     // ktor server（Ktor CIO 为纯 JVM/协程实现）
     implementation(libs.ktor.server.default.headers)
     implementation(libs.ktor.server.conditional.headers)
@@ -48,6 +58,9 @@ dependencies {
     api(libs.ktor.server.status.pages)
     api(libs.ktor.server.sse)
     api(libs.ktor.server.cio)
+    implementation(libs.ktor.serialization.kotlinx.json)
 
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
