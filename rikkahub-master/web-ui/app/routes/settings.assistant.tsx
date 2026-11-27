@@ -53,7 +53,7 @@ export default function AssistantDetailPage() {
     <div className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6">
       <div className="mb-4 flex items-center gap-2">
         <Button variant="ghost" size="icon" asChild aria-label={t("settings_page.back")}>
-          <Link to="/settings">
+          <Link to="/settings/assistants">
             <ArrowLeft className="size-4" />
           </Link>
         </Button>

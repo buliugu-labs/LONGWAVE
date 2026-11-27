@@ -14,6 +14,7 @@ import "./app.css";
 import "./i18n";
 import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./components/theme-provider";
+import { SettingsThemeSync } from "./components/settings/theme-sync";
 import { WebAuthGate } from "./components/web-auth-gate";
 
 const queryClient = new QueryClient();
@@ -44,6 +45,7 @@ function AppContent() {
   useSettingsSubscription();
   return (
     <ThemeProvider defaultTheme="system">
+      <SettingsThemeSync />
       <Outlet />
       <WebAuthGate />
       <Toaster position="top-center"/>

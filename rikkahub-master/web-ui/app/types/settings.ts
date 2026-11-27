@@ -159,6 +159,63 @@ export interface SearchServiceOption {
   [key: string]: unknown;
 }
 
+export interface SearchCommonOptions {
+  resultSize: number;
+  [key: string]: unknown;
+}
+
+export interface CustomTheme {
+  id: string;
+  name: string;
+  primaryColorArgb: number;
+  secondaryColorArgb?: number | null;
+  tertiaryColorArgb?: number | null;
+}
+
+export interface NetworkSetting {
+  userAgent: string;
+  proxyUrl: string;
+  proxyUsername: string;
+  proxyPassword: string;
+  enableAutoRetry: boolean;
+  [key: string]: unknown;
+}
+
+export interface BackupItemConfig {
+  url?: string;
+  username?: string;
+  password?: string;
+  path?: string;
+  endpoint?: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  bucket?: string;
+  region?: string;
+  pathStyle?: boolean;
+  items?: string[];
+  [key: string]: unknown;
+}
+
+export interface BackupReminderConfig {
+  enabled: boolean;
+  intervalDays: number;
+  lastBackupTime: number;
+}
+
+export interface TtsProviderProfile {
+  id: string;
+  name: string;
+  type?: string;
+  [key: string]: unknown;
+}
+
+export interface AsrProviderProfile {
+  id: string;
+  name: string;
+  type?: string;
+  [key: string]: unknown;
+}
+
 /**
  * App settings (streamed via SSE)
  * @see app/src/main/java/me/rerere/rikkahub/data/datastore/Settings.kt - Settings
@@ -166,10 +223,26 @@ export interface SearchServiceOption {
 export interface Settings {
   dynamicColor: boolean;
   themeId: string;
+  customThemes?: CustomTheme[];
   developerMode: boolean;
   displaySetting: DisplaySetting;
+  networkSetting?: NetworkSetting;
   favoriteModels: string[];
   chatModelId: string;
+  fastModelId?: string;
+  memoryModelId?: string | null;
+  imageGenerationModelId?: string;
+  translateModeId?: string;
+  ocrModelId?: string;
+  fastModelReasoningLevel?: string;
+  memoryModelReasoningLevel?: string;
+  enableAutoTitle?: boolean;
+  enableSuggestion?: boolean;
+  titlePrompt?: string;
+  suggestionPrompt?: string;
+  translatePrompt?: string;
+  ocrPrompt?: string;
+  translateThinkingBudget?: number;
   assistantId: string;
   providers: ProviderProfile[];
   assistants: AssistantProfile[];
@@ -178,7 +251,16 @@ export interface Settings {
   lorebooks?: LorebookProfile[];
   mcpServers: McpServerConfig[];
   searchServices: SearchServiceOption[];
+  searchCommonOptions?: SearchCommonOptions;
   quickMessages?: QuickMessage[];
   searchServiceSelected: number;
+  ttsProviders?: TtsProviderProfile[];
+  selectedTTSProviderId?: string;
+  defaultTTSPlaybackSpeed?: number;
+  asrProviders?: AsrProviderProfile[];
+  selectedASRProviderId?: string | null;
+  webDavConfig?: BackupItemConfig;
+  s3Config?: BackupItemConfig;
+  backupReminderConfig?: BackupReminderConfig;
   [key: string]: unknown;
 }

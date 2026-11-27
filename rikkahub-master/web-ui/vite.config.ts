@@ -27,4 +27,8 @@ export default defineConfig({
       },
     },
   },
+  // material-color-utilities 内部 import 不带扩展名，Node 原生解析会失败，交给 Vite 打包
+  ssr: {
+    noExternal: ["@material/material-color-utilities"],
+  },
 });

@@ -16,6 +16,7 @@ import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.model.Assistant
@@ -81,6 +82,32 @@ fun Route.settingsRoutes(
             }
 
             settingsStore.updateAssistantReasoningLevel(assistantId, request.reasoningLevel)
+            call.respond(HttpStatusCode.OK, mapOf("status" to "ok"))
+        }
+
+        // 通用设置补丁：按顶层 key 合并进当前 Settings 后整体反序列化做全量校验。
+        // providers/assistants 有各自的专用端点（带引用校验），不允许从这里整表覆盖。
+        post("/patch") {
+            val incoming = call.receive<JsonObject>()
+            val forbidden = setOf("providers", "assistants")
+            val offending = incoming.keys.filter { it in forbidden }
+            if (offending.isNotEmpty()) {
+                throw BadRequestException("Cannot patch reserved keys: ${offending.joinToString()}")
+            }
+
+            settingsStore.update { current ->
+                val merged = runCatching {
+                    val currentJson = JsonInstant.encodeToJsonElement(Settings.serializer(), current)
+                        as JsonObject
+                    JsonInstant.decodeFromJsonElement(
+                        Settings.serializer(),
+                        JsonObject(currentJson + incoming),
+                    )
+                }.getOrElse {
+                    throw BadRequestException("Invalid settings patch: ${it.message}")
+                }
+                merged
+            }
             call.respond(HttpStatusCode.OK, mapOf("status" to "ok"))
         }
 

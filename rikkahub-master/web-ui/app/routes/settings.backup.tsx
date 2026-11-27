@@ -1,0 +1,197 @@
+import * as React from "react";
+
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
+import { ComingSoon } from "~/components/assistant-settings/shell";
+import { SettingsPageShell } from "~/components/settings/menu";
+import { SwitchRow } from "~/lib/assistant-editor";
+import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
+import { useSettingsStore } from "~/stores";
+import type { BackupItemConfig } from "~/types";
+import { Input } from "~/components/ui/input";
+
+type BackupTabId = "local" | "webdav" | "s3" | "reminder";
+
+const BACKUP_ITEMS = ["DATABASE", "FILES"] as const;
+const INTERVAL_OPTIONS = [1, 3, 7, 14, 30];
+
+export default function SettingsBackupPage() {
+  const { t } = useTranslation();
+  const settings = useSettingsStore((state) => state.settings);
+  const [tab, setTab] = React.useState<BackupTabId>("local");
+
+  if (!settings) return null;
+
+  const patch = async (fields: Record<string, unknown>) => {
+    try {
+      await patchSettings(fields);
+    } catch (error) {
+      toast.error(patchErrorMessage(error, t("settings_page.save_failed")));
+    }
+  };
+
+  return (
+    <SettingsPageShell title={t("settings_page.entry_backup")}>
+      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+        {(["local", "webdav", "s3", "reminder"] as BackupTabId[]).map((tabId) => (
+          <button
+            key={tabId}
+            type="button"
+            className={
+              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
+              (tab === tabId
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-accent")
+            }
+            onClick={() => setTab(tabId)}
+          >
+            {t(`settings_page.backup_tab_${tabId}`)}
+          </button>
+        ))}
+      </div>
+
+      {tab === "local" && <ComingSoon message={t("settings_page.backup_local_placeholder")} />}
+
+      {tab === "webdav" && (
+        <ConfigCard
+          config={settings.webDavConfig ?? {}}
+          textFields={["url", "username", "password", "path"]}
+          passwordFields={["password"]}
+          onPatch={(fields) => void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })}
+        />
+      )}
+
+      {tab === "s3" && (
+        <ConfigCard
+          config={settings.s3Config ?? {}}
+          textFields={["endpoint", "accessKeyId", "secretAccessKey", "bucket", "region"]}
+          passwordFields={["secretAccessKey"]}
+          boolFields={["pathStyle"]}
+          onPatch={(fields) => void patch({ s3Config: { ...(settings.s3Config ?? {}), ...fields } })}
+        />
+      )}
+
+      {tab === "reminder" && (
+        <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+          <SwitchRow
+            label={t("settings_page.backup_reminder_enabled")}
+            description={t("settings_page.backup_reminder_enabled_desc")}
+            checked={Boolean(settings.backupReminderConfig?.enabled)}
+            onCheckedChange={(checked) =>
+              void patch({
+                backupReminderConfig: { ...(settings.backupReminderConfig ?? {}), enabled: checked },
+              })
+            }
+          />
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-sm">{t("settings_page.backup_reminder_interval")}</span>
+            <select
+              className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm"
+              value={String(settings.backupReminderConfig?.intervalDays ?? 7)}
+              onChange={(event) =>
+                void patch({
+                  backupReminderConfig: {
+                    ...(settings.backupReminderConfig ?? {}),
+                    intervalDays: Number(event.target.value),
+                  },
+                })
+              }
+            >
+              {INTERVAL_OPTIONS.map((days) => (
+                <option key={days} value={days}>
+                  {t("settings_page.backup_days", { count: days })}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="px-4 py-3 text-sm text-muted-foreground">
+            {t("settings_page.backup_last_time")}:{" "}
+            {settings.backupReminderConfig?.lastBackupTime
+              ? new Date(settings.backupReminderConfig.lastBackupTime).toLocaleString()
+              : t("settings_page.backup_never")}
+          </div>
+        </div>
+      )}
+    </SettingsPageShell>
+  );
+}
+
+/** 通用远程存储配置卡片（对应安卓端 s3ConnectionItems / WebDAV 表单） */
+function ConfigCard({
+  config,
+  textFields,
+  passwordFields = [],
+  boolFields = [],
+  onPatch,
+}: {
+  config: BackupItemConfig;
+  textFields: string[];
+  passwordFields?: string[];
+  boolFields?: string[];
+  onPatch: (fields: Record<string, unknown>) => void;
+}) {
+  const { t } = useTranslation();
+  const items = (config.items as string[] | undefined) ?? [...BACKUP_ITEMS];
+
+  return (
+    <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      {textFields.map((field) => (
+        <div key={field} className="flex items-center justify-between gap-4 px-4 py-2.5">
+          <span className="shrink-0 text-sm text-muted-foreground">
+            {t(`settings_page.backup_field_${field}`, field)}
+          </span>
+          <Input
+            type={passwordFields.includes(field) ? "password" : "text"}
+            className="max-w-72"
+            defaultValue={String(config[field] ?? "")}
+            key={`${field}-${String(config[field] ?? "")}`}
+            onBlur={(event) => {
+              if (event.target.value !== String(config[field] ?? "")) {
+                onPatch({ [field]: event.target.value });
+              }
+            }}
+          />
+        </div>
+      ))}
+      {boolFields.map((field) => (
+        <SwitchRow
+          key={field}
+          label={t(`settings_page.backup_field_${field}`, field)}
+          checked={Boolean(config[field])}
+          onCheckedChange={(checked) => onPatch({ [field]: checked })}
+        />
+      ))}
+      <div className="px-4 py-3">
+        <div className="mb-2 text-sm text-muted-foreground">{t("settings_page.backup_items")}</div>
+        <div className="flex gap-2">
+          {BACKUP_ITEMS.map((item) => {
+            const selected = items.includes(item);
+            return (
+              <button
+                key={item}
+                type="button"
+                className={
+                  "rounded-full border px-3 py-1 text-xs transition-colors " +
+                  (selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent")
+                }
+                onClick={() =>
+                  onPatch({
+                    items: selected ? items.filter((x) => x !== item) : [...items, item],
+                  })
+                }
+              >
+                {t(`settings_page.backup_item_${item}`, item)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="px-4 py-3 text-xs text-muted-foreground">
+        {t("settings_page.backup_remote_placeholder")}
+      </div>
+    </div>
+  );
+}
