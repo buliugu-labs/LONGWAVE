@@ -152,9 +152,20 @@
 - ✅ **待验证点 6 有结论**：MCP SDK fork `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4` 的 Gradle module metadata 里有 `jvmApiElements-published`/`jvmRuntimeElements-published`（platformType=jvm、standard-jvm）→ **JVM 产物可用，McpManager 可以移植**。
 - 测试：`:core:test` 30 例全绿（新增 17 例）：会话内存态/落库语义/收件箱 6 例，转换器管线 8 例（占位符、时间提醒、提示注入、think 标签、正则、Pebble 模板、附件转文本、base64 落盘），技能层 3 例（内置技能解包、无效目录清理、路径穿越与校验器）。全模块回归 BUILD SUCCESSFUL。
 
+### 四之七之二、:core 第七批：MCP 运行时（11-27，编译+测试绿）✅
+
+- `data/ai/mcp` 全套 6 文件搬入：`McpManager`(公共入口)/`McpSessionRegistry`(每 server 一台连接状态机：Mutex 串行 connect/sync/close + 指数退避重连)/`McpStatus`/`McpToolSchema`(SDK inputSchema → `InputSchema.Obj`，`$ref` 文档内联展开)/`McpOAuthCoordinator`(PKCE+动态注册+CIMD+loopback 回调)/`McpOAuthDiscoveryClient`(RFC 9728/8414 元数据发现)。
+- JVM 化要点：
+  - `AppScope` → 注入 `CoroutineScope`；`SettingsStore` 用 core 自己的类（不再区分接口/实现）。
+  - OAuth 授权页：`CustomTabsOAuthAuthorizationLauncher` → **`SystemBrowserOAuthAuthorizationLauncher`**（oauth 模块已有，`cmd /c start` 打开默认浏览器）；`OAuthLoopbackCallbackServer.openSession()` 的 Context 参数已在 Phase 1 JVM 化时去掉。`Dispatchers.Main` 切线程删掉（headless JVM 没有 Main）。
+  - `android.webkit.MimeTypeMap` → `extensionForMimeType()`（MIME subtype 通常即扩展名）。图片内容仍经 `FilesManager.saveUploadFromBytes` 落盘，URL 用 `FileUtils.toFileUrl`。
+- **依赖新增**：`:oauth`、`libs.modelcontextprotocol.kotlin.sdk`（api，`Client` 出现在公共签名）、ktor client core/okhttp/content-negotiation/serialization-json。确认 SDK 的 jvm 变体（standard-jvm）实际可解析可编译。
+- 测试 3 例（`:core:test` 33 例全绿）：`connectionKey` 语义（工具开关不触发重连、URL/名称/Bearer token 触发）、ToolSchema `$defs`/`$ref` 内联（同级关键字覆盖被引用定义）、McpManager 空配置冒烟。
+- 坑：triple-quote 里的 `\$ref` 经写盘工具后变成 `$ref` 触发字符串插值——测试里的 JSON 改用 `@` 占位再 `replace("@", "$")` 绕开。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
-1. MCP 运行时：`data/ai/mcp`（McpManager/McpSessionRegistry/McpStatus/McpToolSchema + OAuth，CustomTabs 部分换桌面浏览器拉起）
+1. ~~MCP 运行时~~ ✅（见「四之七之二」）
 2. `data/ai/tools`（ChatToolFactory/Conversation/Memory/Search/Skills/TextReplacers + local 的桌面可用子集）+ `ChatRequestFactory` + `MemoryConsolidator`
 3. `service/ChatService`（1439 行，生成主流程；ForegroundService/Notification 全删）
 4. WebApi 端点 + `:desktop` 桌面壳（Ktor 起服 + WebView2 + jpackage）
