@@ -1,0 +1,5 @@
+﻿*.log
+e2e-*.txt
+e2e-*.json
+test-*.txt
+

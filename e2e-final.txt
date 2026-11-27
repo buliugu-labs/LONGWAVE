@@ -1,1 +1,0 @@
-nodes=2 role=ASSISTANT modelId=6f622055-65a8-4ada-b082-9bef3c7e5552 title= texts=早安
