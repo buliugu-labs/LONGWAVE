@@ -42,6 +42,8 @@ dependencies {
     implementation(libs.pebble)
     // StringUtils 的 HTML 实体反转义
     implementation(libs.commons.text)
+    // JavascriptTool 的 QuickJS 引擎（Maven Central 有 jvm 变体 1.0.15，见待验证点 4）
+    implementation(libs.quickjs.jvm)
 
     testImplementation(libs.junit)
 }
