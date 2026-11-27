@@ -60,6 +60,17 @@ export interface LorebookProfile {
   [key: string]: unknown;
 }
 
+export interface AssistantRegex {
+  id: string;
+  name?: string;
+  enabled?: boolean;
+  findRegex?: string;
+  replaceString?: string;
+  affectingScope?: string[];
+  visualOnly?: boolean;
+  [key: string]: unknown;
+}
+
 export interface AssistantProfile {
   id: string;
   chatModelId?: string | null;
@@ -74,6 +85,20 @@ export interface AssistantProfile {
   useAssistantAvatar?: boolean;
   tags: string[];
   quickMessageIds?: string[];
+  systemPrompt?: string;
+  messageTemplate?: string;
+  temperature?: number | null;
+  topP?: number | null;
+  maxTokens?: number | null;
+  contextMessageLimit?: number;
+  streamOutput?: boolean;
+  enableMemory?: boolean;
+  useGlobalMemory?: boolean;
+  autoConsolidateMemory?: boolean;
+  enableRecentChatsReference?: boolean;
+  regexes?: AssistantRegex[];
+  localTools?: string[];
+  enabledSkills?: string[];
   [key: string]: unknown;
 }
 

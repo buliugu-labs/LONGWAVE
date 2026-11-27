@@ -31,7 +31,6 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
 import api, { ApiError } from "~/services/api";
 import { useSettingsStore } from "~/stores";
 import type { AssistantProfile, ProviderModel, ProviderProfile } from "~/types";
@@ -110,7 +109,7 @@ export default function SettingsPage() {
       <div className="space-y-8">
         <DefaultModelsSection settings={settings} chatModels={chatModels} />
         <ProvidersSection settings={settings} />
-        <AssistantsSection settings={settings} chatModels={chatModels} />
+        <AssistantsSection settings={settings} />
       </div>
     </div>
   );
@@ -476,16 +475,21 @@ function ProviderDialog({
 
 // ---------- 助手 ----------
 
-function AssistantsSection({
-  settings,
-  chatModels,
-}: {
-  settings: NonNullable<ReturnType<typeof useSettingsStore.getState>["settings"]>;
-  chatModels: ChatModelOption[];
-}) {
+function AssistantsSection({ settings }: { settings: NonNullable<ReturnType<typeof useSettingsStore.getState>["settings"]> }) {
   const { t } = useTranslation();
-  const [dialogOpen, setDialogOpen] = React.useState(false);
-  const [editing, setEditing] = React.useState<AssistantProfile | null>(null);
+  const navigate = useNavigate();
+
+  const openDetail = (assistantId: string) => navigate(`/settings/assistants/${assistantId}`);
+
+  const handleAdd = async () => {
+    const id = newId();
+    try {
+      await api.post("settings/assistant/save", { id, name: "", tags: [] });
+      openDetail(id);
+    } catch (error) {
+      toast.error(errorMessage(error, t("settings_page.save_failed")));
+    }
+  };
 
   const handleDelete = async (assistant: AssistantProfile) => {
     if (settings.assistants.length <= 1) {
@@ -506,20 +510,18 @@ function AssistantsSection({
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium">{t("settings_page.assistants")}</h2>
-        <Button
-          size="sm"
-          onClick={() => {
-            setEditing(null);
-            setDialogOpen(true);
-          }}
-        >
+        <Button size="sm" onClick={() => void handleAdd()}>
           <Plus className="size-4" />
           {t("settings_page.add_assistant")}
         </Button>
       </div>
       <div className="space-y-2">
         {settings.assistants.map((assistant) => (
-          <div key={assistant.id} className="flex items-center gap-3 rounded-xl border p-3">
+          <div
+            key={assistant.id}
+            className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 hover:bg-accent/50"
+            onClick={() => openDetail(assistant.id)}
+          >
             <AIIcon name={assistant.name || "A"} size={32} />
             <div className="min-w-0 flex-1">
               <span className="truncate text-sm font-medium">
@@ -534,9 +536,9 @@ function AssistantsSection({
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => {
-                setEditing(assistant);
-                setDialogOpen(true);
+              onClick={(event) => {
+                event.stopPropagation();
+                openDetail(assistant.id);
               }}
               aria-label={t("settings_page.edit")}
             >
@@ -546,7 +548,10 @@ function AssistantsSection({
               variant="ghost"
               size="icon"
               className="text-destructive"
-              onClick={() => void handleDelete(assistant)}
+              onClick={(event) => {
+                event.stopPropagation();
+                void handleDelete(assistant);
+              }}
               aria-label={t("settings_page.delete")}
             >
               <Trash2 className="size-4" />
@@ -554,126 +559,6 @@ function AssistantsSection({
           </div>
         ))}
       </div>
-      <AssistantDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        initial={editing}
-        chatModels={chatModels}
-      />
     </section>
-  );
-}
-
-function AssistantDialog({
-  open,
-  onOpenChange,
-  initial,
-  chatModels,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  initial: AssistantProfile | null;
-  chatModels: ChatModelOption[];
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = React.useState<AssistantProfile | null>(null);
-  const [systemPrompt, setSystemPrompt] = React.useState("");
-  const [chatModelId, setChatModelId] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const base: AssistantProfile = initial
-      ? { ...initial }
-      : {
-          id: newId(),
-          name: "",
-          tags: [],
-          systemPrompt: "",
-          chatModelId: null,
-        };
-    setDraft(base);
-    setSystemPrompt(String(base.systemPrompt ?? ""));
-    setChatModelId((base.chatModelId as string | null) ?? null);
-  }, [initial, open]);
-
-  if (!draft) return null;
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await api.post("settings/assistant/save", {
-        ...draft,
-        systemPrompt,
-        chatModelId,
-      });
-      toast.success(t("settings_page.saved"));
-      onOpenChange(false);
-    } catch (error) {
-      toast.error(errorMessage(error, t("settings_page.save_failed")));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85svh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {initial ? t("settings_page.edit_assistant") : t("settings_page.add_assistant")}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <span className="text-sm text-muted-foreground">{t("settings_page.name")}</span>
-            <Input
-              value={draft.name}
-              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-              placeholder="My Assistant"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-sm text-muted-foreground">{t("settings_page.chat_model")}</span>
-            <Select
-              value={chatModelId ?? "__default__"}
-              onValueChange={(value) => setChatModelId(value === "__default__" ? null : value)}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__default__">{t("settings_page.use_global_default")}</SelectItem>
-                {chatModels.map((model) => (
-                  <SelectItem key={model.id} value={model.id}>
-                    {model.label} ({model.providerName})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-sm text-muted-foreground">{t("settings_page.system_prompt")}</span>
-            <Textarea
-              value={systemPrompt}
-              onChange={(event) => setSystemPrompt(event.target.value)}
-              rows={8}
-              className="field-sizing-fixed"
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t("settings_page.cancel")}
-          </Button>
-          <Button onClick={() => void handleSave()} disabled={saving}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-            {t("settings_page.save")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

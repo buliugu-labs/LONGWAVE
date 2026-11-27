@@ -1,31 +1,37 @@
 Reusing configuration cache.
-> Task :search:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :ai:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ai:processResources NO-SOURCE
 > Task :common:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :document:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :mediagen:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :mediagen:processResources NO-SOURCE
-> Task :ai:processResources NO-SOURCE
+> Task :oauth:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ai:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :document:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :search:processResources NO-SOURCE
+> Task :search:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :mediagen:processResources NO-SOURCE
 > Task :common:processResources NO-SOURCE
 > Task :document:processResources UP-TO-DATE
+> Task :oauth:processResources NO-SOURCE
 > Task :document:compileKotlin UP-TO-DATE
 > Task :common:compileKotlin UP-TO-DATE
 > Task :document:compileJava NO-SOURCE
 > Task :document:classes UP-TO-DATE
+> Task :oauth:compileKotlin UP-TO-DATE
 > Task :common:compileJava NO-SOURCE
 > Task :common:classes UP-TO-DATE
-> Task :common:jar UP-TO-DATE
+> Task :oauth:compileJava NO-SOURCE
+> Task :oauth:classes UP-TO-DATE
 > Task :document:jar UP-TO-DATE
+> Task :oauth:jar UP-TO-DATE
+> Task :common:jar UP-TO-DATE
 > Task :mediagen:compileKotlin UP-TO-DATE
 > Task :ai:compileKotlin UP-TO-DATE
 > Task :ai:compileJava NO-SOURCE
 > Task :mediagen:compileJava NO-SOURCE
 > Task :ai:classes UP-TO-DATE
 > Task :mediagen:classes UP-TO-DATE
-> Task :mediagen:jar UP-TO-DATE
 > Task :ai:jar UP-TO-DATE
+> Task :mediagen:jar UP-TO-DATE
 > Task :search:compileKotlin UP-TO-DATE
 > Task :search:compileJava NO-SOURCE
 > Task :search:classes UP-TO-DATE
@@ -38,11 +44,11 @@ Reusing configuration cache.
 > Task :core:kspTestKotlin SKIPPED
 > Task :core:processTestResources NO-SOURCE
 > Task :core:jar UP-TO-DATE
-> Task :core:compileTestKotlin UP-TO-DATE
+> Task :core:compileTestKotlin
 > Task :core:compileTestJava NO-SOURCE
 > Task :core:testClasses UP-TO-DATE
-> Task :core:test UP-TO-DATE
+> Task :core:test
 
-BUILD SUCCESSFUL in 10s
-17 actionable tasks: 17 up-to-date
+BUILD SUCCESSFUL in 15s
+19 actionable tasks: 2 executed, 17 up-to-date
 Configuration cache entry reused.
