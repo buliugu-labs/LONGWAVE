@@ -163,10 +163,20 @@
 - 测试 3 例（`:core:test` 33 例全绿）：`connectionKey` 语义（工具开关不触发重连、URL/名称/Bearer token 触发）、ToolSchema `$defs`/`$ref` 内联（同级关键字覆盖被引用定义）、McpManager 空配置冒烟。
 - 坑：triple-quote 里的 `\$ref` 经写盘工具后变成 `$ref` 触发字符串插值——测试里的 JSON 改用 `@` 占位再 `replace("@", "$")` 绕开。
 
+### 四之七之三、:core 第八批：工具层 data/ai/tools（11-27，编译+测试绿）✅
+
+- 原样搬入（零改动，全无 Android 依赖）：`MemoryTools`(6 个记忆读写工具+版本冲突)/`MemoryContentGuard`(身份证/SSN/银行卡 Luhn 写前拦截)/`ConversationTools`(recent_chats/conversation_search/conversation_read)/`SearchTools`(search_web/scrape_web，接 `:search`)/`SkillsTools`(use_skill)/`TextReplacers`(exact/line_trimmed/block_anchor 三级替换，先搬入随 workspace 二期接线)/`local/` 的 AskUser、TimeInfo、ChartDisplay、Javascript(QuickJS)。
+- **剔除**（Android 专属，二期再说或不进桌面）：`WorkspaceTools`(475)、`CalendarTool`(438)、`PhoneUseTool`(420)、`ScreenTimeTool`(274)、`TextToSpeechTool`(55)。`LocalToolOption` 枚举值保留（兼容已持久化设置 JSON），`LocalTools` 注册表只装 5 个桌面可用工具、构造参数清零。
+- `ClipboardTool`：`Context.readClipboardText` → core 新增 `utils/Clipboard.kt`（AWT `Toolkit.systemClipboard`，headless 下读返回空串/写仅记日志；桌面壳有 GUI 时正常）。
+- `ChatToolFactory`：去掉 `Context/WorkspaceRepository/BackgroundShellManager` 三个构造参数；`withOutputTruncation`（超长工具输出落 `/tool_outputs` 给 shell 读）依赖工作区，随二期恢复。保留 `shouldUseExternalWebSearch` 与 `InvalidMcpServerNamesException`。
+- **依赖新增**：`libs.quickjs.jvm`。**待验证点 4 结案**：`io.github.dokar3:quickjs-kt-jvm:1.0.15` 在 Maven Central 存在（最新 1.0.18），且 **Windows x64 原生库实测可用**（求值+console 捕获+死循环 1s 超时中断全过）。
+- 测试 5 例（`:core:test` 38 例全绿）：guard 三类敏感号与误伤检查、replaceText 三级降级与多匹配报错、QuickJS 执行/超时、记忆库读写冲突全流程、ChatToolFactory 组装（memory 6 + local 3 + conversation 2 名单精确匹配）。
+- 坑：测试里 2 空格缩进的 oldText 恰好是 4 空格缩进内容的**子串**，exact 级先命中——line_trimmed 用例必须构造非子串关系。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
-2. `data/ai/tools`（ChatToolFactory/Conversation/Memory/Search/Skills/TextReplacers + local 的桌面可用子集）+ `ChatRequestFactory` + `MemoryConsolidator`
+2. ~~`data/ai/tools`~~ ✅（见「四之七之三」）；剩 `ChatRequestFactory`(335) + `MemoryConsolidator`(409)
 3. `service/ChatService`（1439 行，生成主流程；ForegroundService/Notification 全删）
 4. WebApi 端点 + `:desktop` 桌面壳（Ktor 起服 + WebView2 + jpackage）
 5. MediaCreationRepository 接线；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需；web-ui 补提供商/助手 CRUD
@@ -176,7 +186,7 @@
 1. ~~Room 3 KMP 坐标/包名~~ → **已验证**（见「四、2」「四之二」）。~~34 个 schema 迁移链 diff 回归~~ → **已验证一致**（Room3 未改写 34.json）。剩余：真实 Android v≤33 备份库在桌面端跑迁移链的端到端回归（二期随导入功能做）
 2. ~~DataStore Preferences 的 JVM 版（上游 1.3.0）在 Windows 路径下的行为~~ → **已验证**（`:core` SettingsStoreTest 绿，见「四之五」）
 3. `Ktor CIO SSE` 长连接 + web-ui 手写 SSE 解析（带 Authorization 头）桌面浏览器实测
-4. quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral
+4. ~~quickjs-kt-jvm 的 `quickjs-kt-jvm:1.0.15` 坐标是否存在于 jitpack/mavenCentral~~ → **已验证**：Maven Central 有（1.0.15 在，最新 1.0.18），Windows 原生库实测可用（见「四之七之三」）
 5. imageio-webp 读 webp、metadata-extractor 读 EXIF 的真实图片单测（可用 ai/src/test 现成语料）
 6. MCP SDK `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4`（jitpack fork）是否有 JVM 产物（app 层用到，抽 core 时会撞上） → 已确认：module metadata 有 jvmApiElements/jvmRuntimeElements，JVM 产物可用（见四之七）
 7. `DefaultProviders.kt` 混着 Compose 的提供商默认列表需要拆分（还没动）
