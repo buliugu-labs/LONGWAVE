@@ -181,12 +181,22 @@
 - 测试 8 例（`:core:test` 46 例全绿）：continuation hint 三种位置、compressionSummary 剥 think 标签/拒绝工具调用、createContext 全接线冒烟（SettingsStore+db+MCP+skills 组装出 `get_time_info`）、initialMemoryProgress 回看 12 轮、pendingMemoryTurns 未完成尾轮扣留/14 轮批次截断进度停在第 13 轮前/检查点与纯图片轮不成轮、collectPending 先确认再截断。
 - 坑：DataStore 序列化往返后 Settings 里的 provider **不是同一实例**，断言只能 `assertEquals` 不能 `assertSame`。
 
+### 四之七之五、:core 第十批：ChatService 生成主流程（11-27，编译+测试绿）✅
+
+- `service/ChatService.kt`(1535 行) 迁入 core。**删的**：`Application/AppScope` → 注入 `CoroutineScope`；`ChatGenerationForegroundService` 保活 acquire/release（`launchGenerationJob` 直接跑协程，`keepAliveInBackground` 参数连调用点一起删）；`BackgroundShellManager`（noticeEvents 的 init 收集、删会话时 killConversation）随 workspace 二期再加回。
+- **R 字符串** → 新增 `service/ChatServiceStrings.kt`（29 个 en 原文，含 `%1$s` 格式串用 `String.format`）。`reportFailure(title: Int@StringRes)` → `title: String`。
+- `androidx.core.net.toUri` 全拆——core 的 `FilesManager`/`localFileUrls()` 本来就是 URL 字符串层，直接 `List<String>` 进 `deleteChatFiles`。
+- **`web/Exceptions.kt`（ApiException 族）迁入 core**（包名不变 `me.rerere.rikkahub.web`，依赖 ktor-http 已在 classpath）：ChatService 抛 BadRequest/NotFound 给 WebApi 层映射 HTTP 状态。
+- 适配点：`fillModelSnapshots` core 版收 `Map<Uuid,Model>`（批次三解耦），调用方自己从 settings.providers 拼 map。
+- 测试 +1 例（`:core:test` 47 例全绿）：**端到端冒烟**——注册 fake OpenAI Provider（流式 3 个 chunk），`sendMessage` 走完 runAgent → 收件箱 → 落库，验证内存与库里都是 user+assistant 两个节点、流式合并文本 `echo: hello world`、任务槽清空。
+- 坑：① `TemplateTransformer` 的 PebbleEngine 必须挂 `AssistantTemplateLoader`（助手 ID 当模板名），裸 `PebbleEngine.Builder().build()` 会在 prepareStep 炸 LoaderException——app 里是 Koin 组装的，DI 还没抽所以测试里手动拼。② ChatService 吞掉生成异常只进 `errors` StateFlow，测试失败要先把它抖出来才看得到真因。③ 测试收尾顺序：`getConversation` 会在 session 已回收时回落 DB，必须在 `db.close()` 之前。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
 2. ~~`data/ai/tools` + `ChatRequestFactory` + `MemoryConsolidator`~~ ✅（见「四之七之三」「四之七之四」）
-3. `service/ChatService`（1439 行，生成主流程；ForegroundService/Notification 全删）
-4. WebApi 端点 + `:desktop` 桌面壳（Ktor 起服 + WebView2 + jpackage）
+3. ~~`service/ChatService`~~ ✅（见「四之七之五」；**:core 大件到此全部搬完**，剩 MediaCreationRepository 等小件）
+4. WebApi 端点（app `ui/web/api` 的 Ktor 路由搬到 `:web`）+ `:desktop` 桌面壳（Ktor 起服 + WebView2 + 托盘 + jpackage）
 5. MediaCreationRepository 接线；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需；web-ui 补提供商/助手 CRUD
 
 ## 五、待验证的点 ⚠️
