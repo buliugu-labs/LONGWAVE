@@ -1,0 +1,203 @@
+package me.rerere.rikkahub.desktop
+
+import kotlinx.coroutines.runBlocking
+import me.rerere.rikkahub.data.paths.DesktopAppPaths
+import me.rerere.rikkahub.data.paths.defaultAppRootDir
+import me.rerere.rikkahub.utils.Log
+import java.awt.Desktop
+import java.awt.Graphics2D
+import java.awt.Image
+import java.awt.MenuItem
+import java.awt.PopupMenu
+import java.awt.RenderingHints
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
+import java.io.File
+import java.net.ServerSocket
+import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
+
+private const val TAG = "DesktopMain"
+
+// Windows 自带 Edge 的标准安装位置（app 模式相当于 WebView2 的独立窗口）
+private val EDGE_CANDIDATES = listOf(
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge Core\\msedge.exe",
+)
+
+/**
+ * 桌面壳入口：起本地 Ktor WebApi（默认只绑 127.0.0.1），
+ * 用 Edge app 模式开独立窗口指向 web-ui，托盘常驻。
+ *
+ * 用法：`gradlew :desktop:run` 或 jpackage 产物。
+ * 参数：--data-dir=<目录> --port=<端口> --plain-browser（默认浏览器代替 Edge app 窗口）
+ */
+fun main(args: Array<String>) {
+    val options = parseArgs(args)
+    val rootDir = options.dataDir ?: defaultAppRootDir()
+    Log.i(TAG, "data dir: ${rootDir.absolutePath}")
+
+    val paths = DesktopAppPaths(rootDir)
+    val app = DesktopApp(paths)
+    runBlocking { app.settingsStore.awaitLoaded() }
+
+    val port = options.port ?: findFreePort(8080, 50)
+    app.webServerManager.start(port = port, localhostOnly = true)
+    val state = awaitServerState(app)
+    if (state?.isRunning != true) {
+        Log.e(TAG, "Web server failed to start: ${state?.error}")
+        app.shutdown()
+        exitProcess(1)
+    }
+
+    val url = "http://127.0.0.1:$port/"
+    Log.i(TAG, "RikkaHub web-ui: $url")
+    openWebUi(url, options.plainBrowser, profileDir = File(rootDir, "edge-profile"))
+
+    val latch = CountDownLatch(1)
+    val quitAction = Runnable {
+        Log.i(TAG, "quitting...")
+        runCatching { app.webServerManager.stop() }
+        runCatching { app.shutdown() }
+        latch.countDown()
+    }
+    Runtime.getRuntime().addShutdownHook(Thread(quitAction, "rikkahub-quit"))
+    val trayIcon = installTray(url, quitAction)
+
+    latch.await()
+    runCatching { trayIcon?.let { SystemTray.getSystemTray().remove(it) } }
+    exitProcess(0)
+}
+
+private data class Options(
+    val dataDir: File?,
+    val port: Int?,
+    val plainBrowser: Boolean,
+)
+
+private fun parseArgs(args: Array<String>): Options {
+    var dataDir: File? = null
+    var port: Int? = null
+    var plainBrowser = false
+    for (arg in args) {
+        when {
+            arg.startsWith("--data-dir=") -> dataDir = File(arg.substringAfter('=')).getAbsoluteFile()
+            arg.startsWith("--port=") -> port = arg.substringAfter('=').toIntOrNull()
+            arg == "--plain-browser" -> plainBrowser = true
+            else -> Log.w(TAG, "ignored argument: $arg")
+        }
+    }
+    return Options(dataDir, port, plainBrowser)
+}
+
+private fun findFreePort(preferred: Int, attempts: Int): Int {
+    for (offset in 0 until attempts) {
+        val candidate = preferred + offset
+        try {
+            ServerSocket(candidate).use { return candidate }
+        } catch (_: Exception) {
+            // 端口被占，继续下一个
+        }
+    }
+    // 兜底让系统挑
+    return ServerSocket(0).use { it.localPort }
+}
+
+private fun awaitServerState(app: DesktopApp): me.rerere.rikkahub.web.WebServerState? {
+    // WebServerManager.start 是异步的，轮询到 running/error 为止
+    repeat(100) {
+        val state = app.webServerManager.state.value
+        if (state.isRunning || state.error != null) return state
+        Thread.sleep(100)
+    }
+    return app.webServerManager.state.value
+}
+
+private fun openWebUi(url: String, plainBrowser: Boolean, profileDir: File) {
+    if (plainBrowser) {
+        browse(url)
+        return
+    }
+    val edge = EDGE_CANDIDATES.firstOrNull { File(it).exists() }
+    if (edge == null) {
+        Log.w(TAG, "msedge.exe not found, falling back to default browser")
+        browse(url)
+        return
+    }
+    profileDir.mkdirs()
+    // --app 模式：无地址栏的独立窗口；同一 user-data-dir 复用已有窗口（天然单实例）
+    runCatching {
+        ProcessBuilder(
+            edge,
+            "--app=$url",
+            "--user-data-dir=${profileDir.absolutePath}",
+            "--window-size=1280,860",
+            "--no-first-run",
+            "--no-default-browser-check",
+        ).start()
+    }.onFailure {
+        Log.w(TAG, "failed to launch edge app window, falling back", it)
+        browse(url)
+    }
+}
+
+private fun browse(url: String) {
+    runCatching { Desktop.getDesktop().browse(URI(url)) }
+        .onFailure { Log.e(TAG, "failed to open browser for $url: $it") }
+}
+
+private fun installTray(url: String, quitAction: Runnable): TrayIcon? {
+    if (!SystemTray.isSupported()) {
+        Log.w(TAG, "system tray not supported")
+        return null
+    }
+    return runCatching {
+        val tray = SystemTray.getSystemTray()
+        val menu = PopupMenu().apply {
+            add(MenuItem("打开 RikkaHub").apply {
+                addActionListener { browse(url) }
+            })
+            addSeparator()
+            add(MenuItem("退出").apply { addActionListener { quitAction.run() } })
+        }
+        val icon = TrayIcon(createTrayImage(), "RikkaHub", menu).apply {
+            isImageAutoSize = true
+            // 双击回到窗口
+            addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(e: MouseEvent) {
+                    if (e.clickCount == 2) browse(url)
+                }
+            })
+        }
+        tray.add(icon)
+        icon
+    }.onFailure {
+        Log.w(TAG, "failed to install tray icon", it)
+    }.getOrNull()
+}
+
+private fun createTrayImage(): Image {
+    // 没有现成 .ico 资源，先画一个 R 字圆角图标
+    val size = 32
+    val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+    val g = image.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+    g.color = java.awt.Color(0x5B, 0x6C, 0xF5)
+    g.fillRoundRect(0, 0, size, size, size / 3, size / 3)
+    g.color = java.awt.Color.WHITE
+    g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, size * 3 / 4)
+    val metrics = g.fontMetrics
+    g.drawString(
+        "R",
+        (size - metrics.stringWidth("R")) / 2,
+        (size - metrics.height) / 2 + metrics.ascent,
+    )
+    g.dispose()
+    return image
+}

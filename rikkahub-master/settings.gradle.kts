@@ -50,6 +50,8 @@ include(":mediagen")
 include(":oauth")
 // Windows 移植：app 数据层抽取（JVM）
 include(":core")
+// Windows 移植：桌面壳（Ktor 起服 + 浏览器窗口 + 托盘）
+include(":desktop")
 
 // Android 专属，移植一期不参与构建（保留备查）：
 // include(":app")
