@@ -183,7 +183,8 @@ private class ConversationObjectSource(
 ) : SyncObjectSource {
     override suspend fun enumerateLocal(): Map<String, String> {
         return conversationDAO.getAllLight().associate {
-            SyncProtocol.Paths.conversation(it.id) to "u:" + it.updateAt
+            // updateAt 不覆盖标题/置顶这类元数据编辑（updateTitle/updatePin 不推进时间戳），marker 必须带上它们
+            SyncProtocol.Paths.conversation(it.id) to "u:${it.updateAt};t:${it.title};p:${it.isPinned}"
         }
     }
 
