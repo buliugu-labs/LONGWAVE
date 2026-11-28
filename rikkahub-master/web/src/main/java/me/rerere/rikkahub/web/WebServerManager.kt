@@ -50,6 +50,8 @@ class WebServerManager(
     private val assetsDir: File? = null,
     private val backupManager: me.rerere.rikkahub.data.sync.BackupManager? = null,
     private val liveSyncService: me.rerere.rikkahub.data.sync.live.LiveSyncService? = null,
+    private val memoryRepository: me.rerere.rikkahub.data.repository.MemoryRepository? = null,
+    private val memoryConsolidationScheduler: me.rerere.rikkahub.data.ai.MemoryConsolidationScheduler? = null,
 ) {
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
 
@@ -94,6 +96,8 @@ class WebServerManager(
                         assetsDir = assetsDir,
                         backupManager = backupManager,
                         liveSyncService = liveSyncService,
+                        memoryRepository = memoryRepository,
+                        memoryConsolidationScheduler = memoryConsolidationScheduler,
                     )
                 }.start(wait = false)
 

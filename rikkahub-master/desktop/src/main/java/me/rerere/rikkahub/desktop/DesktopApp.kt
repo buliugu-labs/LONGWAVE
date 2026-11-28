@@ -114,23 +114,26 @@ class DesktopApp(
         placeholderTransformer = PlaceholderTransformer(settingsStore),
     )
 
+    // 记忆自动整理（auto dream）：/api/memory/organize 与状态查询也走这个调度器
+    val memoryConsolidationScheduler = MemoryConsolidationScheduler(
+        scope = scope,
+        worker = MemoryConsolidator(
+            providerManager = providerManager,
+            usageRecorder = usageRecorder,
+            memoryRepository = memoryRepository,
+            conversationRepo = conversationRepo,
+            consolidationDao = db.memoryConsolidationDao(),
+            settingsStore = settingsStore,
+        ),
+    )
+
     private val chatService = ChatService(
         appScope = scope,
         appEventBus = AppEventBus(),
         settingsStore = settingsStore,
         conversationRepo = conversationRepo,
         requestFactory = requestFactory,
-        memoryConsolidationScheduler = MemoryConsolidationScheduler(
-            scope = scope,
-            worker = MemoryConsolidator(
-                providerManager = providerManager,
-                usageRecorder = usageRecorder,
-                memoryRepository = memoryRepository,
-                conversationRepo = conversationRepo,
-                consolidationDao = db.memoryConsolidationDao(),
-                settingsStore = settingsStore,
-            ),
-        ),
+        memoryConsolidationScheduler = memoryConsolidationScheduler,
         translationHandler = TranslationHandler(providerManager, usageRecorder),
         metaGenerator = ConversationMetaGenerator(providerManager, usageRecorder),
         mcpManager = mcpManager,
@@ -149,6 +152,8 @@ class DesktopApp(
         filesDir = paths.filesDir,
         backupManager = backupManager,
         liveSyncService = liveSyncService,
+        memoryRepository = memoryRepository,
+        memoryConsolidationScheduler = memoryConsolidationScheduler,
     )
 
     init {
