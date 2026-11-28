@@ -81,6 +81,12 @@ class LiveSyncEngine(
         deletedPaths += removedPaths
 
         val objects = manifest.objects.toMutableMap()
+        // 基线里有、本轮 manifest 已没有 → 其他设备删除了它。
+        // push 循环必须跳过这些路径，否则本地会把已删对象复活推回云端。
+        // 护栏：manifest 文件整个不存在（服务端被清空/迁移）视为远端重置，不传播删除，只把本地全量推回去
+        val remoteDeletedPaths =
+            if (manifestBytes == null) emptySet()
+            else (baseline.keys - objects.keys).toSet()
         var pulled = 0
         var pushed = 0
         var deleted = 0
@@ -118,6 +124,7 @@ class LiveSyncEngine(
 
         // ---- 推：本地 hash 与远端不一致的对象 ----
         for ((path, hash) in currentHashes) {
+            if (path in remoteDeletedPaths) continue // 远端已删除，不复活；下面走本地删除传播
             if (objects[path]?.hash == hash) continue
             val bytes = source.readLocal(path) ?: continue
             putWithRetry(path, bytes)
@@ -147,9 +154,10 @@ class LiveSyncEngine(
             if (path !in objects) baseline.remove(path)
         }
         // ---- 远端删除传播：基线里有、本轮 manifest 已没有 → 其他设备删了，本地跟着删 ----
-        for (path in (baseline.keys - objects.keys)) {
+        for (path in remoteDeletedPaths) {
             runCatching { source.deleteLocal(path) }
                 .onFailure { Log.w(TAG, "deleteLocal $path failed", it) }
+            objects.remove(path)
             deleted++
         }
 
