@@ -48,6 +48,7 @@ class WebServerManager(
     private val providerManager: ProviderManager,
     private val filesDir: File,
     private val assetsDir: File? = null,
+    private val backupManager: me.rerere.rikkahub.data.sync.BackupManager? = null,
 ) {
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
 
@@ -90,6 +91,7 @@ class WebServerManager(
                         providerManager = providerManager,
                         filesDir = filesDir,
                         assetsDir = assetsDir,
+                        backupManager = backupManager,
                     )
                 }.start(wait = false)
 

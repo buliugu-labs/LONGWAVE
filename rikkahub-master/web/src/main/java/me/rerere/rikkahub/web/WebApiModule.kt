@@ -28,6 +28,7 @@ import me.rerere.rikkahub.web.dto.WebAuthTokenRequest
 import me.rerere.rikkahub.web.dto.WebAuthTokenResponse
 import me.rerere.rikkahub.web.routes.aiIconRoutes
 import me.rerere.rikkahub.web.routes.assetsRoutes
+import me.rerere.rikkahub.web.routes.backupRoutes
 import me.rerere.rikkahub.web.routes.conversationRoutes
 import me.rerere.rikkahub.web.routes.eventsRoutes
 import me.rerere.rikkahub.web.routes.filesRoutes
@@ -65,6 +66,7 @@ fun Application.configureWebApi(
     providerManager: ProviderManager,
     filesDir: File,
     assetsDir: File? = null,
+    backupManager: me.rerere.rikkahub.data.sync.BackupManager? = null,
 ) {
     val jwtEnabled = settingsStore.settingsFlow.value.webServerJwtEnabled
 
@@ -164,6 +166,7 @@ fun Application.configureWebApi(
                     eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore)
                     settingsRoutes(settingsStore, providerManager)
                     filesRoutes(filesManager, filesDir)
+                    if (backupManager != null) backupRoutes(backupManager)
                     assetsRoutes(assetsDir)
                 }
             } else {
@@ -172,6 +175,7 @@ fun Application.configureWebApi(
                 eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore)
                 settingsRoutes(settingsStore, providerManager)
                 filesRoutes(filesManager, filesDir)
+                if (backupManager != null) backupRoutes(backupManager)
                 assetsRoutes(assetsDir)
             }
         }

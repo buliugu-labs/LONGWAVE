@@ -1,8 +1,11 @@
 package me.rerere.rikkahub.desktop
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.paths.DesktopAppPaths
 import me.rerere.rikkahub.data.paths.defaultAppRootDir
+import me.rerere.rikkahub.data.sync.BackupManager
+import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.utils.Log
 import java.awt.Desktop
 import java.awt.Graphics2D
@@ -44,8 +47,19 @@ fun main(args: Array<String>) {
     Log.i(TAG, "data dir: ${rootDir.absolutePath}")
 
     val paths = DesktopAppPaths(rootDir)
+    // 上次导入的备份先安装（此时还没有任何 Room/SettingsStore 消费者启动）
+    val restored = runBlocking { BackupManager.applyPendingRestore(paths, JsonInstant) }
+    if (restored) Log.i(TAG, "applied pending backup restore")
+
     val app = DesktopApp(paths)
     runBlocking { app.settingsStore.awaitLoaded() }
+    if (restored) {
+        // 恢复的库可能是安卓备份（simple 分词器已被修复删除），索引要整份重灌
+        app.scope.launch {
+            runCatching { app.conversationRepo.rebuildAllIndexes() }
+                .onFailure { Log.e(TAG, "rebuild FTS indexes after restore failed", it) }
+        }
+    }
 
     val port = options.port ?: findFreePort(8080, 50)
     app.webServerManager.start(port = port, localhostOnly = true)

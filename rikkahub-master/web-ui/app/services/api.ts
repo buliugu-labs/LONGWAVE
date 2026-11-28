@@ -168,6 +168,20 @@ const api = {
       return handleError(error);
     }
   },
+  /** POST 并取回二进制响应（用于备份导出下载），返回文件名（Content-Disposition） */
+  async postBlob(url: string, data?: unknown, options?: Options): Promise<{ blob: Blob; filename: string | null }> {
+    try {
+      const response = await kyInstance.post(url, { ...options, json: data });
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+      return {
+        blob: await response.blob(),
+        filename: match ? decodeURIComponent(match[1]) : null,
+      };
+    } catch (error) {
+      return handleError(error);
+    }
+  },
   async put<T>(url: string, data?: unknown, options?: Options): Promise<T> {
     try {
       return await kyInstance.put(url, { ...options, json: data }).json<T>();

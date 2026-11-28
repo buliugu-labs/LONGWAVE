@@ -34,7 +34,9 @@ import me.rerere.rikkahub.data.repository.FilesRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.skills.SkillManager
+import me.rerere.rikkahub.data.sync.BackupManager
 import me.rerere.rikkahub.service.ChatService
+import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.web.WebServerManager
 import okhttp3.OkHttpClient
 
@@ -48,12 +50,13 @@ class DesktopApp(
 ) {
     private val db = AppDatabaseFactory.create(paths)
     val settingsStore = SettingsStore(paths, scope)
+    val backupManager = BackupManager(paths, db, settingsStore, JsonInstant)
 
     private val filesManager = FilesManager(paths, FilesRepository(db.managedFileDao()), scope)
     private val usageRecorder = UsageRecorder(db.usageRecordDao(), scope)
     private val memoryRepository = MemoryRepository(db.memoryDao())
 
-    private val conversationRepo = ConversationRepository(
+    val conversationRepo = ConversationRepository(
         conversationDAO = db.conversationDao(),
         messageNodeDAO = db.messageNodeDao(),
         favoriteDAO = db.favoriteDao(),
@@ -132,6 +135,7 @@ class DesktopApp(
         filesManager = filesManager,
         providerManager = providerManager,
         filesDir = paths.filesDir,
+        backupManager = backupManager,
     )
 
     fun shutdown() {

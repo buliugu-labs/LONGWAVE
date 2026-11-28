@@ -1,17 +1,21 @@
 import * as React from "react";
 
+import { Download, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import { ComingSoon } from "~/components/assistant-settings/shell";
 import { SettingsPageShell } from "~/components/settings/menu";
+import { Button } from "~/components/ui/button";
 import { SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
+import api from "~/services/api";
 import { useSettingsStore } from "~/stores";
 import type { BackupItemConfig } from "~/types";
 import { Input } from "~/components/ui/input";
 
-type BackupTabId = "local" | "webdav" | "s3" | "reminder";
+type BackupTabId = "webdav" | "local" | "s3" | "reminder";
+
+const BACKUP_TABS: BackupTabId[] = ["webdav", "local", "s3", "reminder"];
 
 const BACKUP_ITEMS = ["DATABASE", "FILES"] as const;
 const INTERVAL_OPTIONS = [1, 3, 7, 14, 30];
@@ -19,7 +23,7 @@ const INTERVAL_OPTIONS = [1, 3, 7, 14, 30];
 export default function SettingsBackupPage() {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
-  const [tab, setTab] = React.useState<BackupTabId>("local");
+  const [tab, setTab] = React.useState<BackupTabId>("webdav");
 
   if (!settings) return null;
 
@@ -34,7 +38,7 @@ export default function SettingsBackupPage() {
   return (
     <SettingsPageShell title={t("settings_page.entry_backup")}>
       <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
-        {(["local", "webdav", "s3", "reminder"] as BackupTabId[]).map((tabId) => (
+        {BACKUP_TABS.map((tabId) => (
           <button
             key={tabId}
             type="button"
@@ -51,7 +55,7 @@ export default function SettingsBackupPage() {
         ))}
       </div>
 
-      {tab === "local" && <ComingSoon message={t("settings_page.backup_local_placeholder")} />}
+      {tab === "local" && <LocalBackupCard />}
 
       {tab === "webdav" && (
         <ConfigCard
@@ -114,6 +118,111 @@ export default function SettingsBackupPage() {
         </div>
       )}
     </SettingsPageShell>
+  );
+}
+
+/** 本地备份：导出为 zip 下载 / 导入 zip 后暂存，重启应用完成恢复 */
+function LocalBackupCard() {
+  const { t } = useTranslation();
+  const [includeDatabase, setIncludeDatabase] = React.useState(true);
+  const [includeFiles, setIncludeFiles] = React.useState(true);
+  const [busy, setBusy] = React.useState<"export" | "import" | null>(null);
+  const [pendingRestore, setPendingRestore] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    api
+      .get<{ pendingRestore: boolean }>("backup/status")
+      .then((response) => setPendingRestore(response.pendingRestore))
+      .catch(() => {});
+  }, []);
+
+  const onExport = async () => {
+    setBusy("export");
+    try {
+      const { blob, filename } = await api.postBlob(
+        "backup/export",
+        { includeDatabase, includeFiles },
+        { timeout: false },
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename ?? "rikkahub-backup.zip";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success(t("settings_page.backup_local_export_success"));
+    } catch (error) {
+      toast.error(patchErrorMessage(error, t("settings_page.save_failed")));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onFileChosen = async (file: File | undefined) => {
+    if (!file) return;
+    if (!window.confirm(t("settings_page.backup_local_import_confirm"))) return;
+    setBusy("import");
+    try {
+      const form = new FormData();
+      form.append("includeDatabase", String(includeDatabase));
+      form.append("includeFiles", String(includeFiles));
+      form.append("file", file, file.name);
+      await api.postMultipart("backup/import", form, { timeout: false });
+      setPendingRestore(true);
+      toast.success(t("settings_page.backup_local_import_success"));
+    } catch (error) {
+      toast.error(patchErrorMessage(error, t("settings_page.save_failed")));
+    } finally {
+      setBusy(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {pendingRestore && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-600 dark:text-amber-400">
+          {t("settings_page.backup_local_pending_restore")}
+        </div>
+      )}
+      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+        <div className="px-4 py-3 text-sm text-muted-foreground">
+          {t("settings_page.backup_local_desc")}
+        </div>
+        <SwitchRow
+          label={t("settings_page.backup_item_DATABASE")}
+          checked={includeDatabase}
+          onCheckedChange={setIncludeDatabase}
+        />
+        <SwitchRow
+          label={t("settings_page.backup_item_FILES")}
+          checked={includeFiles}
+          onCheckedChange={setIncludeFiles}
+        />
+        <div className="flex gap-2 px-4 py-3">
+          <Button disabled={busy !== null} onClick={() => void onExport()}>
+            <Download className="size-4" />
+            {busy === "export" ? t("settings_page.backup_local_exporting") : t("settings_page.backup_local_export")}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy !== null}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="size-4" />
+            {busy === "import" ? t("settings_page.backup_local_importing") : t("settings_page.backup_local_import")}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/zip,.zip"
+            className="hidden"
+            onChange={(event) => void onFileChosen(event.target.files?.[0])}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 

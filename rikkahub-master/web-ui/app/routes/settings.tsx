@@ -1,17 +1,8 @@
-import {
-  Bot,
-  Database,
-  Globe,
-  Info,
-  MessagesSquare,
-  Mic,
-  Palette,
-  Server,
-  Settings2,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ArrowLeft, Bot, Database, Globe, Info, MessagesSquare, Mic, Palette, Server, Settings2, SlidersHorizontal } from "lucide-react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "~/components/ui/button";
 import { MenuGroup, MenuLink } from "~/components/settings/menu";
 
 export function meta() {
@@ -23,7 +14,14 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6">
-      <h1 className="mb-6 text-2xl font-semibold">{t("settings_page.title")}</h1>
+      <div className="mb-6 flex items-center gap-2">
+        <Button variant="ghost" size="icon" asChild aria-label={t("settings_page.back")}>
+          <Link to="/">
+            <ArrowLeft className="size-4" />
+          </Link>
+        </Button>
+        <h1 className="text-2xl font-semibold">{t("settings_page.title")}</h1>
+      </div>
 
       <div className="space-y-6">
         <MenuGroup title={t("settings_page.group_models")}>
