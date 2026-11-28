@@ -245,13 +245,26 @@
 - 坑：`@material/material-color-utilities` 内部 import 不带扩展名，Vite SSR 构建 Node 原生解析报 Cannot find module → `vite.config.ts` 加 `ssr.noExternal`。
 - 提交：`f1851a6`。
 
+### 四之七之十一、本地备份导出/导入（batch 16）（11-28，编译+typecheck+build+exe E2E 绿）✅
+
+- **`:core` 新包 `data/sync`** 三件套从 app 模块移植：
+  - `PendingRestore.kt`：**逐行照搬**（纯 java.io：journal.json + 原子 move 三段式 pending/payload/originals，可中断续跑，失败回滚后隔离到 failed-*）。`root/databaseFile/filesDir` 来自 AppPaths，暂存根目录 `data/backup-restore`。
+  - `DatabaseBackup.kt`：requery SQLiteDatabase → `BundledSQLiteDriver().open()` + core 已有 `execSQL/queryRows` 样板。VACUUM INTO 快照、`PRAGMA wal_checkpoint(TRUNCATE)`、`integrity_check` 语义不变。**新增** `repairFtsTokenizer`：安卓备份里的 `message_fts(_rowid)` 是 libsimple `simple` 分词器建的虚表，JVM 无此扩展 → 恢复前直接 DROP（error 状态虚表 DROP 不需要模块指针），Room onOpen 重建 trigram 表，索引由启动后 `rebuildAllIndexes()` 重灌。
+  - `BackupManager.kt`：zip 契约不变（`settings.json`+`launchCount` 字段、`rikka_hub.db`、upload/skills/fonts/media_creation，后两者含子目录、跳过 `.part`）；快照改走 `useWriterConnection { usePrepared("VACUUM main INTO ?") }`；导入校验=normalize → 合成 AppPaths 开 `AppDatabaseFactory.create` 跑迁移 → 关连接清 sidecar。
+- **`:web` 新路由** `BackupRoutes.kt`：`POST /backup/export`（JSON `{includeDatabase,includeFiles}` → zip 附件下载）、`POST /backup/import`（multipart，2GB 上限流式落盘）、`GET /backup/status`（是否有挂起恢复）。`configureWebApi/WebServerManager` 加可选参 `backupManager`。
+- **`:desktop`**：`Main.kt` 在任何 DB/SettingsStore 消费者创建前 `BackupManager.applyPendingRestore(paths, JsonInstant)`，恢复成功则后台 `rebuildAllIndexes()`；`DesktopApp` 组装 BackupManager。
+- **web-ui**：本地 tab 实装（数据库/聊天文件开关 + 导出 blob 下载 + 文件导入 confirm → 重启提示 + 挂起恢复横幅，`api.postBlob` 新增）；**tab 顺序调整为 WebDAV 第一、本地第二（主推 WebDAV）**；`/settings` 总览头部加返回主页按钮。i18n en+zh。
+- **E2E**：导出 zip 含 settings.json(含 launchCount)+rikka_hub.db+upload png → 导入 pending 落地 → 杀进程重启 → 日志 `applied pending backup restore`、pending 目录清空、themeId 回滚到备份时值、会话数 zip=live=5、上传附件回原文件、重命名会话写库 OK。UI 侧导出/导入按钮 toast+横幅全绿。
+- 坑：① Room3 连接池打开**暂存校验库**后会留下 `<name>.lck` 和 `cache/` 目录，不清掉会被 `buildEntries` 判成非法数据库路径、下次启动安装失败 → `stageRestore` 发布前把 database 目录下除 `rikka_hub(-journal)` 外的文件全删。② `SQLiteStatement` 取列是 `getText/getLong` 不是 `getString/cursor.*`。③ Room builder 不连库，`createStagedRoomDatabase` 后必须真执行一条 `SELECT 1` 才触发建连接+迁移。
+- 提交：`b6b792a`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
 2. ~~`data/ai/tools` + `ChatRequestFactory` + `MemoryConsolidator`~~ ✅（见「四之七之三」「四之七之四」）
 3. ~~`service/ChatService`~~ ✅（见「四之七之五」；**:core 大件到此全部搬完**，剩 MediaCreationRepository 等小件）
 4. ~~WebApi 端点搬到 `:web`~~ ✅（见「四之七之六」）；~~`:desktop` 桌面壳~~ ✅（见「四之七之七」，dev 跑 `gradlew :desktop:run`，打包 `gradlew :desktop:jpackageImage --no-configuration-cache`）
-5. ~~真机过 web-ui 主流程~~ ✅（见「四之七之八」：聊天/分支/标题/SSE 全通，提供商/助手 CRUD 设置页已做）；剩：Mermaid 渲染、附件上传预览验证、MediaCreationRepository 接线、ProviderAccountManager（账号登录型 provider）、备份导入（FTS `simple`→`trigram` 重建）；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需
+5. ~~真机过 web-ui 主流程~~ ✅（见「四之七之八」：聊天/分支/标题/SSE 全通，提供商/助手 CRUD 设置页已做）；剩：Mermaid 渲染、附件上传预览验证、MediaCreationRepository 接线、ProviderAccountManager（账号登录型 provider）、~~备份导入~~ ✅ 本地导出/导入已做（见「四之七之十一」，JVM→JVM 往返绿；真实 Android 备份文件回归仍待测）；云端 WebDAV/S3 备份执行（配置 UI 已有，同步引擎未搬）；二期：workspace(WSL2/SSH)、terminal(pty4j)、speech 按需
 
 ## 五、待验证的点 ⚠️
 
@@ -263,7 +276,7 @@
 6. MCP SDK `com.github.rikkahub.mcp-kotlin-sdk:kotlin-sdk-client:0.15.0-rikka.4`（jitpack fork）是否有 JVM 产物（app 层用到，抽 core 时会撞上） → 已确认：module metadata 有 jvmApiElements/jvmRuntimeElements，JVM 产物可用（见四之七）
 7. `DefaultProviders.kt` 混着 Compose 的提供商默认列表需要拆分（还没动）
 8. ~~中文路径对 Gradle 的影响~~ → **已确认必炸并解决**：见「三之一」，仓库已迁 `D:\dev\rikkahub`。pnpm 构建 web-ui 用 ASCII 路径后理论无碍，出包时再验
-9. **Android 备份 .db 导入**：message_fts 的 `simple` 分词器在 JVM 不存在，导入需重建 FTS 表（见「四之三」注意事项）；另外旧库文件锁/WAL 检查点行为待导入功能实测
+9. **Android 备份 .db 导入**：导入通道已上线（见「四之七之十一」），FTS `simple`→`trigram` 修复已写（DROP 旧虚表 + onOpen 重建 + rebuildAllIndexes），但**尚未拿一份真实 Android 端备份 zip 端到端回归**（含 v≤33 旧 schema 迁移链）
 
 ## 六、快速恢复现场
 
