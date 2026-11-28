@@ -284,6 +284,15 @@
 - 根因：Jsoup 在 JVM 上走 JDK `HttpURLConnection`（底层 java.net.http），`Connection` 是受限头直接抛异常；安卓走 OkHttp 无此限制，所以同一份 `BingSearchService.kt` 只在桌面炸。keep-alive 本就是默认值，删掉 `search/.../BingSearchService.kt:50` 那行即可。
 - 验证：临时 JUnit 冒烟测试（真网络）返回 10 条结果，跑完即删；重打 jpackage 覆盖安装。提交 `6754167`。
 
+### 四之七之十五、V1.1：Bing 搜索源强化 + 版本化发布（11-29，三查询冒烟绿）✅
+
+- 定版：V1.0 = `9c68af5`+`6754167` 的 jpackage 镜像（用户已搬至 `D:\RikkaHub\Rikkahub 1.0`）。
+- **Bing 源强化**（只动 `BingSearchService.kt`）：广告块过滤（b_ad/data-bing-ad/「广告」徽标）、`ck/a` 跳转链接还原成真实 URL（base64url 解 `u=`）、www/cn 双节点轮换、空结果/异常退避重试×3（防限流）、captcha 页检测给出明确报错、按主机+路径去重、snippet 多级选择器兜底。
+- 坑：jsoup 1.23 方法签名带 jspecify `@Nullable`，JVM 模块编译要 `compileOnly("org.jspecify:jspecify:1.0.0")` 否则报 `MISSING_DEPENDENCY_IN_INFERRED_TYPE_ANNOTATION`（Android 构建不受影响）。
+- 版本号：`project.version = 1.1.0`、jpackage `--app-version` 参数化、关于页文案改 V1.1（zh+en）。
+- **发布布局**：1.1 装到全新平行目录 `D:\RikkaHub\Rikkahub 1.1`（1.0 保持原位可随时回滚，两者共享 AppData 数据目录，同步 rev 连续）。
+- 冒烟：南宁天气 / 无空格变体 / kotlin coroutines 三查询各 10 条干净结果，无 ck/a 泄漏、无广告混入、去重生效。提交 `b9dcec0`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
