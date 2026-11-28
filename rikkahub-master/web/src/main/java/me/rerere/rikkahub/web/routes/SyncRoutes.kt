@@ -6,6 +6,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.data.sync.live.LiveSyncService
 
 /**
@@ -14,17 +15,7 @@ import me.rerere.rikkahub.data.sync.live.LiveSyncService
  */
 fun Route.syncRoutes(liveSyncService: LiveSyncService) {
     get("/sync/status") {
-        val status = liveSyncService.statusFlow.value
-        call.respond(
-            mapOf(
-                "phase" to status.phase.name,
-                "lastSyncAt" to status.lastSyncAt,
-                "lastError" to status.lastError,
-                "pushedObjects" to status.pushedObjects,
-                "pulledObjects" to status.pulledObjects,
-                "manifestRevision" to status.manifestRevision,
-            )
-        )
+        call.respond(liveSyncService.statusFlow.value.toDto())
     }
 
     post("/sync/run") {
@@ -33,15 +24,15 @@ fun Route.syncRoutes(liveSyncService: LiveSyncService) {
             // 未启用/未配置/出错：错误详情看 status
             call.respond(
                 HttpStatusCode.NotAcceptable,
-                mapOf("error" to (liveSyncService.statusFlow.value.lastError ?: "sync not run"))
+                SyncRunErrorResponse(liveSyncService.statusFlow.value.lastError ?: "sync not run"),
             )
         } else {
             call.respond(
-                mapOf(
-                    "pushed" to result.pushed,
-                    "pulled" to result.pulled,
-                    "deleted" to result.deleted,
-                    "revision" to result.revision,
+                SyncRunResultDto(
+                    pushed = result.pushed,
+                    pulled = result.pulled,
+                    deleted = result.deleted,
+                    revision = result.revision,
                 )
             )
         }
@@ -50,6 +41,39 @@ fun Route.syncRoutes(liveSyncService: LiveSyncService) {
     post("/sync/test") {
         liveSyncService.testConnection()
             .onSuccess { call.respond(mapOf("ok" to true)) }
-            .onFailure { call.respond(HttpStatusCode.BadRequest, mapOf("error" to (it.message ?: "connection failed"))) }
+            .onFailure { call.respond(HttpStatusCode.BadRequest, SyncTestErrorResponse(it.message ?: "connection failed")) }
     }
 }
+
+@Serializable
+private data class SyncStatusDto(
+    val phase: String,
+    val lastSyncAt: Long?,
+    val lastError: String?,
+    val pushedObjects: Int,
+    val pulledObjects: Int,
+    val manifestRevision: Long?,
+)
+
+@Serializable
+private data class SyncRunResultDto(
+    val pushed: Int,
+    val pulled: Int,
+    val deleted: Int,
+    val revision: Long,
+)
+
+@Serializable
+private data class SyncRunErrorResponse(val error: String)
+
+@Serializable
+private data class SyncTestErrorResponse(val error: String)
+
+private fun me.rerere.rikkahub.data.sync.live.LiveSyncStatus.toDto() = SyncStatusDto(
+    phase = phase.name,
+    lastSyncAt = lastSyncAt,
+    lastError = lastError,
+    pushedObjects = pushedObjects,
+    pulledObjects = pulledObjects,
+    manifestRevision = manifestRevision,
+)
