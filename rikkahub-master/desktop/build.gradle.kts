@@ -9,7 +9,7 @@ application {
     mainClass.set("me.rerere.rikkahub.desktop.MainKt")
 }
 
-project.version = "0.1.0"
+project.version = "1.1.0"
 
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions.optIn.add("kotlin.uuid.ExperimentalUuidApi")
@@ -81,8 +81,9 @@ tasks.register<Exec>("jpackageImage") {
         "--type", "app-image",
         "--name", "RikkaHub",
         "--input", distLibDirFile.absolutePath,
-        "--main-jar", "desktop-0.1.0.jar",
+        "--main-jar", "desktop-${project.version}.jar",
         "--main-class", "me.rerere.rikkahub.desktop.MainKt",
+        "--app-version", "${project.version}",
         "--runtime-image", runtimeDirFile.absolutePath,
         "--dest", imageOutDirFile.absolutePath,
         "--java-options", "-Dfile.encoding=UTF-8",
