@@ -52,6 +52,8 @@ include(":oauth")
 include(":core")
 // Windows 移植：桌面壳（Ktor 起服 + 浏览器窗口 + 托盘）
 include(":desktop")
+// Rikka 专用 WebDAV 后端（实时同步的对端服务器；先做测试框架，后续补 WebUI/MSI/容器）
+include(":sync-server")
 
 // Android 专属，移植一期不参与构建（保留备查）：
 // include(":app")
