@@ -109,6 +109,7 @@ Windows :core (JVM, 原地改造)
 6. **模拟对端编辑要把对象内 `updateAt` 一起推到未来**，否则引擎按 updatedAt 仲裁会正确拒绝"过期"版本——测试脚本要模拟真实客户端行为。
 7. **Windows 文件锁**：重编前杀进程；`gradlew :desktop:run` 后台任务要等应用退出才结束，**探测 8080 端口即可确认就绪**，不要等任务完成通知。
 8. PowerShell 对含中文的 UTF-8 文件做 `-replace`+`Set-Content` 会产生 mojibake（无 BOM 被按 GBK 读），跨平台脚本一律用显式 UTF8Encoding 或别的编辑方式。
+9. **Jsoup 在 JVM 上走 JDK `HttpURLConnection`（底层 java.net.http）**：设置 `Connection` 等受限头会直接抛 `IllegalArgumentException: restricted header name`（OkHttp 无此限制，安卓端不报错）。移植后联网搜索全挂就是这个（`6754167`，删掉 Bing 的 keep-alive 头即可）。
 
 ## 八、测试资产
 

@@ -278,6 +278,12 @@
 - 提交：`4d640c4` `65bc91f`。
 - **jpackage 镜像回归**（11-28 深夜）✅：`:desktop:jpackageImage` 重打并 robocopy 覆盖 `D:\RikkaHub\`；新 exe 起来后 `/api/sync/run` 零变更全绿（rev 43 续跑）、`/api/memory/*` 11 文件正常、记忆 UI 点击导航全路径渲染正确零控制台错误（此前旧安装版这些路由全 404）。
 
+### 四之七之十四、联网搜索 JVM 修复（11-29，:search 冒烟测试真网络绿）✅
+
+- 症状：桌面端聊天里 Bing 联网搜索工具报错 `restricted header name: "Connection"`。
+- 根因：Jsoup 在 JVM 上走 JDK `HttpURLConnection`（底层 java.net.http），`Connection` 是受限头直接抛异常；安卓走 OkHttp 无此限制，所以同一份 `BingSearchService.kt` 只在桌面炸。keep-alive 本就是默认值，删掉 `search/.../BingSearchService.kt:50` 那行即可。
+- 验证：临时 JUnit 冒烟测试（真网络）返回 10 条结果，跑完即删；重打 jpackage 覆盖安装。提交 `6754167`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
