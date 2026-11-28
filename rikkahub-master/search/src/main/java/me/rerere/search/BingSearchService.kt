@@ -47,7 +47,7 @@ object BingSearchService : SearchService<SearchServiceOptions.BingLocalOptions> 
                 .header("Accept-Language", acceptLanguage)
                 .header("Accept-Encoding", "gzip, deflate, sdch")
                 .header("Accept-Charset", "utf-8")
-                .header("Connection", "keep-alive")
+                // 不要设 Connection 头：JDK HttpClient 视其为受限头会直接抛 IllegalArgumentException（安卓/OkHttp 无此限制，且 keep-alive 本就是默认值）
                 .referrer("https://www.bing.com/")
                 .cookie("SRCHHPGUSR", "ULSR=1")
                 .timeout(5000)
