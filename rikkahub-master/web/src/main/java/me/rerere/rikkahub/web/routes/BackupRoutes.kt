@@ -56,7 +56,8 @@ fun Route.backupRoutes(backupManager: BackupManager) {
         }
 
         post("/import") {
-            val multipart = call.receiveMultipart()
+            // Ktor 默认二进制 part 限 50MiB，真实备份 zip 可远大于此（formFieldLimit 即边界搜索上限）
+            val multipart = call.receiveMultipart(formFieldLimit = MAX_IMPORT_BYTES)
             var includeDatabase = true
             var includeFiles = true
             var uploaded: File? = null
