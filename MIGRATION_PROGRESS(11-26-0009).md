@@ -276,6 +276,7 @@
 - **E2E**：11 个手机导入的记忆文件正确列出；新建→读回→带版本覆盖→过期版本 409→非法路径 400→删除→列表干净，全绿。
 - 坑：web-ui 无 `common.cancel` 这类根键（用 `settings_page.cancel/save` + `assistant_page.delete`）。
 - 提交：`4d640c4` `65bc91f`。
+- **jpackage 镜像回归**（11-28 深夜）✅：`:desktop:jpackageImage` 重打并 robocopy 覆盖 `D:\RikkaHub\`；新 exe 起来后 `/api/sync/run` 零变更全绿（rev 43 续跑）、`/api/memory/*` 11 文件正常、记忆 UI 点击导航全路径渲染正确零控制台错误（此前旧安装版这些路由全 404）。
 
 ### 四之七之一、:core 下一批（建议顺序）
 
