@@ -192,6 +192,7 @@ export interface BackupItemConfig {
   bucket?: string;
   region?: string;
   pathStyle?: boolean;
+  liveSyncEnabled?: boolean;
   items?: string[];
   [key: string]: unknown;
 }

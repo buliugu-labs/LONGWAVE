@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { Download, Upload } from "lucide-react";
+import { CloudUpload, Download, PlugZap, RefreshCw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -63,6 +63,14 @@ export default function SettingsBackupPage() {
           textFields={["url", "username", "password", "path"]}
           passwordFields={["password"]}
           onPatch={(fields) => void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })}
+          footer={
+            <LiveSyncPanel
+              enabled={Boolean(settings.webDavConfig?.liveSyncEnabled)}
+              onToggle={(checked) =>
+                void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), liveSyncEnabled: checked } })
+              }
+            />
+          }
         />
       )}
 
@@ -233,12 +241,14 @@ function ConfigCard({
   passwordFields = [],
   boolFields = [],
   onPatch,
+  footer,
 }: {
   config: BackupItemConfig;
   textFields: string[];
   passwordFields?: string[];
   boolFields?: string[];
   onPatch: (fields: Record<string, unknown>) => void;
+  footer?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const items = (config.items as string[] | undefined) ?? [...BACKUP_ITEMS];
@@ -298,9 +308,128 @@ function ConfigCard({
           })}
         </div>
       </div>
-      <div className="px-4 py-3 text-xs text-muted-foreground">
-        {t("settings_page.backup_remote_placeholder")}
-      </div>
+      {footer ?? (
+        <div className="px-4 py-3 text-xs text-muted-foreground">
+          {t("settings_page.backup_remote_placeholder")}
+        </div>
+      )}
     </div>
+  );
+}
+
+type SyncStatus = {
+  phase: string;
+  lastSyncAt: number | null;
+  lastError: string | null;
+  pushedObjects: number;
+  pulledObjects: number;
+  manifestRevision: number | null;
+};
+
+/** WebDAV 实时同步面板：开关 + 状态轮询 + 测试/立即同步 */
+function LiveSyncPanel({ enabled, onToggle }: { enabled: boolean; onToggle: (checked: boolean) => void }) {
+  const { t } = useTranslation();
+  const [status, setStatus] = React.useState<SyncStatus | null>(null);
+  const [busy, setBusy] = React.useState<"test" | "run" | null>(null);
+
+  const refresh = React.useCallback(async () => {
+    try {
+      setStatus(await api.get<SyncStatus>("sync/status"));
+    } catch {
+      // sync service 未挂载时静默
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void refresh();
+    const id = window.setInterval(() => void refresh(), 5000);
+    return () => window.clearInterval(id);
+  }, [refresh]);
+
+  const onTest = async () => {
+    setBusy("test");
+    try {
+      await api.post("sync/test");
+      toast.success(t("settings_page.backup_live_sync_test_success"));
+    } catch (error) {
+      toast.error(patchErrorMessage(error, t("settings_page.backup_live_sync_test_failed")));
+    } finally {
+      setBusy(null);
+      void refresh();
+    }
+  };
+
+  const onRun = async () => {
+    setBusy("run");
+    try {
+      const result = await api.post<{ pushed: number; pulled: number; deleted: number }>(
+        "sync/run",
+        undefined,
+        { timeout: false },
+      );
+      toast.success(
+        t("settings_page.backup_live_sync_run_result", {
+          pushed: result.pushed,
+          pulled: result.pulled,
+          deleted: result.deleted,
+        }),
+      );
+    } catch (error) {
+      toast.error(patchErrorMessage(error, t("settings_page.backup_live_sync_run_failed")));
+    } finally {
+      setBusy(null);
+      void refresh();
+    }
+  };
+
+  const phase = status?.phase?.toLowerCase() ?? "disabled";
+  const phaseColor =
+    phase === "error"
+      ? "text-red-500"
+      : phase === "syncing"
+        ? "text-primary"
+        : phase === "idle"
+          ? "text-green-600 dark:text-green-400"
+          : "text-muted-foreground";
+
+  return (
+    <>
+      <SwitchRow
+        label={t("settings_page.backup_live_sync_enabled")}
+        description={t("settings_page.backup_live_sync_enabled_desc")}
+        checked={enabled}
+        onCheckedChange={onToggle}
+      />
+      <div className="px-4 py-3 text-sm">
+        <span className={phaseColor}>
+          {t(`settings_page.backup_live_sync_phase_${phase}`, status?.phase ?? "-")}
+        </span>
+        <span className="text-muted-foreground">
+          {" · "}
+          {t("settings_page.backup_live_sync_last")}
+          {": "}
+          {status?.lastSyncAt
+            ? new Date(status.lastSyncAt).toLocaleString()
+            : t("settings_page.backup_live_sync_never")}
+        </span>
+        {status?.lastError && phase === "error" && (
+          <div className="mt-1 break-all text-xs text-red-500">{status.lastError}</div>
+        )}
+      </div>
+      <div className="flex gap-2 px-4 py-3">
+        <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void onTest()}>
+          <PlugZap className="size-4" />
+          {t("settings_page.backup_live_sync_test")}
+        </Button>
+        <Button size="sm" disabled={busy !== null || !enabled} onClick={() => void onRun()}>
+          {busy === "run" ? (
+            <RefreshCw className="size-4 animate-spin" />
+          ) : (
+            <CloudUpload className="size-4" />
+          )}
+          {busy === "run" ? t("settings_page.backup_live_sync_running") : t("settings_page.backup_live_sync_run")}
+        </Button>
+      </div>
+    </>
   );
 }
