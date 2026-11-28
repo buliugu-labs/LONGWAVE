@@ -43,10 +43,12 @@ class LiveSyncEngine(
         storage.ensureRoot()
 
         val manifestBytes = storage.get(SyncProtocol.MANIFEST_FILE)
+        var manifestValid = manifestBytes != null
         val manifest = manifestBytes?.let { raw ->
             runCatching { SyncProtocol.json.decodeFromString<SyncManifest>(raw.decodeToString()) }
                 .getOrElse {
                     Log.w(TAG, "manifest parse failed, treating as empty: ${it.message}")
+                    manifestValid = false
                     SyncManifest()
                 }
         } ?: SyncManifest(writer = deviceId)
@@ -151,7 +153,12 @@ class LiveSyncEngine(
             deleted++
         }
 
-        // ---- 写 manifest（tmp + MOVE，不支持 MOVE 的服务器降级覆盖写）----
+        // ---- 写 manifest（仅当有变更，或需要初始化/修复远端 manifest 时）----
+        // 无变更时跳过可避免每轮都对 WebDAV 写一次（坚果云等限速服务器致命）
+        val manifestNeedsRepair = !manifestValid || manifest.writer == null
+        if (pulled == 0 && pushed == 0 && deleted == 0 && !manifestNeedsRepair) {
+            return@withLock SyncCycleResult(pulled = 0, pushed = 0, deleted = 0, revision = manifest.revision)
+        }
         val newManifest = manifest.copy(
             revision = manifest.revision + 1,
             updatedAt = System.currentTimeMillis(),
