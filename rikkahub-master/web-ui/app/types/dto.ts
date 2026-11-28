@@ -133,6 +133,45 @@ export interface ConversationErrorEventDto {
   message: string;
 }
 
+/** 记忆库文件（对齐 MemoryRoutes.kt） */
+export interface MemoryFileSummaryDto {
+  path: string;
+  title: string;
+  description: string;
+  directory: string;
+  updatedAt: number;
+}
+
+export interface MemoryFileDetailDto {
+  path: string;
+  title: string;
+  description: string;
+  aliases: string[];
+  body: string;
+  updatedAt: number;
+  version: string;
+}
+
+export interface MemoryConsolidationRunDto {
+  finishedAt: number;
+  fullReview: boolean;
+  changedPaths: string[];
+  deletedPaths: string[];
+  durationMillis: number;
+  error: string | null;
+}
+
+export interface MemoryConsolidationStatusDto {
+  pendingTurns: number;
+  running: boolean;
+  lastRun: MemoryConsolidationRunDto | null;
+}
+
+export interface MemoryFilesResponseDto {
+  files: MemoryFileSummaryDto[];
+  consolidation: MemoryConsolidationStatusDto;
+}
+
 export interface MessageSearchResultDto {
   nodeId: string;
   messageId: string;
