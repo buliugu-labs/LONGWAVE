@@ -258,6 +258,25 @@
 - 坑：① Room3 连接池打开**暂存校验库**后会留下 `<name>.lck` 和 `cache/` 目录，不清掉会被 `buildEntries` 判成非法数据库路径、下次启动安装失败 → `stageRestore` 发布前把 database 目录下除 `rikka_hub(-journal)` 外的文件全删。② `SQLiteStatement` 取列是 `getText/getLong` 不是 `getString/cursor.*`。③ Room builder 不连库，`createStagedRoomDatabase` 后必须真执行一条 `SELECT 1` 才触发建连接+迁移。
 - 提交：`b6b792a`。
 
+### 四之七之十二、WebDAV 实时同步（live 协议 + :sync-server 测试后端）（11-28，编译+sync-server 冒烟+桌面 E2E 全场景绿）✅
+
+- **协议**（`docs/LIVE_SYNC_PROTOCOL.md`）：`<WebDavConfig.path>/live/` 对象存储布局，`manifest.json` 为唯一枚举入口（每对象 sha256/size/updatedAt）；会话/记忆/文件为每实体对象，设置/文件夹/收藏为整对象 LWW；三方合并（本地/远端/基线）冲突输家先复制进 `conflicts/<path>@<rev>` 再 last-writer-wins；manifest 经 tmp+MOVE 原子写（不支持 MOVE 的服务器降级直写）；基线持久化 `dataDir/live-sync/baseline-<deviceId>.json`，deviceId 持久化 `dataDir/sync-device-id`。
+- **`:core` 数据面**：`data/sync/live/`（LiveSyncEngine 每轮「拉 manifest→本地 marker diff→先拉后推→删除传播→条件写 manifest」、6 个 SyncObjectSource、LiveSyncService 30s 轮询 + 5s debounce、WebDavSyncStorage 复用 JVM WebDavClient）。开关 `webDavConfig.liveSyncEnabled`。
+- **`:web`**：`/api/sync/{status,run,test}`（typed DTO）。**web-ui**：WebDAV tab 内嵌 LiveSyncPanel（开关/状态轮询/测试连接/立即同步）+ i18n en+zh。
+- **`:sync-server`**：独立 WebDAV 子集测试后端（OPTIONS/GET/HEAD/PUT/MKCOL/DELETE/PROPFIND(0/1)/MOVE + Basic Auth），产品化路线见其 README。
+- **E2E 全场景绿**（桌面 ↔ sync-server，19080）：①首推 91 对象（16 会话+72 附件+设置+记忆）；②无变更轮**零写入**（曾每 30s 白写一次 manifest，修复为仅变更/修复时写）；③远端改→拉取生效；④双端同改→conflicts/ 副本 + LWW；⑤远端删→本地删（曾 bug：push 循环复活已删对象，修：push 前快照 remoteDeleted 集跳过；护栏：manifest 整个缺失视为服务端重置、只重推不传播删除）；⑥删除传播后再跑全零静默收敛。
+- 坑：① 会话改标题/置顶**不推进 updateAt**，marker 必须拼 title+isPinned（`9c68af5`）；② `/api/sync` 响应用混型 map 会被 kotlinx 拒绝序列化，必须 typed DTO；③ 模拟「手机改数据」要把对象内 `updateAt` 也推到未来，否则按 updatedAt 仲裁引擎正确拒收过期远端版本；④ 手动改 manifest JSON 别用 PowerShell 单引号串拼 `\"`（字面反斜杠直接炸 JSON，炸了引擎会当空 manifest 全量重推——容错正确但场面惊人）。
+- 提交：`1afeb33` `2a4b44b` `200c72e` `a39dd82` `7dcdaea` `e26e697` `9c68af5`。
+
+### 四之七之十三、助手记忆库 Web 化（记忆文件 CRUD + 整理入口）（11-28，编译+typecheck+API E2E 绿）✅
+
+- **发现**：`:core` 的数据面早就齐了（MemoryRepository 乐观锁写 / MemoryTools 6 工具 / MemoryConsolidator+Scheduler auto-dream 均已接线 ChatService），web-ui 只剩「记忆文件」tab 挂 ComingSoon，缺 Web API 与 UI。
+- **`:web` 新 `MemoryRoutes.kt`**：`GET /memory/files`（列表+整理状态）、`GET/POST/DELETE /memory/file`（写走 `MemoryFile.contentWith` 拼 frontmatter、带 version 乐观锁→409、非法路径→400）、`GET /memory/consolidation`、`POST /memory/organize`（fire-and-forget，前端 3s 轮询 running）。assistantId→memoryId 解析（开全局记忆时归并 `__global__`）。`configureWebApi/WebServerManager` 加可选参 `memoryRepository`+`memoryConsolidationScheduler`；`:desktop` 把 scheduler 提为成员复用。
+- **web-ui `assistant-settings/memory.tsx` 实装**：按目录分组列表（复刻 core `groupByDirectory` 的固定文件置顶+目录序）、编辑对话框（标题/别名/描述/正文，对齐安卓编辑页）、删除确认、「立即整理」+待整理轮数/上次整理状态行。i18n en+zh。
+- **E2E**：11 个手机导入的记忆文件正确列出；新建→读回→带版本覆盖→过期版本 409→非法路径 400→删除→列表干净，全绿。
+- 坑：web-ui 无 `common.cancel` 这类根键（用 `settings_page.cancel/save` + `assistant_page.delete`）。
+- 提交：`4d640c4` `65bc91f`。
+
 ### 四之七之一、:core 下一批（建议顺序）
 
 1. ~~MCP 运行时~~ ✅（见「四之七之二」）
