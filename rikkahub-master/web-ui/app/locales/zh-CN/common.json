@@ -291,7 +291,8 @@
     "display_splitAssistantBubbleByParagraph": "按段落拆分气泡",
     "display_pasteLongTextAsFile": "长文本粘贴为文件",
     "about_version": "JVM 桌面预览版",
-    "about_website": "官网"
+    "about_website": "官网",
+    "add": "添加"
   },
   "conversation_sidebar": {
     "today": "今天",

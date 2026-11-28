@@ -291,7 +291,8 @@
     "display_splitAssistantBubbleByParagraph": "Split Bubble by Paragraph",
     "display_pasteLongTextAsFile": "Paste Long Text as File",
     "about_version": "JVM Desktop Preview",
-    "about_website": "Website"
+    "about_website": "Website",
+    "add": "Add"
   },
   "conversation_sidebar": {
     "today": "Today",
