@@ -6,7 +6,7 @@ import me.rerere.rikkahub.data.sync.webdav.WebDavClient
 import me.rerere.rikkahub.data.sync.webdav.WebDavException
 
 /**
- * 同步引擎对远端存储的最小抽象：只有 KV（get/put/delete）+ 目录/探活/可选原子改名。
+ * 同步引擎对远端存储的最小抽象：只有 KV（get/put/delete）+ 目录保障/探活/可选原子改名。
  * WebDAV 之外将来接 S3/本地共享盘也只需再实现一个本接口（见报告给移动端的对接部分）。
  * path 都是相对 live 根的 POSIX 风格路径（如 conversations/xxx.json）。
  */
@@ -14,8 +14,8 @@ interface SyncStorage {
     /** 连通性 + 认证探测，失败抛异常 */
     suspend fun probe()
 
-    /** 确保 live 根目录存在（幂等） */
-    suspend fun ensureRoot()
+    /** 确保 live 根与全部对象子目录存在（幂等；force=true 时忽略缓存重查） */
+    suspend fun ensureRoot(force: Boolean = false)
 
     /** 不存在返回 null；其他错误抛异常 */
     suspend fun get(path: String): ByteArray?
@@ -35,18 +35,30 @@ interface SyncStorage {
 class WebDavSyncStorage(
     private val config: WebDavConfig,
     httpClient: HttpClient,
+    /** live 根下需要预建的子目录（对象前缀，如 conversations/memories/files/...） */
+    private val subCollections: List<String> = SyncProtocol.COLLECTIONS,
 ) : SyncStorage {
     private val client = WebDavClient(config, httpClient)
+    private var rootEnsured = false
 
-    private fun fullPath(path: String) = "${SyncProtocol.LIVE_DIR_NAME}/$path"
+    private fun fullPath(path: String) = "${SyncProtocol.LIVE_DIR_NAME}/$path".trimEnd('/')
 
     override suspend fun probe() {
         client.propfind(depth = 0).getOrThrow()
     }
 
-    override suspend fun ensureRoot() {
-        client.mkcol(SyncProtocol.LIVE_DIR_NAME).getOrThrow()
-        // 部分服务器对已存在的目录回 405，mkcol 内部已视为成功
+    override suspend fun ensureRoot(force: Boolean) {
+        if (rootEnsured && !force) return
+        // 逐个 MKCOL；服务器对已存在目录回 405/403，WebDavClient 已容 405，这里再兜住 403
+        for (collection in subCollections) {
+            try {
+                client.mkcol(collection).getOrThrow()
+            } catch (e: WebDavException) {
+                // 405 Method Not Allowed / 403 Forbidden = 已存在（不同服务器行为不一）
+                if (e.statusCode != 405 && e.statusCode != 403) throw e
+            }
+        }
+        rootEnsured = true
     }
 
     override suspend fun get(path: String): ByteArray? {

@@ -34,6 +34,7 @@ import me.rerere.rikkahub.web.routes.eventsRoutes
 import me.rerere.rikkahub.web.routes.filesRoutes
 import me.rerere.rikkahub.web.routes.folderRoutes
 import me.rerere.rikkahub.web.routes.settingsRoutes
+import me.rerere.rikkahub.web.routes.syncRoutes
 import java.io.File
 import java.security.MessageDigest
 
@@ -67,6 +68,7 @@ fun Application.configureWebApi(
     filesDir: File,
     assetsDir: File? = null,
     backupManager: me.rerere.rikkahub.data.sync.BackupManager? = null,
+    liveSyncService: me.rerere.rikkahub.data.sync.live.LiveSyncService? = null,
 ) {
     val jwtEnabled = settingsStore.settingsFlow.value.webServerJwtEnabled
 
@@ -167,6 +169,7 @@ fun Application.configureWebApi(
                     settingsRoutes(settingsStore, providerManager)
                     filesRoutes(filesManager, filesDir)
                     if (backupManager != null) backupRoutes(backupManager)
+                    if (liveSyncService != null) syncRoutes(liveSyncService)
                     assetsRoutes(assetsDir)
                 }
             } else {
@@ -176,6 +179,7 @@ fun Application.configureWebApi(
                 settingsRoutes(settingsStore, providerManager)
                 filesRoutes(filesManager, filesDir)
                 if (backupManager != null) backupRoutes(backupManager)
+                if (liveSyncService != null) syncRoutes(liveSyncService)
                 assetsRoutes(assetsDir)
             }
         }

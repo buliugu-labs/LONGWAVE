@@ -1,54 +1,59 @@
 Reusing configuration cache.
-> Task :ai:processResources NO-SOURCE
-> Task :common:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :mediagen:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :oauth:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :ai:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :document:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :search:processResources NO-SOURCE
-> Task :search:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :common:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :mediagen:processResources NO-SOURCE
-> Task :common:processResources NO-SOURCE
+> Task :oauth:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ai:processResources NO-SOURCE
 > Task :document:processResources UP-TO-DATE
 > Task :oauth:processResources NO-SOURCE
+> Task :search:processResources NO-SOURCE
+> Task :web:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ai:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :search:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :mediagen:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :common:processResources NO-SOURCE
 > Task :document:compileKotlin UP-TO-DATE
-> Task :common:compileKotlin UP-TO-DATE
 > Task :document:compileJava NO-SOURCE
 > Task :document:classes UP-TO-DATE
 > Task :oauth:compileKotlin UP-TO-DATE
+> Task :common:compileKotlin UP-TO-DATE
 > Task :common:compileJava NO-SOURCE
 > Task :common:classes UP-TO-DATE
+> Task :document:jar UP-TO-DATE
 > Task :oauth:compileJava NO-SOURCE
 > Task :oauth:classes UP-TO-DATE
-> Task :document:jar UP-TO-DATE
-> Task :oauth:jar UP-TO-DATE
 > Task :common:jar UP-TO-DATE
-> Task :mediagen:compileKotlin UP-TO-DATE
+> Task :oauth:jar UP-TO-DATE
 > Task :ai:compileKotlin UP-TO-DATE
-> Task :ai:compileJava NO-SOURCE
+> Task :mediagen:compileKotlin UP-TO-DATE
 > Task :mediagen:compileJava NO-SOURCE
-> Task :ai:classes UP-TO-DATE
+> Task :ai:compileJava NO-SOURCE
 > Task :mediagen:classes UP-TO-DATE
+> Task :ai:classes UP-TO-DATE
 > Task :ai:jar UP-TO-DATE
 > Task :mediagen:jar UP-TO-DATE
 > Task :search:compileKotlin UP-TO-DATE
 > Task :search:compileJava NO-SOURCE
 > Task :search:classes UP-TO-DATE
 > Task :search:jar UP-TO-DATE
-> Task :core:kspKotlin UP-TO-DATE
+> Task :core:kspKotlin
 > Task :core:processResources UP-TO-DATE
-> Task :core:compileKotlin UP-TO-DATE
+
+> Task :core:compileKotlin
+w: file:///D:/dev/rikkahub/rikkahub-master/core/src/main/java/me/rerere/rikkahub/data/sync/webdav/WebDavClient.kt:414:43 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///D:/dev/rikkahub/rikkahub-master/core/src/main/java/me/rerere/rikkahub/data/sync/webdav/WebDavClient.kt:418:51 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+
 > Task :core:compileJava NO-SOURCE
 > Task :core:classes UP-TO-DATE
-> Task :core:kspTestKotlin SKIPPED
-> Task :core:processTestResources NO-SOURCE
-> Task :core:jar UP-TO-DATE
-> Task :core:compileTestKotlin
-> Task :core:compileTestJava NO-SOURCE
-> Task :core:testClasses UP-TO-DATE
-> Task :core:test
+> Task :core:jar
 
-BUILD SUCCESSFUL in 15s
-19 actionable tasks: 2 executed, 17 up-to-date
+> Task :web:compileKotlin
+w: file:///D:/dev/rikkahub/rikkahub-master/web/src/main/java/me/rerere/rikkahub/web/routes/EventsRoutes.kt:53:14 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///D:/dev/rikkahub/rikkahub-master/web/src/main/java/me/rerere/rikkahub/web/routes/EventsRoutes.kt:92:14 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+
+[Incubating] Problems report is available at: file:///D:/dev/rikkahub/rikkahub-master/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 23s
+18 actionable tasks: 4 executed, 14 up-to-date
 Configuration cache entry reused.

@@ -118,7 +118,7 @@ class LiveSyncEngine(
         for ((path, hash) in currentHashes) {
             if (objects[path]?.hash == hash) continue
             val bytes = source.readLocal(path) ?: continue
-            storage.put(path, bytes)
+            putWithRetry(path, bytes)
             objects[path] = SyncObjectMeta(
                 hash = hash,
                 size = bytes.size.toLong(),
@@ -143,6 +143,12 @@ class LiveSyncEngine(
         // 本地删除过但远端已不存在（另一设备先删了）→ 只清基线
         for (path in deletedPaths) {
             if (path !in objects) baseline.remove(path)
+        }
+        // ---- 远端删除传播：基线里有、本轮 manifest 已没有 → 其他设备删了，本地跟着删 ----
+        for (path in (baseline.keys - objects.keys)) {
+            runCatching { source.deleteLocal(path) }
+                .onFailure { Log.w(TAG, "deleteLocal $path failed", it) }
+            deleted++
         }
 
         // ---- 写 manifest（tmp + MOVE，不支持 MOVE 的服务器降级覆盖写）----
@@ -178,10 +184,21 @@ class LiveSyncEngine(
         return applied
     }
 
+    private suspend fun putWithRetry(path: String, bytes: ByteArray) {
+        try {
+            storage.put(path, bytes)
+        } catch (e: Exception) {
+            // 常见原因：服务端目录被外部删除/迁移导致父集合缺失 → 重建目录后重试一次
+            Log.w(TAG, "put $path failed, re-ensuring collections and retrying: ${e.message}")
+            storage.ensureRoot(force = true)
+            storage.put(path, bytes)
+        }
+    }
+
     private suspend fun writeManifest(manifest: SyncManifest) {
         val bytes = SyncProtocol.json.encodeToString(SyncManifest.serializer(), manifest).encodeToByteArray()
         val tmp = "manifest.json.tmp-$deviceId-${ATOMIC_SEQ.incrementAndGet()}"
-        storage.put(tmp, bytes)
+        putWithRetry(tmp, bytes)
         val moved = try {
             storage.move(tmp, SyncProtocol.MANIFEST_FILE)
         } catch (e: Exception) {
@@ -189,7 +206,7 @@ class LiveSyncEngine(
             false
         }
         if (!moved) {
-            storage.put(SyncProtocol.MANIFEST_FILE, bytes)
+            putWithRetry(SyncProtocol.MANIFEST_FILE, bytes)
             runCatching { storage.delete(tmp) }
         }
     }
@@ -197,7 +214,7 @@ class LiveSyncEngine(
     /** 输家副本：conflicts/<path 里的 / 换成 _>@<rev> */
     private suspend fun saveConflict(path: String, bytes: ByteArray, revision: Long) {
         val conflictPath = "${SyncProtocol.CONFLICTS_DIR}/${path.replace('/', '_')}@$revision"
-        runCatching { storage.put(conflictPath, bytes) }
+        runCatching { putWithRetry(conflictPath, bytes) }
             .onFailure { Log.w(TAG, "saveConflict $conflictPath failed", it) }
     }
 
@@ -228,7 +245,9 @@ class LiveSyncEngine(
             tmp.writeText(payload)
             if (!tmp.renameTo(stateFile)) {
                 stateFile.delete()
-                tmp.renameTo(stateFile) || tmp.copyTo(stateFile, overwrite = true)
+                if (!tmp.renameTo(stateFile)) {
+                    tmp.copyTo(stateFile, overwrite = true)
+                }
             }
         }.onFailure { Log.e(TAG, "saveBaseline failed", it) }
     }

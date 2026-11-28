@@ -71,9 +71,22 @@ object SyncProtocol {
     /** 双向改动冲突时，输家对象会先被复制到这里再被覆盖 */
     const val CONFLICTS_DIR = "conflicts"
 
+    /** 参与实时同步的附件目录（files/ 下的相对目录），与整包备份的附件范围对齐 */
+    val SYNC_FILE_FOLDERS = listOf("upload", "skills", "fonts", "media_creation")
+
+    /** live 根下需要预建的全部集合（MKCOL 幂等） */
+    val COLLECTIONS: List<String> = listOf(
+        LIVE_DIR_NAME,
+        "$LIVE_DIR_NAME/conversations",
+        "$LIVE_DIR_NAME/memories",
+        "$LIVE_DIR_NAME/files",
+        "$LIVE_DIR_NAME/$CONFLICTS_DIR",
+    ) + SYNC_FILE_FOLDERS.map { "$LIVE_DIR_NAME/files/$it" }
+
     object Paths {
         const val SETTINGS = "settings.json"
         const val FOLDERS = "folders.json"
+        const val FAVORITES = "favorites.json"
         const val CONVERSATIONS_PREFIX = "conversations/"
         const val MEMORIES_PREFIX = "memories/"
         const val FILES_PREFIX = "files/"

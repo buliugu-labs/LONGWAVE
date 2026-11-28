@@ -49,6 +49,7 @@ class WebServerManager(
     private val filesDir: File,
     private val assetsDir: File? = null,
     private val backupManager: me.rerere.rikkahub.data.sync.BackupManager? = null,
+    private val liveSyncService: me.rerere.rikkahub.data.sync.live.LiveSyncService? = null,
 ) {
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
 
@@ -92,6 +93,7 @@ class WebServerManager(
                         filesDir = filesDir,
                         assetsDir = assetsDir,
                         backupManager = backupManager,
+                        liveSyncService = liveSyncService,
                     )
                 }.start(wait = false)
 

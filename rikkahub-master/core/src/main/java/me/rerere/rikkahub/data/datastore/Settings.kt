@@ -192,6 +192,8 @@ data class WebDavConfig(
         BackupItem.DATABASE,
         BackupItem.FILES
     ),
+    /** 实时（增量双向）同步开关；对象挂在 path/live/ 下，与整包备份互不影响 */
+    val liveSyncEnabled: Boolean = false,
 ) {
     @Serializable
     enum class BackupItem {

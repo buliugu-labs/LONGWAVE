@@ -35,6 +35,7 @@ import me.rerere.rikkahub.data.repository.FolderRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.skills.SkillManager
 import me.rerere.rikkahub.data.sync.BackupManager
+import me.rerere.rikkahub.data.sync.live.LiveSyncService
 import me.rerere.rikkahub.service.ChatService
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.web.WebServerManager
@@ -65,6 +66,17 @@ class DesktopApp(
         messageFtsManager = MessageFtsManager(db),
     )
     private val folderRepo = FolderRepository(db.folderDao(), db.conversationDao())
+
+    // 实时同步：WebDAV live/ 对象级双向同步（开关在 settings.webDavConfig.liveSyncEnabled）
+    val liveSyncService = LiveSyncService(
+        paths = paths,
+        db = db,
+        settingsStore = settingsStore,
+        conversationRepo = conversationRepo,
+        memoryRepo = memoryRepository,
+        filesManager = filesManager,
+        scope = scope,
+    )
 
     private val providerManager = ProviderManager(
         client = OkHttpClient(),
@@ -136,10 +148,16 @@ class DesktopApp(
         providerManager = providerManager,
         filesDir = paths.filesDir,
         backupManager = backupManager,
+        liveSyncService = liveSyncService,
     )
+
+    init {
+        liveSyncService.start()
+    }
 
     fun shutdown() {
         chatService.cleanup()
+        liveSyncService.stop()
         runBlocking {
             scope.coroutineContext[Job]?.cancelAndJoin()
         }

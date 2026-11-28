@@ -15,6 +15,13 @@ interface FavoriteDAO {
     @Query("SELECT * FROM favorites ORDER BY created_at DESC")
     fun listAll(): Flow<List<FavoriteEntity>>
 
+    // 实时同步：全量快照 + 批量幂等写入
+    @Query("SELECT * FROM favorites ORDER BY ref_key")
+    suspend fun getAllEntities(): List<FavoriteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(favorites: List<FavoriteEntity>)
+
     @Query("SELECT * FROM favorites WHERE type = :type ORDER BY created_at DESC")
     fun listByType(type: String): Flow<List<FavoriteEntity>>
 
