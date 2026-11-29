@@ -168,6 +168,13 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         plain(WEB_SERVER_JWT_ENABLED, Settings::webServerJwtEnabled) { copy(webServerJwtEnabled = it) },
         plain(WEB_SERVER_ACCESS_PASSWORD, Settings::webServerAccessPassword) { copy(webServerAccessPassword = it) },
         plain(WEB_SERVER_LOCALHOST_ONLY, Settings::webServerLocalhostOnly) { copy(webServerLocalhostOnly = it) },
+        SettingsField(
+            DESKTOP_CLOSE_BEHAVIOR,
+            Settings::desktopCloseBehavior,
+            { copy(desktopCloseBehavior = it) },
+            encode = { it.name },
+            decode = { name -> DesktopCloseBehavior.entries.find { it.name == name } ?: DesktopCloseBehavior.ASK },
+        ),
 
         // 提示词注入
         json(MODE_INJECTIONS, Settings::modeInjections) { copy(modeInjections = it) },

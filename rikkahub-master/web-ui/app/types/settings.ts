@@ -263,5 +263,7 @@ export interface Settings {
   webDavConfig?: BackupItemConfig;
   s3Config?: BackupItemConfig;
   backupReminderConfig?: BackupReminderConfig;
+  /** Windows 桌面端：点击窗口关闭按钮时的行为（ASK 询问 / QUIT 退出 / TRAY 驻留托盘） */
+  desktopCloseBehavior?: "ASK" | "QUIT" | "TRAY";
   [key: string]: unknown;
 }

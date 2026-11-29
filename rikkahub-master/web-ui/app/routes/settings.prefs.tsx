@@ -84,6 +84,25 @@ export default function SettingsPrefsPage() {
             checked={Boolean(settings.developerMode)}
             onCheckedChange={(checked) => void patch({ developerMode: checked })}
           />
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-sm">{t("settings_page.desktop_close_behavior")}</div>
+              <div className="text-xs text-muted-foreground">
+                {t("settings_page.desktop_close_behavior_desc")}
+              </div>
+            </div>
+            <select
+              className="h-9 shrink-0 rounded-lg border border-input bg-transparent px-3 text-sm"
+              value={settings.desktopCloseBehavior ?? "ASK"}
+              onChange={(event) =>
+                void patch({ desktopCloseBehavior: event.target.value })
+              }
+            >
+              <option value="ASK">{t("settings_page.desktop_close_behavior_ask")}</option>
+              <option value="QUIT">{t("settings_page.desktop_close_behavior_quit")}</option>
+              <option value="TRAY">{t("settings_page.desktop_close_behavior_tray")}</option>
+            </select>
+          </div>
         </div>
       )}
 

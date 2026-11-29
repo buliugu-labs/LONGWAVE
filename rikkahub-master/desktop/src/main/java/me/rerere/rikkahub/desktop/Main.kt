@@ -2,6 +2,7 @@ package me.rerere.rikkahub.desktop
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.rerere.rikkahub.data.datastore.DesktopCloseBehavior
 import me.rerere.rikkahub.data.paths.DesktopAppPaths
 import me.rerere.rikkahub.data.paths.defaultAppRootDir
 import me.rerere.rikkahub.data.sync.BackupManager
@@ -23,6 +24,7 @@ import java.net.ServerSocket
 import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import javax.swing.JOptionPane
 import kotlin.system.exitProcess
 
 private const val TAG = "DesktopMain"
@@ -72,7 +74,6 @@ fun main(args: Array<String>) {
 
     val url = "http://127.0.0.1:$port/"
     Log.i(TAG, "RikkaHub web-ui: $url")
-    openWebUi(url, options.plainBrowser, profileDir = File(rootDir, "edge-profile"))
 
     val latch = CountDownLatch(1)
     val quitAction = Runnable {
@@ -82,7 +83,45 @@ fun main(args: Array<String>) {
         latch.countDown()
     }
     Runtime.getRuntime().addShutdownHook(Thread(quitAction, "rikkahub-quit"))
-    val trayIcon = installTray(url, quitAction)
+
+    val profileDir = File(rootDir, "edge-profile")
+    val onWindowClosed = Runnable {
+        when (app.settingsStore.settingsFlow.value.desktopCloseBehavior) {
+            DesktopCloseBehavior.QUIT -> quitAction.run()
+            DesktopCloseBehavior.TRAY -> Log.i(TAG, "window closed, staying in tray")
+            DesktopCloseBehavior.ASK -> {
+                // 从工作线程弹出安全：JOptionPane 内部会调度到 EDT 并阻塞本线程直到用户选择
+                val choice = JOptionPane.showOptionDialog(
+                    null,
+                    "RikkaHub 窗口已关闭。\n要完全退出程序，还是留在后台（系统托盘）继续运行？",
+                    "退出 RikkaHub",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    arrayOf("完全退出", "留在后台"),
+                    "留在后台",
+                )
+                if (choice == JOptionPane.YES_OPTION) quitAction.run()
+                else Log.i(TAG, "window closed, staying in tray (user choice)")
+            }
+        }
+    }
+    val openWindow = Runnable {
+        if (options.plainBrowser) {
+            browse(url)
+            return@Runnable
+        }
+        val process = openEdgeWindow(url, profileDir)
+        if (process != null) {
+            watchWindowClose(process, profileDir, onWindowClosed)
+        } else {
+            // Edge 不可用，退回默认浏览器：没有可监听的独立窗口，只能靠托盘退出
+            browse(url)
+        }
+    }
+    val trayIcon = installTray(openWindow, quitAction)
+
+    openWindow.run()
 
     latch.await()
     runCatching { trayIcon?.let { SystemTray.getSystemTray().remove(it) } }
@@ -133,20 +172,16 @@ private fun awaitServerState(app: DesktopApp): me.rerere.rikkahub.web.WebServerS
     return app.webServerManager.state.value
 }
 
-private fun openWebUi(url: String, plainBrowser: Boolean, profileDir: File) {
-    if (plainBrowser) {
-        browse(url)
-        return
-    }
+/** 打开（或复用）Edge app 模式窗口；返回我们启动的进程句柄，Edge 不可用时返回 null */
+private fun openEdgeWindow(url: String, profileDir: File): Process? {
     val edge = EDGE_CANDIDATES.firstOrNull { File(it).exists() }
     if (edge == null) {
         Log.w(TAG, "msedge.exe not found, falling back to default browser")
-        browse(url)
-        return
+        return null
     }
     profileDir.mkdirs()
     // --app 模式：无地址栏的独立窗口；同一 user-data-dir 复用已有窗口（天然单实例）
-    runCatching {
+    return runCatching {
         ProcessBuilder(
             edge,
             "--app=$url",
@@ -156,8 +191,31 @@ private fun openWebUi(url: String, plainBrowser: Boolean, profileDir: File) {
             "--no-default-browser-check",
         ).start()
     }.onFailure {
-        Log.w(TAG, "failed to launch edge app window, falling back", it)
-        browse(url)
+        Log.w(TAG, "failed to launch edge app window", it)
+    }.getOrNull()
+}
+
+/**
+ * 后台监听窗口关闭：父 edge 进程退出后，再等所有命令行带同一 profile 目录的 edge 进程
+ * （崩溃重启/子进程残留）全部消失，才认定用户真的关掉了窗口，然后回调 [onClosed]。
+ * 守护线程，进程退出时自然终止。
+ */
+private fun watchWindowClose(process: Process, profileDir: File, onClosed: Runnable) {
+    Thread({
+        runCatching { process.waitFor() }
+        while (edgeWindowAlive(profileDir)) {
+            Thread.sleep(1000)
+        }
+        Log.i(TAG, "edge app window closed")
+        runCatching { onClosed.run() }
+            .onFailure { Log.e(TAG, "close action failed", it) }
+    }, "rikkahub-window-watch").apply { isDaemon = true }.start()
+}
+
+private fun edgeWindowAlive(profileDir: File): Boolean {
+    val needle = profileDir.absolutePath.lowercase()
+    return ProcessHandle.allProcesses().anyMatch { handle ->
+        handle.info().commandLine().orElse("").lowercase().contains(needle)
     }
 }
 
@@ -166,7 +224,7 @@ private fun browse(url: String) {
         .onFailure { Log.e(TAG, "failed to open browser for $url: $it") }
 }
 
-private fun installTray(url: String, quitAction: Runnable): TrayIcon? {
+private fun installTray(openWindow: Runnable, quitAction: Runnable): TrayIcon? {
     if (!SystemTray.isSupported()) {
         Log.w(TAG, "system tray not supported")
         return null
@@ -175,7 +233,7 @@ private fun installTray(url: String, quitAction: Runnable): TrayIcon? {
         val tray = SystemTray.getSystemTray()
         val menu = PopupMenu().apply {
             add(MenuItem("打开 RikkaHub").apply {
-                addActionListener { browse(url) }
+                addActionListener { openWindow.run() }
             })
             addSeparator()
             add(MenuItem("退出").apply { addActionListener { quitAction.run() } })
@@ -185,7 +243,7 @@ private fun installTray(url: String, quitAction: Runnable): TrayIcon? {
             // 双击回到窗口
             addMouseListener(object : MouseAdapter() {
                 override fun mouseClicked(e: MouseEvent) {
-                    if (e.clickCount == 2) browse(url)
+                    if (e.clickCount == 2) openWindow.run()
                 }
             })
         }

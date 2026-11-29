@@ -85,6 +85,8 @@ data class Settings(
     val webServerJwtEnabled: Boolean = false,
     val webServerAccessPassword: String = "",
     val webServerLocalhostOnly: Boolean = false,
+    // Windows 桌面端：点击窗口右上角关闭按钮（✕）时的行为
+    val desktopCloseBehavior: DesktopCloseBehavior = DesktopCloseBehavior.ASK,
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val sponsorAlertDismissedAt: Int = 0,
 ) {
@@ -92,6 +94,18 @@ data class Settings(
         // 构造一个用于初始化的settings, 但它不能用于保存，防止使用初始值存储
         fun dummy() = Settings(init = true)
     }
+}
+
+/**
+ * 桌面端点击窗口关闭按钮（✕）的行为：
+ * ASK = 每次关闭时询问「完全退出 / 后台驻留（托盘）」；
+ * QUIT = 直接完全退出；TRAY = 总是驻留后台并保留托盘图标。
+ */
+@Serializable
+enum class DesktopCloseBehavior {
+    ASK,
+    QUIT,
+    TRAY,
 }
 
 @Serializable
