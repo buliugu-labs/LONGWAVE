@@ -95,11 +95,62 @@
 - Web API（`MemoryRoutes.kt`）：`GET /memory/files`（列表+整理状态）、`GET/POST/DELETE /memory/file`（写带 version → 409；非法路径 → 400）、`GET /memory/consolidation`、`POST /memory/organize`（fire-and-forget，前端 3s 轮询 running）。assistantId→memoryId：`useGlobalMemory` 归并 `__global__`。
 - web-ui：助手详情→记忆 tab = 文件列表（复刻 core `groupByDirectory`：固定文件置顶+目录序）+ 编辑对话框（标题/别名/描述/正文）+ 删除确认 + 整理状态行/立即整理。
 
-## 8. `:sync-server`（自研 WebDAV 后端）
+## 8. `:sync-server`（自研 WebDAV 后端）—— 架构归档
 
-- 纯 Ktor CIO + 文件系统，零外部依赖。实现 RikkaHub 所需 WebDAV 子集：OPTIONS/GET/HEAD/PUT（自动建父目录）/DELETE(recursive)/MKCOL(已存在 405-ok)/PROPFIND(Depth 0-1)/MOVE + Basic Auth。
-- 启动：`gradlew :sync-server:run --args="--port 19080 --root ./webdav-data --user rikka:secret"`（`SyncServerConfig` 亦可读 `sync-server.json`）。
-- 产品化路线（README）：管理 WebUI → .msi/Docker → HTTPS。协议是标准 WebDAV 子集，**客户端零改动**即可换真实服务器（坚果云等已兼容 MOVE 降级）。
+**定位**：给实时同步当对端的 WebDAV 服务框架。纯 Ktor 3.6 CIO + java.io 文件系统即存储，零外部依赖、零数据库。当前定位开发联调，但架构即产品雏形。
+
+### 8.1 源码结构（`sync-server/src/main/java/me/rerere/syncserver/`）
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| `Main.kt` | ~90 | 入口：`parseArgs`（`sync-server.json` 先行、CLI 覆盖）→ `embeddedServer(CIO)` → 路由注册 |
+| `SyncServerConfig.kt` | 20 | `@Serializable`：host(默认 127.0.0.1)/port(19080)/root(“webdav-data”)/mount(“/dav”)/users(map)；**users 空 = 不鉴权** |
+| `WebDavHandler.kt` | 273 | 全部 WebDAV 语义：认证、路径防护、八方法处理、PROPFIND XML 手写 |
+
+### 8.2 路由注册的坑
+
+Ktor 的 `route(path, method)` 只分发**注册过的** HttpMethod，PROPFIND/MOVE/MKCOL 这类自定义方法不注册就直接 405。所以 `Main.kt` 对 8 个方法逐个注册 `route(mountPath, m)` + `route("{tail...}", m)` 两层（挂载点本身 + 子路径都进同一 handler）。`mount` 必须非空（启动即校验）。
+
+### 8.3 请求管线（`WebDavHandler.handle`）
+
+```
+method ∈ 白名单? ─否→ 405
+OPTIONS 允许匿名（能力探测无泄露）；其余 → Basic Auth（users 空则放行；失败 401 + WWW-Authenticate）
+relativePath：ktor path()（已 URL 解码）→ 剥 mount 前缀 → 分段滤 . 与 ..（含 .. 直接 403）
+safeFile：相对路径 → canonicalFile 后校验仍在 root 内（双保险防符号链接/编码越界）
+→ 按方法分发
+```
+
+### 8.4 方法语义细节（客户端兼容性都藏在这里）
+
+- **OPTIONS**：回 `DAV: 1` + `MS-Author-Via` + `Allow` 头（RikkaHub 探活用）。
+- **GET/HEAD**：整个 `readBytes` 响应（开发量级够用；产品化要换流式）；目录 GET → 405（提示用 PROPFIND）；带 `Last-Modified`。
+- **PUT**：**自动 mkdirs 父目录**（偏离严格 WebDAV，为坚果云式客户端容错；这也是 RikkaHub 引擎敢直接 PUT 深层路径的原因）；新建 201 / 覆盖 204；流式落盘（`receiveChannel().toInputStream()`，不整读内存）。
+- **DELETE**：目录 `deleteRecursively`；不存在 404（**幂等靠客户端侧吞 404**，见 SyncStorage）。
+- **MKCOL**：已存在 405 / 名字被文件占 409 / 父目录缺 409；客户端 `ensureRoot` 对 405/403 都容错（不同服务器行为不一）。
+- **MOVE**：`Destination` 支持绝对 URL 和相对路径（RikkaHub 发绝对 URL）；`Overwrite: F` 且目标存在 → 405；同名直接 204；`renameTo` 失败降级 copy+delete（跨卷）。manifest 原子写（tmp+MOVE）依赖此方法。
+- **PROPFIND**：Depth 0/1（infinity 按 1 处理）；multistatus XML 手写字符串拼接（`xmlEscape` 防注入）；属性只回 displayname/resourcetype/getcontentlength/getcontenttype/getlastmodified，够 RikkaHub 枚举与 mtime 调试用。**207 Multi-Status**。
+- **不支持**：锁（PROPATCH/LOCK 全套）、etag/If-* 条件请求、Range。对当前协议足够（manifest 并发正确性靠客户端 tmp+MOVE 单写者）。
+
+### 8.5 安全边界（重要）
+
+Basic Auth 明文密码、无 TLS、users 存明文 json——**设计前提就是本机/局域网联调**。产品化三件事里 HTTPS 排第一；users 建议改 bcrypt。路径防护（`..` 过滤 + canonical 校验 + mount 剥离）已完备，这部分可直接复用。
+
+### 8.6 启动与用法
+
+```bat
+gradlew :sync-server:run --args="--port 19080 --root ./webdav-data --user rikka:secret"
+:: 或脱管后台（重启机器后要再起）：scripts/run-syncserver.cmd
+:: 客户端 WebDavConfig 填：url=http://127.0.0.1:19080/dav  path 留空
+```
+
+配置优先级：CLI 参数 > `sync-server.json`（`--config` 指定路径）> 内置默认。
+
+### 8.7 产品化缺口清单（新坑如果接手）
+
+1. HTTPS（Caddy 反代说明 / 内建自签引导）；2. 管理 WebUI（用户/配额/同步日志诊断）；3. 打包 .msi（jpackage）+ Docker/systemd；4. per-user root 隔离 + 密码哈希；5. 流式 GET + 大文件 Range；6. etag/If-Unmodified-Since 条件写（给 manifest 上双保险）；7. 可选：WebDAV 锁子集（防多客户端同写 manifest）。
+
+- 协议是标准 WebDAV 子集，**客户端零改动**即可换真实服务器（坚果云等已兼容 MOVE 降级路径）。
 
 ## 9. web-ui（`rikkahub-master/web-ui/`）
 
