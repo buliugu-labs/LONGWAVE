@@ -3,6 +3,8 @@
 /* Markdown Styles - shadcn inspired */
 .markdown {
   @apply text-foreground leading-7;
+  /* 长 URL / 无空格 token 允许任意断行，否则会把消息列表撑出整条横向滚动条 */
+  overflow-wrap: anywhere;
 }
 
 .markdown > * + * {

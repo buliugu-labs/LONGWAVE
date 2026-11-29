@@ -9,7 +9,7 @@ application {
     mainClass.set("me.rerere.rikkahub.desktop.MainKt")
 }
 
-project.version = "1.2.0"
+project.version = "1.2.1"
 
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions.optIn.add("kotlin.uuid.ExperimentalUuidApi")
