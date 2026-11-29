@@ -42,16 +42,8 @@ class WebDavClient(
 ) {
     private fun WebDavConfig.buildUrl(vararg segments: String): String {
         val base = url.trimEnd('/')
-        val pathSegments = listOfNotNull(
-            path.takeIf { it.isNotBlank() }?.trim('/'),
-            *segments.map { it.trim('/') }.toTypedArray()
-        ).filter { it.isNotEmpty() }
-
-        return if (pathSegments.isEmpty()) {
-            base
-        } else {
-            "$base/${pathSegments.joinToString("/")}"
-        }
+        val pathSegments = segments.map { it.trim('/') }.filter { it.isNotEmpty() }
+        return if (pathSegments.isEmpty()) base else "$base/${pathSegments.joinToString("/")}"
     }
 
     suspend fun put(

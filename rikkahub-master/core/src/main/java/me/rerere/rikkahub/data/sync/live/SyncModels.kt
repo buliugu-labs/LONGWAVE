@@ -63,7 +63,7 @@ data class LiveSyncStatus(
 object SyncProtocol {
     const val VERSION = 1
 
-    /** 对象根目录：<WebDavConfig.path>/<LIVE_DIR_NAME>/ */
+    /** 对象根目录：<WebDAV 根>/live/（服务端按用户隔离，客户端不再配子目录） */
     const val LIVE_DIR_NAME = "live"
 
     const val MANIFEST_FILE = "manifest.json"

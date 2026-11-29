@@ -6,10 +6,10 @@
 
 ## 1. 存储布局
 
-挂在现有 `WebDavConfig`（url/username/password/path）之下，与旧的整包备份目录并存：
+挂在现有 `WebDavConfig`（url/username/password）之下，与旧的整包备份文件并存。服务端按用户隔离存储根，客户端不再配子目录（path 字段已移除）：
 
 ```
-<WebDavConfig.path>/
+<用户 WebDAV 根>/
 ├── backup_*.zip                 # 旧式整包备份（保留，手动导出用）
 └── live/                        # 实时同步根（LIVE_DIR_NAME）
     ├── manifest.json            # 唯一枚举入口：path -> {hash,size,updatedAt}

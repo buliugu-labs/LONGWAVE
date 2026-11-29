@@ -148,16 +148,6 @@ fun WebDavTab(
                     singleLine = true
                 )
             }
-            formItem(
-                headlineContent = { Text(stringResource(R.string.backup_page_path)) },
-            ) {
-                OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth(),
-                    value = webDavConfig.path,
-                    onValueChange = { updateWebDavConfig(webDavConfig.copy(path = it.trim())) },
-                    singleLine = true
-                )
-            }
         }
 
         CardGroup {

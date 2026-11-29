@@ -60,7 +60,7 @@ export default function SettingsBackupPage() {
       {tab === "webdav" && (
         <ConfigCard
           config={settings.webDavConfig ?? {}}
-          textFields={["url", "username", "password", "path"]}
+          textFields={["url", "username", "password"]}
           passwordFields={["password"]}
           onPatch={(fields) => void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })}
           footer={

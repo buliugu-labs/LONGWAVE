@@ -187,12 +187,11 @@ data class WebDavConfig(
     val url: String = "",
     val username: String = "",
     val password: String = "",
-    val path: String = "rikkahub_backups",
     val items: List<BackupItem> = listOf(
         BackupItem.DATABASE,
         BackupItem.FILES
     ),
-    /** 实时（增量双向）同步开关；对象挂在 path/live/ 下，与整包备份互不影响 */
+    /** 实时（增量双向）同步开关；对象挂在 WebDAV 根目录 live/ 下（服务端按用户隔离），与整包备份互不影响 */
     val liveSyncEnabled: Boolean = false,
 ) {
     @Serializable
