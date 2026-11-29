@@ -1,8 +1,16 @@
 package me.rerere.rikkahub.desktop
 
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.data.datastore.DesktopCloseBehavior
+import me.rerere.rikkahub.data.datastore.DesktopThemeMode
+import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.paths.DesktopAppPaths
 import me.rerere.rikkahub.data.paths.defaultAppRootDir
 import me.rerere.rikkahub.data.sync.BackupManager
@@ -111,7 +119,7 @@ fun main(args: Array<String>) {
             DesktopCloseBehavior.QUIT -> quitAction.run()
             DesktopCloseBehavior.TRAY -> Log.i(TAG, "window closed, staying in tray")
             DesktopCloseBehavior.ASK -> {
-                if (showQuitChoiceDialog()) quitAction.run()
+                if (showQuitChoiceDialog(app.settingsStore.settingsFlow.value)) quitAction.run()
                 else Log.i(TAG, "window closed, staying in tray (user choice)")
             }
         }
@@ -129,7 +137,18 @@ fun main(args: Array<String>) {
             browse(url)
         }
     }
-    val trayIcon = installTray(openWindow, quitAction)
+    val trayIcon = installTray(openWindow, quitAction, resolvePalette(app.settingsStore.settingsFlow.value).accent)
+    // 用户在 web-ui 里切主题时，托盘图标的主色跟着换
+    app.scope.launch {
+        app.settingsStore.settingsFlow
+            .map { resolvePalette(it).accent }
+            .distinctUntilChanged()
+            .collect { accent ->
+                runCatching {
+                    SwingUtilities.invokeLater { trayIcon?.setImage(createTrayImage(accent)) }
+                }
+            }
+    }
 
     openWindow.run()
 
@@ -234,7 +253,7 @@ private fun browse(url: String) {
         .onFailure { Log.e(TAG, "failed to open browser for $url: $it") }
 }
 
-private fun installTray(openWindow: Runnable, quitAction: Runnable): TrayIcon? {
+private fun installTray(openWindow: Runnable, quitAction: Runnable, accent: Color): TrayIcon? {
     if (!SystemTray.isSupported()) {
         Log.w(TAG, "system tray not supported")
         return null
@@ -248,7 +267,7 @@ private fun installTray(openWindow: Runnable, quitAction: Runnable): TrayIcon? {
             addSeparator()
             add(MenuItem("退出").apply { addActionListener { quitAction.run() } })
         }
-        val icon = TrayIcon(createTrayImage(), "RikkaHub", menu).apply {
+        val icon = TrayIcon(createTrayImage(accent), "RikkaHub", menu).apply {
             isImageAutoSize = true
             // 双击回到窗口
             addMouseListener(object : MouseAdapter() {
@@ -265,21 +284,109 @@ private fun installTray(openWindow: Runnable, quitAction: Runnable): TrayIcon? {
 }
 
 /**
+ * 桌面原生控件（退出对话框、托盘图标）的调色板：跟随 web-ui 当前主题。
+ * 预设主题从打包进资源的 theme-presets.json（web-ui 的 TS 色表导出）取整套 CSS 变量；
+ * 自定义主题只有主色，表面色用中性的明/暗底色兜底。
+ */
+private data class NativePalette(
+    val bg: Color,
+    val border: Color,
+    val fg: Color,
+    val mutedFg: Color,
+    val accent: Color,
+    val accentFg: Color,
+    val secondaryBg: Color,
+    val secondaryFg: Color,
+)
+
+/** themeId -> ("light"|"dark") -> CSS 变量名 -> #RRGGBB */
+private val PRESET_THEME_VARS: Map<String, Map<String, Map<String, String>>> = runCatching {
+    val stream = object {}.javaClass.getResourceAsStream("/theme-presets.json") ?: return@runCatching emptyMap()
+    val root = stream.use { Json.parseToJsonElement(it.reader().readText()) } as? JsonObject ?: return@runCatching emptyMap()
+    root.mapValues { (_, modes) ->
+        (modes as? JsonObject ?: JsonObject(emptyMap())).mapValues { (_, vars) ->
+            (vars as? JsonObject ?: JsonObject(emptyMap())).mapValues { (_, v) -> v.jsonPrimitive.content }
+        }
+    }
+}.onFailure {
+    Log.w(TAG, "failed to load theme-presets.json", it)
+}.getOrDefault(emptyMap())
+
+private fun parseHexColor(hex: String): Color? = runCatching {
+    val s = hex.removePrefix("#")
+    val v = s.toLong(16)
+    when (s.length) {
+        6 -> Color(v.toInt())
+        8 -> Color(((v shr 8) and 0xFFFFFF).toInt()) // #RRGGBBAA
+        else -> null
+    }
+}.getOrNull()
+
+// java.util.prefs 在 Windows 的根是 HKCU\Software\JavaSoft\Prefs，没法用它读任意注册表键，
+// 只能起 reg.exe 直查（读不到就按 light 兜底）
+private fun isWindowsDarkMode(): Boolean = runCatching {
+    val process = ProcessBuilder(
+        "reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme",
+    ).redirectErrorStream(true).start()
+    val out = process.inputStream.bufferedReader().readText()
+    process.waitFor(5, TimeUnit.SECONDS)
+    val value = Regex("""AppsUseLightTheme\s+REG_DWORD\s+0x([0-9a-fA-F]+)""").find(out)?.groupValues?.get(1)
+    value?.toInt(16) == 0
+}.getOrDefault(false)
+
+private fun resolvePalette(settings: Settings): NativePalette {
+    val dark = when (settings.desktopThemeMode) {
+        DesktopThemeMode.LIGHT -> false
+        DesktopThemeMode.DARK -> true
+        DesktopThemeMode.SYSTEM -> isWindowsDarkMode()
+    }
+    val vars = PRESET_THEME_VARS[settings.themeId]?.get(if (dark) "dark" else "light")
+    // 自定义主题只带 primaryColorArgb（0xAARRGGBB），取 RGB 做主色；表面色用中性底
+    val customPrimary = settings.customThemes.find { it.id == settings.themeId }?.primaryColorArgb
+    val neutralLight = NativePalette(
+        bg = Color(0xFA, 0xFA, 0xFC), border = Color(0xD5, 0xD8, 0xE0),
+        fg = Color(0x1F, 0x23, 0x2A), mutedFg = Color(0x5B, 0x5F, 0x66),
+        accent = Color(0x67, 0x50, 0xA4), accentFg = Color.WHITE,
+        secondaryBg = Color(0xEC, 0xEE, 0xF2), secondaryFg = Color(0x1F, 0x23, 0x2A),
+    )
+    val neutralDark = NativePalette(
+        bg = Color(0x1E, 0x1F, 0x24), border = Color(0x41, 0x44, 0x4B),
+        fg = Color(0xE7, 0xE8, 0xEC), mutedFg = Color(0x9B, 0x9E, 0xA7),
+        accent = Color(0xD0, 0xBC, 0xFF), accentFg = Color(0x21, 0x1A, 0x33),
+        secondaryBg = Color(0x30, 0x32, 0x39), secondaryFg = Color(0xE7, 0xE8, 0xEC),
+    )
+    val base = if (dark) neutralDark else neutralLight
+    fun colorVar(name: String, fallback: Color): Color = vars?.get(name)?.let { parseHexColor(it) } ?: fallback
+    val palette = NativePalette(
+        bg = colorVar("--card", base.bg),
+        border = colorVar("--border", base.border),
+        fg = colorVar("--foreground", base.fg),
+        mutedFg = colorVar("--muted-foreground", base.mutedFg),
+        accent = customPrimary?.let { Color((it and 0xFFFFFFL).toInt()) } ?: colorVar("--primary", base.accent),
+        accentFg = colorVar("--primary-foreground", base.accentFg),
+        secondaryBg = colorVar("--secondary", base.secondaryBg),
+        secondaryFg = colorVar("--secondary-foreground", base.secondaryFg),
+    )
+    return palette
+}
+
+/**
  * 无边框自绘的「退出 / 留在后台」选择对话框（JOptionPane 的 Metal 风格太旧，这里手动画一套）。
- * 圆角白底面板 + 品牌色主按钮，支持按住拖动，Esc = 留在后台。
+ * 圆角面板配色完全跟随软件当前主题（见 resolvePalette），支持按住拖动，Esc = 留在后台。
  * 模态阻塞调用线程直到用户做出选择；返回 true = 完全退出。任何异常回退到原生 JOptionPane。
  */
-private fun showQuitChoiceDialog(): Boolean {
+private fun showQuitChoiceDialog(settings: Settings): Boolean {
     if (GraphicsEnvironment.isHeadless()) return false
     val quit = AtomicBoolean(false)
     runCatching {
         SwingUtilities.invokeAndWait {
-            val accent = Color(0x5B, 0x6C, 0xF5)
-            val accentPressed = Color(0x4A, 0x59, 0xE0)
-            val bg = Color(0xFA, 0xFA, 0xFC)
-            val fg = Color(0x1F, 0x23, 0x2A)
-            val secondaryBg = Color(0xEC, 0xEE, 0xF2)
-            val secondaryPressed = Color(0xDD, 0xDF, 0xE6)
+            val p = resolvePalette(settings)
+            val accent = p.accent
+            val accentPressed = Color(accent.red * 13 / 16, accent.green * 13 / 16, accent.blue * 13 / 16)
+            val secondaryPressed = Color(p.secondaryBg.red * 13 / 16, p.secondaryBg.green * 13 / 16, p.secondaryBg.blue * 13 / 16)
+            val bg = p.bg
+            val fg = p.fg
+            val secondaryBg = p.secondaryBg
 
             val baseFont = Font("Microsoft YaHei UI", Font.PLAIN, 13).takeIf { it.canDisplay('退') } ?: Font(Font.SANS_SERIF, Font.PLAIN, 13)
 
@@ -291,7 +398,7 @@ private fun showQuitChoiceDialog(): Boolean {
                     g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                     g2.color = bg
                     g2.fillRoundRect(0, 0, width, height, 16, 16)
-                    g2.color = Color(0xD5, 0xD8, 0xE0)
+                    g2.color = p.border
                     g2.drawRoundRect(0, 0, width - 1, height - 1, 16, 16)
                     g2.dispose()
                 }
@@ -341,7 +448,7 @@ private fun showQuitChoiceDialog(): Boolean {
                     isBorderPainted = false
                     isFocusPainted = false
                     isFocusable = false
-                    foreground = if (primary) Color.WHITE else fg
+                    foreground = if (primary) p.accentFg else p.secondaryFg
                     font = baseFont.deriveFont(Font.BOLD, 13f)
                     cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
                     bounds = Rectangle(x, 122, 104, 34)
@@ -404,13 +511,13 @@ private fun showQuitChoiceDialog(): Boolean {
     return quit.get()
 }
 
-private fun createTrayImage(): Image {
-    // 没有现成 .ico 资源，先画一个 R 字圆角图标
+private fun createTrayImage(accent: Color): Image {
+    // 没有现成 .ico 资源，先画一个 R 字圆角图标（底色跟随主题主色）
     val size = 32
     val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
     val g = image.createGraphics()
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-    g.color = java.awt.Color(0x5B, 0x6C, 0xF5)
+    g.color = accent
     g.fillRoundRect(0, 0, size, size, size / 3, size / 3)
     g.color = java.awt.Color.WHITE
     g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, size * 3 / 4)

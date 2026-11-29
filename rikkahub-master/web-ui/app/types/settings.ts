@@ -265,5 +265,7 @@ export interface Settings {
   backupReminderConfig?: BackupReminderConfig;
   /** Windows 桌面端：点击窗口关闭按钮时的行为（ASK 询问 / QUIT 退出 / TRAY 驻留托盘） */
   desktopCloseBehavior?: "ASK" | "QUIT" | "TRAY";
+  /** Windows 桌面端：明暗模式镜像（web-ui 主题页写入，原生对话框据此跟随当前主题）。SYSTEM 跟随 Windows 系统 */
+  desktopThemeMode?: "SYSTEM" | "LIGHT" | "DARK";
   [key: string]: unknown;
 }

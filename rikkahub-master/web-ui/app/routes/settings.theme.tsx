@@ -44,6 +44,16 @@ export default function SettingsThemePage() {
   const [editing, setEditing] = React.useState<CustomTheme | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
 
+  // 明暗模式只存在浏览器 localStorage 里，桌面原生对话框读不到；镜像一份进设置供其取用。
+  // 进页面时先对齐一次（老数据可能还没镜像过），之后随用户切换同步。
+  React.useEffect(() => {
+    if (!settings) return;
+    const expected = theme.toUpperCase();
+    if (settings.desktopThemeMode !== expected) {
+      void patchSettings({ desktopThemeMode: expected }).catch(() => null);
+    }
+  }, [theme, settings?.desktopThemeMode]);
+
   if (!settings) return null;
 
   const patch = async (fields: Record<string, unknown>) => {
@@ -79,7 +89,10 @@ export default function SettingsThemePage() {
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-accent")
                 }
-                onClick={() => setTheme(mode)}
+                onClick={() => {
+                  setTheme(mode);
+                  void patch({ desktopThemeMode: mode.toUpperCase() });
+                }}
               >
                 {t(`settings_page.color_mode_${mode}`)}
               </button>

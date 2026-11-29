@@ -175,6 +175,13 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
             encode = { it.name },
             decode = { name -> DesktopCloseBehavior.entries.find { it.name == name } ?: DesktopCloseBehavior.ASK },
         ),
+        SettingsField(
+            DESKTOP_THEME_MODE,
+            Settings::desktopThemeMode,
+            { copy(desktopThemeMode = it) },
+            encode = { it.name },
+            decode = { name -> DesktopThemeMode.entries.find { it.name == name } ?: DesktopThemeMode.SYSTEM },
+        ),
 
         // 提示词注入
         json(MODE_INJECTIONS, Settings::modeInjections) { copy(modeInjections = it) },

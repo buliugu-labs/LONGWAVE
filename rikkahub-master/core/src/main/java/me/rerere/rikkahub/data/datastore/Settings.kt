@@ -87,6 +87,9 @@ data class Settings(
     val webServerLocalhostOnly: Boolean = false,
     // Windows 桌面端：点击窗口右上角关闭按钮（✕）时的行为
     val desktopCloseBehavior: DesktopCloseBehavior = DesktopCloseBehavior.ASK,
+    // Windows 桌面端：明暗模式镜像（web-ui 主题页同步写入）。原生对话框没有浏览器环境，
+    // 读不了 web-ui 存在 localStorage 里的模式，靠这个字段跟随当前主题
+    val desktopThemeMode: DesktopThemeMode = DesktopThemeMode.SYSTEM,
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val sponsorAlertDismissedAt: Int = 0,
 ) {
@@ -106,6 +109,14 @@ enum class DesktopCloseBehavior {
     ASK,
     QUIT,
     TRAY,
+}
+
+/** 桌面端明暗模式：与 web-ui 的 ThemeMode 一一对应，SYSTEM 时桌面原生控件跟随 Windows 系统设置 */
+@Serializable
+enum class DesktopThemeMode {
+    LIGHT,
+    DARK,
+    SYSTEM,
 }
 
 @Serializable
