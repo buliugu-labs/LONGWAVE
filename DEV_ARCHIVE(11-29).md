@@ -152,7 +152,7 @@ gradlew.bat :desktop:jpackageImage --no-configuration-cache   -- 打 app-image�
 
 - **可直接复用**：`core/data/sync/**`（同步引擎+WebDAV 客户端，平台无关）、`docs/LIVE_SYNC_PROTOCOL.md`、`sync-server`、web 路由的 DTO/可选参数挂载模式、web-ui 组件与 i18n 约定、备份 PendingRestore。
 - **对接报告**先读 `WINDOWS_PORT_INTEGRATION_REPORT.md` §五（移动端 7 步清单，含 Android 生命周期差异）。
-- **测试脚本资产**（`C:\Users\35600\AppData\Local\Temp\opencode\`，建议拷走固化进仓库 `scripts/`）：`run-syncserver.cmd`、`e2e-pull.ps1`、`e2e-conflict-delete.ps1`、`e2e-memory.ps1`；DB 探针 `CloneConv.java`（androidx.sqlite JVM API：`bindLong`/`step`）。
+- **测试脚本资产**（已固化进 `rikkahub-master/scripts/`）：`run-syncserver.cmd`（起 sync-server）、`e2e-pull.ps1`（拉取/零变更）、`e2e-conflict-delete.ps1`（冲突副本/删除传播/收敛）、`e2e-memory.ps1`（记忆 API 全链路）、`CloneConv.java`（sqlite 建测试会话探针，androidx.sqlite JVM API：`bindLong`/`step`）。路径内嵌本机临时目录，换机器时按需改头部的 `$base`/api 常量。
 - **遗留 TODO / 建议**：
   1. 墓碑机制（软删 + tombstone 对象）解决离线覆盖。
   2. 同步改 push 通知（SSE/WebSocket 唤醒）替代 30s 轮询。
