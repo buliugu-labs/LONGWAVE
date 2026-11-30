@@ -6,7 +6,7 @@ import { Button } from "~/components/ui/button";
 import { MenuGroup, MenuLink } from "~/components/settings/menu";
 
 export function meta() {
-  return [{ title: "RikkaHub Settings" }];
+  return [{ title: "Longwave Settings" }];
 }
 
 export default function SettingsPage() {
@@ -89,7 +89,7 @@ export default function SettingsPage() {
 
         <div className="flex items-center justify-center gap-2 pt-2 text-xs text-muted-foreground">
           <MessagesSquare className="size-3.5" />
-          RikkaHub · JVM Desktop
+          Longwave · Desktop
         </div>
       </div>
     </div>

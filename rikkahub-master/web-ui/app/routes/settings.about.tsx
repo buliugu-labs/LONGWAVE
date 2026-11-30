@@ -12,7 +12,7 @@ export default function SettingsAboutPage() {
         <div className="flex size-20 items-center justify-center rounded-3xl bg-primary/15 text-3xl">
           💜
         </div>
-        <div className="text-2xl font-semibold">RikkaHub</div>
+        <div className="text-2xl font-semibold">Longwave</div>
         <div className="text-sm text-muted-foreground">
           {t("settings_page.about_version")}
         </div>
