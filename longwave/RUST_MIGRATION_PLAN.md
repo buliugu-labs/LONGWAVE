@@ -55,6 +55,44 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - **DataStore update 有等价检查**：写入归一化后与旧值等价的 assistantId（大写形态）不产生磁盘写，pb mtime 不变——真机复位验证时先看 mtime 再看内容。
 - 内置默认 blob（21 providers/2 tts/2 assistants）已导出进 `lw-core/assets/`；**Kotlin 侧改默认值时需重导 fixture 并重新导出**。
 
+## M4 进度与已钉死的契约（2026-11-30 会话中断点，下次开工直接照此续）
+
+### 状态
+- lw-ai crate 骨架已建（workspace members + reqwest/async-trait/futures-util 已入位并预热编译）。UI 类型/StreamChunkHandler/OpenAI 兼容层/会话端点均未开始写代码。
+
+### 依赖方向
+- 模仿 Kotlin：**lw-core 依赖 lw-ai**（core→ai），lw-ai 是纯库不依赖 lw-core。MessageNode/Conversation 域模型在 lw-core，UIMessage/parts/provider 在 lw-ai。
+
+### message_node.messages blob 序列化契约（fixture 探针 3 轮钉死，round-trip 测试即以此为准）
+- 形态 = `List<UIMessage>` JSON，kotlinx **explicitNulls=true + encodeDefaults**（每 part `"metadata":null`、消息层 `"usage":null` 等全输出），Rust serde 默认行为恰好一致，不能用 skip。
+- 字段按 Kotlin 声明序：UIMessage = id,role,parts,annotations,createdAt,finishedAt,modelId,modelSnapshot,usage,generationTimeMs,lastUsage,stepCount,translation,isContextCheckpoint（isSynthetic 是 @Transient 不落盘）。
+- role 落盘**小写**（`@SerialName("assistant")`）；web API DTO 层转 `role.name` **大写**（WebDto.kt:393）——两形态都对，别改。
+- 时间戳异质：消息 createdAt/finishedAt = LocalDateTime **无 Z**；part（reasoning/tool）= Instant **带 Z**。小数秒按 kotlinx trim 规则（6 位微秒/9 位纳秒均有，尾零按 3 位组裁剪，整秒无小数点）。Rust 侧**存 raw String 透传**，新生成值要复刻 kotlinx toString。
+- 探针确认计数：message.finishedAt:null=172（全是 user 消息）、reasoning part finishedAt:null=0、approvalState 全 `{"type":"auto"}`（sealed object 带 discriminator 输出，serde internally-tagged unit variant 一致）、本库无 annotations/server_tool/tool_call/search 形态但 serde 仍需支持读取。
+- tool part 序：toolCallId,toolName,input,output,approvalState,metadata,startedAt,finishedAt；reasoning part 序：reasoning,createdAt,finishedAt,metadata,reasoningType。
+
+### 会话端点/SSE 契约（源码+探针钉死）
+- SSE 帧 = `event:xxx\r\ndata:<json>\r\n\r\n`（冒号后无空格、CRLF、逐帧 flush）。
+- `/api/conversations/{id}/stream`：心跳 **1s** `:heartbeat\r\n\r\n`；事件 snapshot(seq)/node_update(仅单节点 diff 时)/error(不占 seq)，**无 done 事件**；坏 uuid → **200 空流**。
+- POST /messages 等 9 个动作端点 **202** `{"status":"accepted"}`（fire-and-forget）；pin/title/move 200；fork **201** `{"conversationId"}`；DELETE /{id} **204 空**；DELETE message **200** `{"status":"deleted"}`。
+- 生命周期：内存 session 权威；DB flush = 整棵 node 列表 delete+reinsert；SSE 连接引用计数，refcount 0 后 5s idle 驱逐才 flush；每会话单生成 Job；stop = pause inbox + cancel + NonCancellable finishGeneration（已收内容保留）。
+- 流式语义：StreamChunkHandler 把 chunk 折成**完整 UIMessage 快照**推前端（非 delta）。
+- OpenAI 兼容：URL = baseUrl + chatCompletionsPath（默认 /chat/completions）；`Authorization: Bearer <轮转key>`（apiKey 按 `[\s,]+` 拆分轮转）；`stream_options.include_usage=true`（mistral 除外）；reasoning 参数按 host 方言；o系/GPT-5/Kimi 屏蔽温度。
+- beta 裁剪：agent 循环保留 tool_calls 结构（未知工具回 error notice），但 ToolRegistry 不注册任何真实工具；MCP/压缩/memory/模板引擎推 M5。buildStep 只挂 PlaceholderTransformer（`{{char}}`=assistant.name）+ expandNotices。
+
+### Tauri 壳（M4 完成后直接接，用户明示不停顿）
+- 现壳只是 ProcessBuilder 拉 `msedge.exe --app=`，web-ui **零宿主桥**（window.webkit|postMessage|__TAURI 全 0 命中），前端一行不改。
+- 必须项：`dragDropEnabled:false`（否则打断 HTML5 拖放上传）；`/api/settings/desktop-state` 与 stdout `LONGWAVE_PORT=` 两个坑是给 Rust 壳预留的；单实例锁 + 优雅关停 Kotlin 壳没有、Rust 自己加；关窗行为 ASK/MINIMIZE/EXIT + 托盘。
+- 唯一潜在前端改动：`<a download>` 在 WebView2 可能被拦 → web-ui 4~5 处 saveBlob() 封装（先验证再动手）。
+
+### 下次开工顺序（照做即可）
+1. lw-ai/src/ui/：UIMessage/parts/annotations/usage + time.rs（kotlinx toString 复刻）→ **用 fixture 真实 blob 抽 message_blobs.jsonl 写字节级 round-trip 测试**。
+2. ui/chunk.rs(19 tag) + ui/handler.rs（StreamChunkHandler 移植）+ 单测。
+3. provider/openai/：请求构造 + 流解码器 + ErrorParser + mock axum server 集成测试。
+4. lw-core：schema v1 扩列（suggestions/custom_system_prompt/mode_injection_ids/lorebook_ids/workspace_cwd，v1 未发布直接改 DDL）+ Conversation 域模型（upsertMessage/selectBranch/fork）+ session 管理器 + ChatService 最小集 + ChatRequestFactory（Placeholder+expandNotices）+ title 生成。
+5. lw-server：ConversationRoutes 20 端点 + /stream SSE + 对拍测试。
+6. 冒烟 → commit → **不停顿，直接 src-tauri 净新建**。
+
 ## 工程铁律（从 Kotlin 时代带过来的教训）
 
 - 零变更周期绝不写 manifest（LiveSync 协议不变）。
