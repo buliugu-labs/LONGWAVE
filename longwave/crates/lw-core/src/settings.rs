@@ -24,7 +24,7 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
-    /// 打开（或初始化）设置文件。文件不存在时用初值创建。
+    /// 打开（或初始化）设置文件。文件不存在时用初值创建并立即落盘。
     pub async fn open(path: &Path, seed: Value) -> anyhow::Result<Self> {
         let value = if path.exists() {
             let text = tokio::fs::read_to_string(path).await?;
@@ -36,10 +36,14 @@ impl SettingsStore {
             seed.clone()
         };
         let store = Self {
-            inner: Arc::new(Mutex::new(value)),
+            inner: Arc::new(Mutex::new(value.clone())),
             path: Arc::new(path.to_path_buf()),
             notify: broadcast::channel(16).0,
         };
+        if !path.exists() {
+            // seed 必须立即可见地落盘，崩溃重启不丢初始配置
+            store.persist(&value).await.map_err(|e| anyhow::anyhow!(e))?;
+        }
         Ok(store)
     }
 

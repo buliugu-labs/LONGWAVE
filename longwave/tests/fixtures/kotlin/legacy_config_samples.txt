@@ -1,0 +1,2 @@
+﻿{"chatModelId":"3da3c6b9-5f51-49e5-8cf0-8d7c73756aef","reasoningLevel":"auto","enableWebSearch":false,"builtInSearch":false,"mcpServers":[],"workspaceId":null,"enabledSkills":["skill-creator"]}
+{"chatModelId":"3da3c6b9-5f51-49e5-8cf0-8d7c73756aef","reasoningLevel":"medium","enableWebSearch":false,"builtInSearch":false,"mcpServers":[],"workspaceId":null,"enabledSkills":[]}

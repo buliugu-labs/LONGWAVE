@@ -1,0 +1,1 @@
+﻿[{"id":"423e3544-7bc8-4207-a077-8f027feec995","role":"user","parts":[{"type":"text","text":"test","metadata":null}],"annotations":[],"createdAt":"2026-11-18T20:03:48.651912","finishedAt":null,"modelId":null,"modelSnapshot":null,"usage":null,"generationTimeMs":null,"lastUsage":null,"stepCount":null,"translation":null,"isContextCheckpoint":false}]
