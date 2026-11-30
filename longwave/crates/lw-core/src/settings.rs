@@ -51,6 +51,23 @@ impl SettingsStore {
         self.inner.lock().await.clone()
     }
 
+    /// 读-改-写原语：在锁内对整棵树做变换，成功才落盘并广播。
+    /// 返回 Err(消息) 时不落盘（对齐 Kotlin update{} 里 throw BadRequest 不改存储的语义）。
+    pub async fn update<F>(&self, f: F) -> Result<(), String>
+    where
+        F: FnOnce(Value) -> Result<Value, String>,
+    {
+        let merged = {
+            let mut guard = self.inner.lock().await;
+            let next = f(guard.clone())?;
+            *guard = next.clone();
+            next
+        };
+        self.persist(&merged).await?;
+        let _ = self.notify.send(());
+        Ok(())
+    }
+
     /// 顶层浅合并补丁。返回错误消息（调用方翻译成 {error, code:400}）。
     pub async fn patch(&self, incoming: Map<String, Value>) -> Result<(), String> {
         let offending: Vec<&String> = incoming
