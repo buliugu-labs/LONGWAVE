@@ -1,0 +1,9 @@
+//! lw-core：Longwave 数据与设置层。
+//!
+//! 策略（见 RUST_MIGRATION_PLAN.md）：Settings 树先以 serde_json::Value 透传保住
+//! web-ui 的 API 契约（SSE 推完整 Settings 快照、/settings/patch 顶层合并），
+//! 之后按 fixture 对拍逐步 typed 化。磁盘上 Longwave 自立门户，用单文件 JSON，
+//! 不再兼容 Android DataStore protobuf 格式（老数据走一次性导入器）。
+pub mod settings;
+
+pub use settings::SettingsStore;
