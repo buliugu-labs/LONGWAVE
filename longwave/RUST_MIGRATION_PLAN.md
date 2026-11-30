@@ -28,12 +28,22 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | **M1** ✅ | workspace 骨架：axum + 静态托管 + settings store（Value 透传）+ /api/events + desktop-state + 错误包络 | cargo test 绿 + 手动冒烟 |
-| **M2** | SQLite v1 schema + 老库一次性导入器（Room JSON blobs → Longwave 表）+ conversations/paged、folders、search | fixture 对拍 |
-| **M3** | Settings typed 化（对拍 events fixture）+ providers/assistants CRUD 端点 | web-ui 设置页可用 |
+| **M2** ✅ | SQLite v1 schema + 老库一次性导入器（Room JSON blobs → Longwave 表）+ conversations/paged、folders | paged 响应与真机 fixture **字节级一致**；导入 17 会话/312 节点 blob 字节级透传测试 |
+| **M2.5** ✅ | 老 DataStore pb → API 字段名迁移表（SETTINGS_KEY_MAP）+ settings 树与现网快照恒等测试 | `migrated == settings_snapshot.json`（serde_json::Value 精确相等） |
+| **M3** | providers/assistants CRUD 端点（/settings/provider、/settings/assistant*，多态 JSON 透传 + 校验）+ SSE settings 快照 key 顺序对齐（serde preserve_order）| web-ui 设置页可用 |
 | **M4** | lw-ai：OpenAI 兼容流式 + UIMessage Rust 模型 + StreamChunkHandler 移植 + AgentLoop(无 MCP) + 会话 stream SSE + 消息端点 | 真实 provider 发收消息 |
 | **M5** | transformers 核心 / files 上传下载 / JWT auth / title 生成 / memory | web-ui 全功能除 MCP/document |
 | **M6** | document 解析、search 服务商（挑常用 3~5 家）、backup zip、LiveSync(WebDAV) | 对齐现桌面版 |
 | **M7** | 删 Kotlin sidecar；Tauri 壳接 `longwave-server.exe` | Longwave beta |
+
+## M2/M2.5 踩坑记录（写下来防止复犯）
+
+- **DataStore Value oneof 布局 ≠ androidx 文档编号**：真机实测 bool=1, float=2(fixed32), int64=3, double=4, str=5, strings=7, ints=8, longs=9, floats=10。以 legacy_settings.pb 探针为准。
+- **API 字段名 ≠ 磁盘 key**：13 个重命名（chat_model→chatModelId、webdav_config→webDavConfig、selected_tts_provider→selectedTTSProviderId 等），含上游自身拼写错误 **translateModeId**（Mode 不是 Model）必须照抄；dataVersion/launchCount 是磁盘内部 key 不进快照。
+- **f32→f64 噪音**：0.8f32 直接 as f64 = 0.800000011920929，用 Rust 最短往返显示（`format!("{v:?}"）`）转 JSON Number 消除。
+- **kotlinx JsonInstant encodeDefaults=true**：nullable/默认值字段恒输出（nextOffset:null、hasMore:false），Rust DTO 不能用 serde skip。
+- **fixture 录制必须原始字节直落盘**（cmd 重定向或 File 流），经 PowerShell 字符串管道会把 UTF-8 中文烤成乱码。
+- 待办：SSE settings 快照 key 顺序当前是 BTreeMap 排序，与 kotlinx 声明序不同（JSON 语义无差，web-ui 无感；如需字节级对拍再开 serde preserve_order）。
 
 ## 工程铁律（从 Kotlin 时代带过来的教训）
 

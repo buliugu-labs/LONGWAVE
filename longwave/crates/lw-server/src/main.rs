@@ -81,23 +81,11 @@ fn parse_args() -> anyhow::Result<Args> {
     Ok(a)
 }
 
-/// 老 DataStore pb → Longwave settings seed 树。
-/// 只改名不改内容：selectAssistant 即 Kotlin Settings.assistantId 的磁盘 key。
+/// 老 DataStore pb → Longwave settings seed 树（字段名迁移表在 lw-core::import）
 fn settings_seed_from_pb(pb_path: &Path) -> anyhow::Result<serde_json::Value> {
     let bytes = std::fs::read(pb_path)
         .with_context(|| format!("read legacy settings {}", pb_path.display()))?;
-    let mut tree = lw_core::import::parse_legacy_settings(&bytes)?;
-    if let Some(obj) = tree.as_object_mut() {
-        if let Some(v) = obj.remove("selectAssistant") {
-            obj.insert("assistantId".into(), v);
-        }
-        // 桌面壳默认值（老数据没有这两个 key 时补）
-        obj.entry("desktopCloseBehavior")
-            .or_insert_with(|| json!("ASK"));
-        obj.entry("desktopThemeMode")
-            .or_insert_with(|| json!("SYSTEM"));
-    }
-    Ok(tree)
+    lw_core::import::migrate_legacy_settings(&bytes)
 }
 
 #[tokio::main]

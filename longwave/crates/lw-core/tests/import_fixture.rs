@@ -109,6 +109,19 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
 }
 
 #[test]
+fn migrated_settings_tree_equals_kotlin_snapshot_fixture() {
+    // 终极对拍：legacy pb 迁移结果 == 现网 Kotlin SSE settings 快照（语义等值）
+    // 这是 web-ui 契约的核心保证：SSE settings 事件从 Rust 推出去必须和 Kotlin 一字不差地"语义相同"
+    let fx = fixtures_dir();
+    let pb = std::fs::read(fx.join("legacy_settings.pb")).unwrap();
+    let migrated = lw_core::import::migrate_legacy_settings(&pb).unwrap();
+    let snapshot: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(fx.join("settings_snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(migrated, snapshot, "迁移树与现网快照存在差异，先跑 settings_diff 看差距");
+}
+
+#[test]
 fn parse_legacy_settings_pb_shape() {
     let pb = std::fs::read(fixtures_dir().join("legacy_settings.pb")).unwrap();
     let tree = parse_legacy_settings(&pb).unwrap();

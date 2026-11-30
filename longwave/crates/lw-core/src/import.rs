@@ -101,6 +101,84 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
     Ok(stats)
 }
 
+/// 解析 + 迁移一步到位：pb → Longwave settings 树（API 字段命名）
+pub fn migrate_legacy_settings(pb: &[u8]) -> Result<Value> {
+    Ok(migrate_settings_tree(parse_legacy_settings(pb)?))
+}
+
+/// DataStore snake key（snake→camel 后）→ web-ui API 契约字段名。
+/// 映射依据：真机 Kotlin SSE settings 快照与 seed 树的逐 key 对拍（2026-11-30）。
+/// 特别注意上游自己的拼写：translateModeId（Mode 不是 Model）、webDavConfig 大写 D，必须照抄。
+const SETTINGS_KEY_MAP: &[(&str, Option<&str>)] = &[
+    ("selectAssistant", Some("assistantId")),
+    ("chatModel", Some("chatModelId")),
+    ("fastModel", Some("fastModelId")),
+    ("imageGenerationModel", Some("imageGenerationModelId")),
+    ("ocrModel", Some("ocrModelId")),
+    ("translateModel", Some("translateModeId")),
+    ("translationPrompt", Some("translatePrompt")),
+    ("searchCommon", Some("searchCommonOptions")),
+    ("searchSelected", Some("searchServiceSelected")),
+    ("webdavConfig", Some("webDavConfig")),
+    ("selectedTtsProvider", Some("selectedTTSProviderId")),
+    ("defaultTtsPlaybackSpeed", Some("defaultTTSPlaybackSpeed")),
+    // 磁盘内部 key，不进 API 快照
+    ("dataVersion", None),
+    ("launchCount", None),
+];
+
+/// 推理等级在 pb 里是大写枚举名（"AUTO"），API 契约是 kotlinx @SerialName 小写（"auto"）
+const LOWERCASE_ENUM_KEYS: &[&str] = &["fastModelReasoningLevel", "memoryModelReasoningLevel"];
+
+pub fn migrate_settings_tree(tree: Value) -> Value {
+    let mut obj = match tree {
+        Value::Object(o) => o,
+        other => return other,
+    };
+    let renames: Vec<(String, Option<String>)> = obj
+        .keys()
+        .filter_map(|k| {
+            SETTINGS_KEY_MAP
+                .iter()
+                .find(|(from, _)| *from == k.as_str())
+                .map(|(_, to)| (k.clone(), to.map(|s| s.to_string())))
+        })
+        .collect();
+    for (from, to) in renames {
+        if let Some(v) = obj.remove(&from) {
+            if let Some(to) = to {
+                obj.insert(to, v);
+            }
+        }
+    }
+    for key in LOWERCASE_ENUM_KEYS {
+        if let Some(v) = obj.get_mut(*key).and_then(|v| v.as_str()) {
+            let lowered = v.to_lowercase();
+            if let Some(slot) = obj.get_mut(*key) {
+                *slot = Value::String(lowered);
+            }
+        }
+    }
+    // API 快照里恒存在的 null 字段（DataStore 不存 null，seed 需补）
+    for key in ["memoryModelId", "selectedASRProviderId"] {
+        if !obj.contains_key(key) {
+            obj.insert(key.to_string(), Value::Null);
+        }
+    }
+    // API 快照里恒存在的 null 字段（DataStore 不存 null，seed 需补）
+    for key in ["memoryModelId", "selectedASRProviderId"] {
+        if !obj.contains_key(key) {
+            obj.insert(key.to_string(), Value::Null);
+        }
+    }
+    // 桌面壳两字段在老数据缺失时按 Kotlin Settings 默认值补
+    obj.entry("desktopCloseBehavior")
+        .or_insert_with(|| Value::String("ASK".into()));
+    obj.entry("desktopThemeMode")
+        .or_insert_with(|| Value::String("SYSTEM".into()));
+    Value::Object(obj)
+}
+
 // ---------------------------------------------------------------------------
 // DataStore PreferencesMap protobuf 解析（wire format 手撸，无代码生成）
 //
@@ -139,7 +217,7 @@ fn decode_preference_value(msg: &[u8]) -> Result<Value> {
     for f in read_message(msg)? {
         return Ok(match (f.field, f.wire) {
             (1, 0) => Value::Bool(f.varint != 0),
-            (2, 5) => Value::Number(json_number_from_f64(f32::from_bits(f.fixed32) as f64)),
+            (2, 5) => Value::Number(json_number_from_f32(f32::from_bits(f.fixed32))),
             (3, 0) | (12, 0) => Value::Number(f.varint.into()),
             (4, 1) => Value::Number(json_number_from_f64(f64::from_bits(f.fixed64))),
             (5, 2) => {
@@ -172,7 +250,7 @@ fn decode_preference_value(msg: &[u8]) -> Result<Value> {
                             bail!("truncated float array element");
                         }
                         let bits = u32::from_le_bytes(e.payload[..4].try_into().unwrap());
-                        items.push(Value::Number(json_number_from_f64(f32::from_bits(bits) as f64)));
+                        items.push(Value::Number(json_number_from_f32(f32::from_bits(bits))));
                     }
                 }
                 Value::Array(items)
@@ -185,6 +263,17 @@ fn decode_preference_value(msg: &[u8]) -> Result<Value> {
 
 fn json_number_from_f64(v: f64) -> serde_json::Number {
     serde_json::Number::from_f64(v).unwrap_or_else(|| serde_json::Number::from(0))
+}
+
+/// f32 用 Rust 最短往返显示（0.8f32 → "0.8"）再进 JSON，
+/// 避免 f32→f64 的噪音尾数（0.800000011920929）污染 API 快照
+fn json_number_from_f32(v: f32) -> serde_json::Number {
+    if v.is_finite() {
+        if let Ok(n) = serde_json::from_str::<serde_json::Number>(&format!("{v:?}")) {
+            return n;
+        }
+    }
+    json_number_from_f64(0.0)
 }
 
 /// snake_case -> camelCase（DataStore key 即 Settings 字段的 snake 形态）
