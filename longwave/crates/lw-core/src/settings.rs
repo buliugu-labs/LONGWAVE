@@ -16,6 +16,25 @@ use tokio::sync::{broadcast, Mutex};
 /// 与 Kotlin 侧 forbidden 集合保持一致
 pub const PATCH_FORBIDDEN_KEYS: &[&str] = &["providers", "assistants"];
 
+/// 写路径错误：Kotlin 用 BadRequest/NotFound 异常区分状态码，这里带上状态码一起走。
+#[derive(Debug)]
+pub struct UpdateError {
+    pub status: u16,
+    pub message: String,
+}
+
+impl UpdateError {
+    pub fn bad_request(msg: impl Into<String>) -> Self {
+        Self { status: 400, message: msg.into() }
+    }
+    pub fn not_found(msg: impl Into<String>) -> Self {
+        Self { status: 404, message: msg.into() }
+    }
+    pub fn internal_error(msg: impl Into<String>) -> Self {
+        Self { status: 500, message: msg.into() }
+    }
+}
+
 #[derive(Clone)]
 pub struct SettingsStore {
     inner: Arc<Mutex<Value>>,
@@ -26,7 +45,7 @@ pub struct SettingsStore {
 impl SettingsStore {
     /// 打开（或初始化）设置文件。文件不存在时用初值创建并立即落盘。
     pub async fn open(path: &Path, seed: Value) -> anyhow::Result<Self> {
-        let value = if path.exists() {
+        let mut value = if path.exists() {
             let text = tokio::fs::read_to_string(path).await?;
             serde_json::from_str(&text)?
         } else {
@@ -35,6 +54,8 @@ impl SettingsStore {
             }
             seed.clone()
         };
+        // Kotlin 读盘后也要过规整（PreferencesStore.kt:236），脏数据当场洗掉
+        crate::normalize::normalize(&mut value);
         let store = Self {
             inner: Arc::new(Mutex::new(value.clone())),
             path: Arc::new(path.to_path_buf()),
@@ -52,47 +73,52 @@ impl SettingsStore {
     }
 
     /// 读-改-写原语：在锁内对整棵树做变换，成功才落盘并广播。
-    /// 返回 Err(消息) 时不落盘（对齐 Kotlin update{} 里 throw BadRequest 不改存储的语义）。
-    pub async fn update<F>(&self, f: F) -> Result<(), String>
+    /// 返回 Err 时不落盘（对齐 Kotlin update{} 里 throw BadRequest 不改存储的语义）。
+    /// 变换结果先过 normalize 再写内存/磁盘/广播（对齐 PreferencesStore.kt:271）。
+    pub async fn update<F>(&self, f: F) -> Result<(), UpdateError>
     where
-        F: FnOnce(Value) -> Result<Value, String>,
+        F: FnOnce(Value) -> Result<Value, UpdateError>,
     {
         let merged = {
             let mut guard = self.inner.lock().await;
-            let next = f(guard.clone())?;
+            let mut next = f(guard.clone())?;
+            crate::normalize::normalize(&mut next);
             *guard = next.clone();
             next
         };
-        self.persist(&merged).await?;
+        self.persist(&merged).await.map_err(UpdateError::internal_error)?;
         let _ = self.notify.send(());
         Ok(())
     }
 
-    /// 顶层浅合并补丁。返回错误消息（调用方翻译成 {error, code:400}）。
-    pub async fn patch(&self, incoming: Map<String, Value>) -> Result<(), String> {
+    /// 顶层浅合并补丁。同样过规整（Kotlin 的 patch 走 update{} 全链路）。
+    pub async fn patch(&self, incoming: Map<String, Value>) -> Result<(), UpdateError> {
         let offending: Vec<&String> = incoming
             .keys()
             .filter(|k| PATCH_FORBIDDEN_KEYS.contains(&k.as_str()))
             .collect();
         if !offending.is_empty() {
-            return Err(format!(
+            return Err(UpdateError::bad_request(format!(
                 "Cannot patch reserved keys: {}",
                 offending
                     .iter()
                     .map(|s| s.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            )));
         }
         let merged = {
             let mut guard = self.inner.lock().await;
-            let current = guard.as_object_mut().ok_or("settings root is not an object")?;
+            let current = guard
+                .as_object_mut()
+                .ok_or_else(|| UpdateError::bad_request("settings root is not an object"))?;
             for (k, v) in incoming {
                 current.insert(k, v);
             }
+            crate::normalize::normalize(&mut guard);
             guard.clone()
         };
-        self.persist(&merged).await?;
+        self.persist(&merged).await.map_err(UpdateError::internal_error)?;
         let _ = self.notify.send(());
         Ok(())
     }
@@ -127,7 +153,11 @@ mod tests {
         let mut patch = Map::new();
         patch.insert("b".into(), json!(2));
         store.patch(patch).await.unwrap();
-        assert_eq!(store.snapshot().await, json!({"a": 1, "b": 2}));
+        let snap = store.snapshot().await;
+        assert_eq!(snap["a"], json!(1));
+        assert_eq!(snap["b"], json!(2));
+        // 写路径全部过后 normalize：seed 没有 providers 也会被内置默认补回
+        assert!(!snap["providers"].as_array().unwrap().is_empty());
 
         let mut bad = Map::new();
         bad.insert("providers".into(), json!([]));
@@ -135,7 +165,28 @@ mod tests {
 
         // 重开验证落盘
         let reopened = SettingsStore::open(&path, json!({})).await.unwrap();
-        assert_eq!(reopened.snapshot().await, json!({"a": 1, "b": 2}));
+        let rs = reopened.snapshot().await;
+        assert_eq!(rs["a"], json!(1));
+        assert_eq!(rs["b"], json!(2));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn update_failure_does_not_persist() {
+        let dir = std::env::temp_dir().join("lw-settings-test2");
+        let path = dir.join("settings.json");
+        let _ = std::fs::remove_file(&path);
+        let store = SettingsStore::open(&path, json!({"a": 1})).await.unwrap();
+        let err = store
+            .update(|tree| {
+                let mut tree = tree;
+                tree["a"] = json!(999);
+                Err(UpdateError::not_found("nope"))
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, 404);
+        assert_eq!(store.snapshot().await["a"], json!(1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

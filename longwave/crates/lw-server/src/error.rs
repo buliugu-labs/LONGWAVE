@@ -11,6 +11,9 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    pub fn new(status: StatusCode, msg: impl Into<String>) -> Self {
+        Self { code: status, message: msg.into() }
+    }
     pub fn bad_request(msg: impl Into<String>) -> Self {
         Self { code: StatusCode::BAD_REQUEST, message: msg.into() }
     }
@@ -19,6 +22,15 @@ impl ApiError {
     }
     pub fn internal_error(msg: impl Into<String>) -> Self {
         Self { code: StatusCode::INTERNAL_SERVER_ERROR, message: msg.into() }
+    }
+}
+
+impl From<lw_core::settings::UpdateError> for ApiError {
+    fn from(e: lw_core::settings::UpdateError) -> Self {
+        Self {
+            code: StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+            message: e.message,
+        }
     }
 }
 

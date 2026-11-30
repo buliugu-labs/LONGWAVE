@@ -1,46 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use axum::routing::get;
-use axum::routing::post;
 use axum::Router;
 use lw_core::{Db, SettingsStore};
+use lw_server::{api, AppState};
 use serde_json::json;
 use tower_http::services::{ServeDir, ServeFile};
-
-mod api;
-mod error;
-
-pub use error::{ApiError, ApiResponse};
-
-pub struct AppState {
-    pub settings: SettingsStore,
-    pub db: Db,
-}
-
-impl AppState {
-    /// 当前助手 id：Kotlin 侧是 Settings.assistantId，透传树上取，缺省用默认助手
-    pub async fn assistant_id(&self) -> String {
-        self.settings
-            .snapshot()
-            .await
-            .get("assistantId")
-            .and_then(|v| v.as_str())
-            .unwrap_or("0950e2dc-9bd5-4801-afa3-aa887aa36b4e")
-            .to_string()
-    }
-
-    pub async fn sort_by_create_time(&self) -> bool {
-        self.settings
-            .snapshot()
-            .await
-            .get("conversation")
-            .and_then(|c| c.get("sortByCreateTime"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-    }
-}
 
 #[derive(Default)]
 struct Args {
@@ -128,17 +95,14 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = Arc::new(AppState { settings: store, db });
+    // /api 命名空间独立子 trie（未匹配 → 404 壳）；其余路径静态文件 → index.html（SPA）。
+    // /api/* 绝不落进 SPA 壳，对齐 Kotlin StatusPages。
     let app = Router::new()
-        .route("/api/settings/desktop-state", get(api::desktop_state))
-        .route("/api/settings/patch", post(api::settings_patch))
-        .route("/api/events", get(api::events_sse))
-        .route("/api/folders", get(api::folders_list))
-        .route("/api/conversations/paged", get(api::conversations_paged))
+        .nest("/api", api::api_routes().with_state(Arc::clone(&state)))
         .fallback_service(
             ServeDir::new(&static_root)
                 .fallback(ServeFile::new(static_root.join("index.html"))),
-        )
-        .with_state(state);
+        );
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     // 和 Kotlin sidecar 同款握手行，供未来 Tauri/系统壳解析

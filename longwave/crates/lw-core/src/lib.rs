@@ -6,6 +6,7 @@
 //! 不再兼容 Android DataStore protobuf 格式（老数据走一次性导入器）。
 pub mod db;
 pub mod import;
+pub mod normalize;
 pub mod settings;
 
 pub use db::Db;

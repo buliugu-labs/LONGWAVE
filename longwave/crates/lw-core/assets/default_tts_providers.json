@@ -1,0 +1,1 @@
+[{"type":"system","id":"026a01a2-c3a0-4fd5-8075-80e03bdef200","name":"","speechRate":1,"pitch":1},{"type":"openai","id":"e36b22ef-ca82-40ab-9e70-60cad861911c","name":"AiHubMix","apiKey":"","baseUrl":"https://aihubmix.com/v1","model":"gpt-4o-mini-tts","voice":"alloy"}]
