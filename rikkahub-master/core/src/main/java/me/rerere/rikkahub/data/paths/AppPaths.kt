@@ -20,14 +20,29 @@ class DesktopAppPaths(rootDir: File) : AppPaths {
 }
 
 /**
- * 桌面端默认根目录：优先 %APPDATA%/RikkaHub（Windows），
- * 否则回落到 ~/.rikkahub，保证非 Windows 调试也能跑。
+ * 桌面端默认根目录：优先 %APPDATA%/Longwave（Windows），
+ * 否则回落到 ~/.longwave，保证非 Windows 调试也能跑。
  */
 fun defaultAppRootDir(): File {
     val appData = System.getenv("APPDATA")
     return if (appData != null) {
-        File(appData, "RikkaHub")
+        File(appData, "Longwave")
     } else {
-        File(System.getProperty("user.home"), ".rikkahub")
+        File(System.getProperty("user.home"), ".longwave")
     }.apply { mkdirs() }
+}
+
+/**
+ * Longwave 更名迁移：老 RikkaHub Windows 数据一次性整份拷贝到 Longwave 目录。
+ * 只拷不移不删——旧安装随时可回退；拷贝失败不阻塞启动（宁可起空库也别锁死用户）。
+ */
+fun migrateLegacyAppRootDir() {
+    val appData = System.getenv("APPDATA") ?: return
+    val legacy = File(appData, "RikkaHub")
+    val target = defaultAppRootDir()
+    if (legacy == target || !legacy.isDirectory()) return
+    if (File(target, "data").exists()) return // 已经迁过 / 新装用户
+    runCatching {
+        legacy.copyRecursively(target, overwrite = false)
+    }
 }

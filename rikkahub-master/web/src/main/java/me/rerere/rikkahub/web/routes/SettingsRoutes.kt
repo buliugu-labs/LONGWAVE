@@ -4,13 +4,16 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.BuiltInTools
@@ -109,6 +112,15 @@ fun Route.settingsRoutes(
                 merged
             }
             call.respond(HttpStatusCode.OK, mapOf("status" to "ok"))
+        }
+
+        // 桌面壳（Tauri）查询：关窗行为等原生层要读的少量设置，避免 Rust 去解析 DataStore protobuf
+        get("/desktop-state") {
+            val settings = settingsStore.settingsFlow.value
+            call.respond(buildJsonObject {
+                put("desktopCloseBehavior", JsonPrimitive(settings.desktopCloseBehavior.name))
+                put("desktopThemeMode", JsonPrimitive(settings.desktopThemeMode.name))
+            })
         }
 
         post("/assistant/mcp") {

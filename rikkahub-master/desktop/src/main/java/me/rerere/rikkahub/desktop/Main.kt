@@ -13,6 +13,7 @@ import me.rerere.rikkahub.data.datastore.DesktopThemeMode
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.paths.DesktopAppPaths
 import me.rerere.rikkahub.data.paths.defaultAppRootDir
+import me.rerere.rikkahub.data.paths.migrateLegacyAppRootDir
 import me.rerere.rikkahub.data.sync.BackupManager
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.utils.Log
@@ -70,10 +71,13 @@ private val EDGE_CANDIDATES = listOf(
  * 用 Edge app 模式开独立窗口指向 web-ui，托盘常驻。
  *
  * 用法：`gradlew :desktop:run` 或 jpackage 产物。
- * 参数：--data-dir=<目录> --port=<端口> --plain-browser（默认浏览器代替 Edge app 窗口）
+ * 参数：--data-dir=<目录> --port=<端口>（0=随机空闲端口） --plain-browser（默认浏览器代替 Edge app 窗口）
+ *      --serve-only 纯服务模式：只起 Ktor 后端并把 `LONGWAVE_PORT=<端口>` 打到 stdout 后挂住，
+ *      窗口/托盘/对话框全交给外部壳（Tauri）。
  */
 fun main(args: Array<String>) {
     val options = parseArgs(args)
+    if (options.dataDir == null) migrateLegacyAppRootDir()
     val rootDir = options.dataDir ?: defaultAppRootDir()
     Log.i(TAG, "data dir: ${rootDir.absolutePath}")
 
@@ -92,7 +96,7 @@ fun main(args: Array<String>) {
         }
     }
 
-    val port = options.port ?: findFreePort(8080, 50)
+    val port = options.port?.takeIf { it > 0 } ?: findFreePort(8080, 50)
     app.webServerManager.start(port = port, localhostOnly = true)
     val state = awaitServerState(app)
     if (state?.isRunning != true) {
@@ -112,6 +116,14 @@ fun main(args: Array<String>) {
         latch.countDown()
     }
     Runtime.getRuntime().addShutdownHook(Thread(quitAction, "rikkahub-quit"))
+
+    if (options.serveOnly) {
+        // Tauri 壳等这行 stdout 握手：打印端口后纯挂起，退出由壳负责（杀进程/stop）
+        println("LONGWAVE_PORT=$port")
+        System.out.flush()
+        latch.await()
+        exitProcess(0)
+    }
 
     val profileDir = File(rootDir, "edge-profile")
     val onWindowClosed = Runnable {
@@ -161,21 +173,24 @@ private data class Options(
     val dataDir: File?,
     val port: Int?,
     val plainBrowser: Boolean,
+    val serveOnly: Boolean,
 )
 
 private fun parseArgs(args: Array<String>): Options {
     var dataDir: File? = null
     var port: Int? = null
     var plainBrowser = false
+    var serveOnly = false
     for (arg in args) {
         when {
             arg.startsWith("--data-dir=") -> dataDir = File(arg.substringAfter('=')).getAbsoluteFile()
             arg.startsWith("--port=") -> port = arg.substringAfter('=').toIntOrNull()
             arg == "--plain-browser" -> plainBrowser = true
+            arg == "--serve-only" -> serveOnly = true
             else -> Log.w(TAG, "ignored argument: $arg")
         }
     }
-    return Options(dataDir, port, plainBrowser)
+    return Options(dataDir, port, plainBrowser, serveOnly)
 }
 
 private fun findFreePort(preferred: Int, attempts: Int): Int {
