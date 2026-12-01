@@ -8,6 +8,7 @@ pub mod conversation;
 pub mod db;
 pub mod import;
 pub mod normalize;
+pub mod request;
 pub mod session;
 pub mod settings;
 
