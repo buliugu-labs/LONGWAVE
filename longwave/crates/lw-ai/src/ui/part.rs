@@ -203,6 +203,43 @@ impl UIMessagePart {
         Self::Notice { title: title.into(), text: text.into(), metadata: None }
     }
 
+    /// `Tool.inputAsJson()`：input 空白按 `{}`；解析失败回 `{}`
+    pub fn input_as_json(&self) -> Value {
+        match self {
+            Self::Tool { input, .. } => {
+                let src = if input.trim().is_empty() { "{}" } else { input.as_str() };
+                serde_json::from_str(src).unwrap_or_else(|_| Value::Object(Default::default()))
+            }
+            _ => Value::Object(Default::default()),
+        }
+    }
+
+    pub fn tool_name(&self) -> Option<&str> {
+        match self {
+            Self::Tool { tool_name, .. } => Some(tool_name),
+            _ => None,
+        }
+    }
+
+    pub fn tool_call_id(&self) -> Option<&str> {
+        match self {
+            Self::Tool { tool_call_id, .. } => Some(tool_call_id),
+            _ => None,
+        }
+    }
+
+    pub fn approval_state(&self) -> Option<&ToolApprovalState> {
+        match self {
+            Self::Tool { approval_state, .. } => Some(approval_state),
+            _ => None,
+        }
+    }
+
+    /// `(Tool && isExecuted) || Notice` —— AgentLoop isModelsTurn
+    pub fn is_models_turn(&self) -> bool {
+        matches!(self, Self::Tool { output, .. } if !output.is_empty()) || matches!(self, Self::Notice { .. })
+    }
+
     /// `Tool.isExecuted`：有输出即视为已执行
     pub fn is_executed(&self) -> bool {
         matches!(self, Self::Tool { output, .. } if !output.is_empty())

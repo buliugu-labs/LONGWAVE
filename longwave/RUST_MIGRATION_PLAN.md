@@ -55,10 +55,11 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - **DataStore update 有等价检查**：写入归一化后与旧值等价的 assistantId（大写形态）不产生磁盘写，pb mtime 不变——真机复位验证时先看 mtime 再看内容。
 - 内置默认 blob（21 providers/2 tts/2 assistants）已导出进 `lw-core/assets/`；**Kotlin 侧改默认值时需重导 fixture 并重新导出**。
 
-## M4 进度与已钉死的契约（2026-11-30 会话中断点，下次开工直接照此续）
+## M4 进度与已钉死的契约（2026-12-01 更新，下次开工直接照此续）
 
 ### 状态
-- lw-ai crate 骨架已建（workspace members + reqwest/async-trait/futures-util 已入位并预热编译）。UI 类型/StreamChunkHandler/OpenAI 兼容层/会话端点均未开始写代码。
+- **lw-ai 已收口（步 1~4 全完成）**：ui 全套类型 + 金样 blob round-trip（312 blob/329 消息字节级恒等）、StreamChunkHandler、OpenAI 兼容层（请求构造 13 host 方言/SSE 解码状态机/错误递归解析/流式+**非流式 generate_text**/key 轮转/refer 头）、`agent/`（AgentLoop+AgentHooks+withRetry+AgentTool trait+AiProvider 接线）。workspace 全测 74+26 绿。
+- 剩余：**lw-core（下一步）** → lw-server → Tauri 壳。
 
 ### 依赖方向
 - 模仿 Kotlin：**lw-core 依赖 lw-ai**（core→ai），lw-ai 是纯库不依赖 lw-core。MessageNode/Conversation 域模型在 lw-core，UIMessage/parts/provider 在 lw-ai。
@@ -86,12 +87,13 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - 唯一潜在前端改动：`<a download>` 在 WebView2 可能被拦 → web-ui 4~5 处 saveBlob() 封装（先验证再动手）。
 
 ### 下次开工顺序（照做即可）
-1. lw-ai/src/ui/：UIMessage/parts/annotations/usage + time.rs（kotlinx toString 复刻）→ **用 fixture 真实 blob 抽 message_blobs.jsonl 写字节级 round-trip 测试**。
-2. ui/chunk.rs(19 tag) + ui/handler.rs（StreamChunkHandler 移植）+ 单测。
-3. provider/openai/：请求构造 + 流解码器 + ErrorParser + mock axum server 集成测试。
-4. lw-core：schema v1 扩列（suggestions/custom_system_prompt/mode_injection_ids/lorebook_ids/workspace_cwd，v1 未发布直接改 DDL）+ Conversation 域模型（upsertMessage/selectBranch/fork）+ session 管理器 + ChatService 最小集 + ChatRequestFactory（Placeholder+expandNotices）+ title 生成。
-5. lw-server：ConversationRoutes 20 端点 + /stream SSE + 对拍测试。
-6. 冒烟 → commit → **不停顿，直接 src-tauri 净新建**。
+1. ~~lw-ai/src/ui/~~ ✅
+2. ~~ui/chunk.rs + ui/handler.rs~~ ✅
+3. ~~provider/openai/（含非流式 generateText + AiProvider 接线）~~ ✅
+4. ~~agent/（AgentLoop/AgentHooks/withRetry/AgentTool）~~ ✅ 要点：finishGeneration 语义=Finished 事件恒最后发；StreamChunkHandlingException 等价 = AgentError::Handling 永不重试；每步 withStepStats 从本步清零重累加；审批 Pending 保序去重；Denied 输出 `{"error":"Tool execution denied by user. Reason: ..."}`；空输出 → `(no output)`；finishedAt=LocalDateTime、tool startedAt/finishedAt=Instant。
+5. lw-core：schema v1 扩列（suggestions/custom_system_prompt/mode_injection_ids/lorebook_ids/workspace_cwd，v1 未发布直接改 DDL）+ Conversation 域模型（upsertMessage/selectBranch/fork）+ session 管理器 + ChatService 最小集 + ChatRequestFactory（Placeholder+expandNotices）+ title 生成。
+6. lw-server：ConversationRoutes 20 端点 + /stream SSE + 对拍测试。
+7. 冒烟 → commit → **不停顿，直接 src-tauri 净新建**。
 
 ## 工程铁律（从 Kotlin 时代带过来的教训）
 

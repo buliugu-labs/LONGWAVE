@@ -1,13 +1,23 @@
-//! OpenAI Chat Completions 流式客户端：reqwest SSE → decoder → StreamChunk 流。
+//! OpenAI Chat Completions 客户端：reqwest SSE → decoder → StreamChunk 流；
+//! 以及非流式 generateText（`ChatCompletionsAPI.generateText` 移植）。
+use async_trait::async_trait;
 use futures_util::StreamExt;
+use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::provider::openai::decoder::ChatCompletionsStreamDecoder;
+use crate::agent::AiProvider;
+use crate::provider::openai::decoder::{
+    self, ChatCompletionsStreamDecoder,
+};
 use crate::provider::openai::error;
 use crate::provider::openai::request::build_chat_completion_request;
-use crate::provider::types::{GenerationParams, OpenAiConfig, ProviderError};
+use crate::provider::types::{
+    GenerationParams, OpenAiConfig, ProviderError, TextGenerationResult, UIMessageParts,
+};
 use crate::ui::chunk::StreamChunk;
-use crate::ui::UIMessage;
+use crate::ui::part::{ReasoningType, UIMessagePart};
+use crate::ui::time;
+use crate::ui::{MessageRole, UIMessage};
 
 /// apiKey 按 `[\s,]+` 拆分轮转（KeyRoulette.DefaultKeyRoulette 的随机形态；
 /// LRU 持久化轮转对 API 契约不可见，M4 不做）
@@ -63,15 +73,13 @@ impl OpenAiChatClient {
         Self { http: reqwest::Client::new() }
     }
 
-    /// 发起流式对话；返回的事件流以 Finish chunk 或 Err 终止。
-    /// HTTP 建连阶段的失败直接同步返回 Err。
-    pub async fn stream_chat(
+    /// 组装带全部 header 的 POST 请求（流式与非流式共用）
+    fn post_json(
         &self,
         config: &OpenAiConfig,
         params: &GenerationParams,
-        messages: &[UIMessage],
-    ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
-        let body = build_chat_completion_request(config, params, messages, true);
+        body: &Value,
+    ) -> reqwest::RequestBuilder {
         let host = crate::provider::openai::request::host_of(&config.base_url);
         let url = config.chat_completions_url();
 
@@ -97,7 +105,7 @@ impl OpenAiChatClient {
             .post(&url)
             .header("Content-Type", "application/json")
             .header("Authorization", format!("Bearer {}", pick_api_key(&config.api_key)))
-            .json(&body);
+            .json(body);
         for (name, value) in headers {
             request = request.header(name, value);
         }
@@ -108,8 +116,11 @@ impl OpenAiChatClient {
                 request = request.header("x-opencode-session", session_id.clone());
             }
         }
+        request
+    }
 
-        let response = request.send().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+    /// 建连后的 HTTP 错误统一转 ProviderError（与 stream_chat 一致）
+    async fn check_response(response: reqwest::Response) -> Result<reqwest::Response, ProviderError> {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
@@ -123,6 +134,22 @@ impl OpenAiChatClient {
                 err
             });
         }
+        Ok(response)
+    }
+
+    /// 发起流式对话；返回的事件流以 Finish chunk 或 Err 终止。
+    /// HTTP 建连阶段的失败直接同步返回 Err。
+    pub async fn stream_chat(
+        &self,
+        config: &OpenAiConfig,
+        params: &GenerationParams,
+        messages: &[UIMessage],
+    ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
+        let body = build_chat_completion_request(config, params, messages, true);
+        let request = self.post_json(config, params, &body);
+
+        let response = request.send().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+        let response = Self::check_response(response).await?;
 
         let (tx, rx) = mpsc::unbounded_channel();
         let mut stream = response.bytes_stream();
@@ -179,6 +206,139 @@ impl OpenAiChatClient {
         });
         Ok(rx)
     }
+
+    /// 非流式对话（`generateText`）：一次请求拿完整结果。
+    pub async fn generate_text(
+        &self,
+        config: &OpenAiConfig,
+        params: &GenerationParams,
+        messages: &[UIMessage],
+    ) -> Result<TextGenerationResult, ProviderError> {
+        let body = build_chat_completion_request(config, params, messages, false);
+        let request = self.post_json(config, params, &body);
+
+        let response = request.send().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+        let response = Self::check_response(response).await?;
+        let body_str = response.text().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+
+        let value: Value = serde_json::from_str(&body_str)
+            .map_err(|e| ProviderError::InvalidResponse(format!("invalid json response: {e}")))?;
+        let obj = value
+            .as_object()
+            .ok_or_else(|| ProviderError::InvalidResponse("choices is null".into()))?;
+
+        let id = obj.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let model = obj.get("model").and_then(Value::as_str).unwrap_or("").to_string();
+        let choice = obj
+            .get("choices")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .and_then(Value::as_object)
+            .ok_or_else(|| ProviderError::InvalidResponse("choices is null".into()))?;
+        let message = choice
+            .get("message")
+            .and_then(Value::as_object)
+            .ok_or_else(|| ProviderError::InvalidResponse("message is null".into()))?;
+        let finish_reason = choice
+            .get("finish_reason")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_string();
+        let usage = obj.get("usage").and_then(Value::as_object).and_then(decoder::parse_usage);
+
+        Ok(TextGenerationResult {
+            id,
+            model,
+            message: parse_message(message)?,
+            finish_reason,
+            usage,
+        })
+    }
+}
+
+/// `ChatCompletionsAPI.parseMessage`：响应里的 message 对象 → parts+annotations
+fn parse_message(obj: &serde_json::Map<String, Value>) -> Result<UIMessageParts, ProviderError> {
+    let role = MessageRole::from_value_or_null(obj.get("role").and_then(Value::as_str))
+        .unwrap_or(MessageRole::Assistant);
+
+    let (content, content_reasoning) = decoder::parse_chat_completions_content(obj.get("content"));
+    let reasoning = obj
+        .get("reasoning_content")
+        .and_then(Value::as_str)
+        .or_else(|| obj.get("reasoning").and_then(Value::as_str))
+        .or(content_reasoning.as_deref());
+    let reasoning_metadata = obj.get("reasoning_details").and_then(Value::as_array).map(|details| {
+        serde_json::json!({ "openrouter_reasoning_details": details.clone() })
+    });
+
+    let mut parts: Vec<UIMessagePart> = Vec::new();
+    let has_reasoning = reasoning.is_some_and(|s| !s.is_empty());
+    if has_reasoning || reasoning_metadata.is_some() {
+        parts.push(UIMessagePart::Reasoning {
+            reasoning: reasoning.unwrap_or_default().to_string(),
+            created_at: time::kotlinx_instant_now(),
+            finished_at: None,
+            metadata: reasoning_metadata,
+            reasoning_type: ReasoningType::default(),
+        });
+    }
+    if let Some(tool_calls) = obj.get("tool_calls").and_then(Value::as_array) {
+        for tool_call in tool_calls {
+            let call = tool_call.as_object().cloned().unwrap_or_default();
+            let type_ = call.get("type").and_then(Value::as_str);
+            if let Some(t) = type_.filter(|t| !t.is_empty()) {
+                if t != "function" {
+                    return Err(ProviderError::InvalidResponse(format!("tool call type not supported: {t}")));
+                }
+            }
+            let function = call.get("function").and_then(Value::as_object);
+            parts.push(UIMessagePart::Tool {
+                tool_call_id: call.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
+                tool_name: function.and_then(|f| f.get("name")).and_then(Value::as_str).unwrap_or("").to_string(),
+                input: function.and_then(|f| f.get("arguments")).and_then(Value::as_str).unwrap_or("").to_string(),
+                output: Vec::new(),
+                approval_state: Default::default(),
+                metadata: None,
+                started_at: None,
+                finished_at: None,
+            });
+        }
+    }
+    if !content.is_empty() {
+        parts.push(UIMessagePart::Text { text: content, metadata: None });
+    }
+    if let Some(images) = obj.get("images").and_then(Value::as_array) {
+        for image in images {
+            let Some(image_obj) = image.as_object() else { continue };
+            if image_obj.get("type").and_then(Value::as_str) != Some("image_url") {
+                continue;
+            }
+            let Some(url) = image_obj
+                .get("image_url")
+                .and_then(Value::as_object)
+                .and_then(|i| i.get("url"))
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            if !url.starts_with("data:image") {
+                return Err(ProviderError::InvalidResponse("Only data uri is supported".into()));
+            }
+            // 非流式保留完整 data URL（与流式剥前缀不同，对齐 Kotlin）
+            parts.push(UIMessagePart::Image { url: url.to_string(), metadata: None });
+        }
+    }
+
+    let annotations_obj = obj.get("annotations").and_then(Value::as_array);
+    let annotations = match annotations_obj {
+        Some(arr) => {
+            let refs: Vec<&Value> = arr.iter().collect();
+            decoder::parse_annotations(&refs)?
+        }
+        None => Vec::new(),
+    };
+
+    Ok(UIMessageParts { role, parts, annotations })
 }
 
 /// 从缓冲取出一行（消费行尾符）。None = 还没有完整行。
@@ -197,4 +357,26 @@ fn take_line(buf: &mut String) -> Option<String> {
         }
     }
     None
+}
+
+/// AgentLoop 用的 provider 接线：参数顺序按 AiProvider trait 适配
+#[async_trait]
+impl AiProvider for OpenAiChatClient {
+    async fn stream_text(
+        &self,
+        config: &OpenAiConfig,
+        messages: &[UIMessage],
+        params: &GenerationParams,
+    ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
+        self.stream_chat(config, params, messages).await
+    }
+
+    async fn generate_text(
+        &self,
+        config: &OpenAiConfig,
+        messages: &[UIMessage],
+        params: &GenerationParams,
+    ) -> Result<TextGenerationResult, ProviderError> {
+        self.generate_text(config, params, messages).await
+    }
 }

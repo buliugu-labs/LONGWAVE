@@ -167,6 +167,19 @@ pub struct OpenAiConfig {
     pub custom_headers: Vec<CustomHeader>,
 }
 
+impl Default for OpenAiConfig {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            api_key: String::new(),
+            base_url: String::new(),
+            chat_completions_path: "/chat/completions".into(),
+            include_history_reasoning: true,
+            custom_headers: Vec::new(),
+        }
+    }
+}
+
 impl OpenAiConfig {
     pub fn chat_completions_url(&self) -> String {
         let path = self.chat_completions_path.trim_start();

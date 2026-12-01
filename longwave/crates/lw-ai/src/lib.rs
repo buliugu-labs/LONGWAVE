@@ -6,5 +6,6 @@
 //! - UIMessage 序列化形状必须与 kotlinx 输出逐字段一致（web-ui 不改）；
 //! - MCP 工具整块砍掉，内置工具只留 search/url_context/image_generation。
 
+pub mod agent;
 pub mod provider;
 pub mod ui;

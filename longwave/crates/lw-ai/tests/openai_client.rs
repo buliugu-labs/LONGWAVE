@@ -213,3 +213,61 @@ fn key_rotation_splits() {
     // 空 key 透传
     assert_eq!(pick_api_key(""), "");
 }
+
+#[tokio::test]
+async fn non_streaming_generate_text() {
+    let body = json!({
+        "id": "cmpl-9",
+        "model": "mock",
+        "choices": [{
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "reasoning_content": "deep",
+                "tool_calls": [{ "id": "c1", "type": "function", "function": { "name": "f", "arguments": "{}" } }],
+                "content": "hi",
+                "images": [{ "type": "image_url", "image_url": { "url": "data:image/png;base64,AAA" } }]
+            },
+            "finish_reason": "stop"
+        }],
+        "usage": { "prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7, "prompt_tokens_details": { "cached_tokens": 1 } }
+    })
+    .to_string();
+    let (base_url, captured) = spawn_mock(vec![body], StatusCode::OK).await;
+    let result = OpenAiChatClient::new()
+        .generate_text(&config(base_url), &params(), &[UIMessage::user("hi")])
+        .await
+        .unwrap();
+    assert_eq!(result.id, "cmpl-9");
+    assert_eq!(result.model, "mock");
+    assert_eq!(result.finish_reason, "stop");
+    let usage = result.usage.unwrap();
+    assert_eq!((usage.prompt_tokens, usage.completion_tokens, usage.total_tokens, usage.cached_tokens), (5, 2, 7, 1));
+    // part 顺序对齐 Kotlin buildList：reasoning → tool → text → image
+    let parts = &result.message.parts;
+    assert_eq!(parts.len(), 4);
+    assert!(matches!(&parts[0], UIMessagePart::Reasoning { reasoning, finished_at, .. } if reasoning == "deep" && finished_at.is_none()));
+    assert!(matches!(&parts[1], UIMessagePart::Tool { tool_call_id, tool_name, input, output, .. }
+        if tool_call_id == "c1" && tool_name == "f" && input == "{}" && output.is_empty()));
+    assert!(matches!(&parts[2], UIMessagePart::Text { text, .. } if text == "hi"));
+    // 非流式 image 保留完整 data URL
+    assert!(matches!(&parts[3], UIMessagePart::Image { url, .. } if url == "data:image/png;base64,AAA"));
+    // 请求体 stream=false
+    let sent = captured.lock().await.bodies.pop().unwrap();
+    assert_eq!(sent["stream"], json!(false));
+}
+
+#[tokio::test]
+async fn non_streaming_unsupported_tool_type_errors() {
+    let body = json!({
+        "id": "x",
+        "choices": [{ "message": { "role": "assistant", "tool_calls": [{ "id": "c1", "type": "custom", "function": { "name": "f", "arguments": "{}" } }] }, "finish_reason": "tool_calls" }]
+    })
+    .to_string();
+    let (base_url, _) = spawn_mock(vec![body], StatusCode::OK).await;
+    let err = OpenAiChatClient::new()
+        .generate_text(&config(base_url), &params(), &[UIMessage::user("hi")])
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "invalid response: tool call type not supported: custom");
+}

@@ -245,7 +245,7 @@ fn merge_reasoning_detail(existing: Option<&Value>, incoming: &serde_json::Map<S
 }
 
 /// (text, reasoning)：字符串 content 直取；块数组按 type 收集（Mistral thinking 块）
-fn parse_chat_completions_content(content: Option<&Value>) -> (String, Option<String>) {
+pub(crate) fn parse_chat_completions_content(content: Option<&Value>) -> (String, Option<String>) {
     if let Some(Value::String(s)) = content {
         return (s.clone(), None);
     }
@@ -273,7 +273,7 @@ fn parse_chat_completions_content(content: Option<&Value>) -> (String, Option<St
     (text, if reasoning.is_empty() { None } else { Some(reasoning) })
 }
 
-fn parse_annotations(array: &[&Value]) -> Result<Vec<UIMessageAnnotation>, ProviderError> {
+pub(crate) fn parse_annotations(array: &[&Value]) -> Result<Vec<UIMessageAnnotation>, ProviderError> {
     let mut out = Vec::new();
     for element in array {
         let annotation = element.as_object().ok_or_else(|| ProviderError::http("type is null"))?;
@@ -293,7 +293,7 @@ fn parse_annotations(array: &[&Value]) -> Result<Vec<UIMessageAnnotation>, Provi
 }
 
 /// usage → TokenUsage，cached_tokens 三家方言兜底
-fn parse_usage(usage: &serde_json::Map<String, Value>) -> Option<TokenUsage> {
+pub(crate) fn parse_usage(usage: &serde_json::Map<String, Value>) -> Option<TokenUsage> {
     Some(TokenUsage {
         prompt_tokens: usage.get("prompt_tokens").and_then(Value::as_i64).unwrap_or(0) as i32,
         completion_tokens: usage.get("completion_tokens").and_then(Value::as_i64).unwrap_or(0) as i32,
