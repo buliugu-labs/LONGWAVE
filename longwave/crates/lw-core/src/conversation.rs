@@ -362,7 +362,7 @@ impl Conversation {
 
 /// `cancelToolByUser`
 fn cancel_tool_by_user(part: &UIMessagePart) -> UIMessagePart {
-    if let UIMessagePart::Tool { output, finished_at, started_at, .. } = part {
+    if let UIMessagePart::Tool { output: _, finished_at: _, started_at, .. } = part {
         let mut t = part.clone();
         if let UIMessagePart::Tool { output: slot, finished_at: fs, .. } = &mut t {
             *slot = vec![UIMessagePart::text(

@@ -12,7 +12,8 @@ pub use annotation::UIMessageAnnotation;
 pub use chunk::StreamChunk;
 pub use handler::StreamChunkHandler;
 pub use message::{
-    finish_pending_tools, finish_reasoning, limit_context, ModelSnapshot, MessageRole, UIMessage, UIMessageBuilder,
+    finish_pending_tools, finish_reasoning, is_empty_input_message, limit_context, ModelSnapshot, MessageRole,
+    UIMessage, UIMessageBuilder,
 };
 pub use part::{ReasoningType, ServerToolStatus, ToolApprovalState, UIMessagePart};
 pub use usage::TokenUsage;

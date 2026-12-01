@@ -8,8 +8,10 @@ pub mod conversation;
 pub mod db;
 pub mod import;
 pub mod normalize;
+pub mod session;
 pub mod settings;
 
 pub use conversation::{fill_model_snapshots, Conversation, MessageNode, DEFAULT_ASSISTANT_ID};
 pub use db::Db;
+pub use session::{Session, SessionManager};
 pub use settings::SettingsStore;
