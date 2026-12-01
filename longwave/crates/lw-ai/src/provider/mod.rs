@@ -1,1 +1,9 @@
 //! Provider 适配层 —— `me.rerere.ai.provider` 的移植。
+pub mod openai;
+pub mod registry;
+pub mod types;
+
+pub use types::{
+    AiTool, CustomBody, CustomHeader, GenerationParams, ModelAbility, ModelInfo, Modality,
+    OpenAiConfig, ProviderError, ReasoningLevel, TextGenerationResult, UIMessageParts,
+};

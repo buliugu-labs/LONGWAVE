@@ -11,7 +11,6 @@ use crate::ui::chunk::StreamChunk;
 use crate::ui::message::{finish_reasoning, UIMessage};
 use crate::ui::part::{ServerToolStatus, ToolApprovalState, UIMessagePart};
 use crate::ui::time;
-use crate::ui::usage::TokenUsage;
 use crate::ui::MessageRole;
 
 pub struct StreamChunkHandler {
@@ -349,6 +348,7 @@ fn merge_metadata(old: Option<Value>, new: Option<Value>) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::usage::TokenUsage;
     use crate::ui::annotation::UIMessageAnnotation;
 
     fn meta(v: Option<&str>) -> Option<Value> {
