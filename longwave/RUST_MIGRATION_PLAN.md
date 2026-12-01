@@ -131,3 +131,24 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - 新层大概率独立 crate（身份/发现/路由代理/设备同步），不塞 lw-core；M6 原 LiveSync(WebDAV) 定义按上表重写。
 - settings 树整包快照+广播、conversation blob 存盘——这两个 M1~M4 的决定正好是同步的 source of truth，不用返工。
 
+### 2026-12-02 深夜二轮（读完 D:\dev\longwave_station 实况后）
+
+**station 现状**（与前述讨论有出入，以本节为准存档）：
+- `D:\dev\longwave_station` = Kotlin/Gradle `sync-server`（RikkaSync）：**WebDAV 子集服务 + LiveSync v1 协议**（`LIVE_SYNC_PROTOCOL.md`）+ 多用户隔离（bcrypt/users.json/admin WebUI）+ exe/msi/Docker 打包。无对话代理、无账号登录体系（是 per-user WebDAV 凭据）。
+- LiveSync 现状 = **对等同步**：manifest 枚举、对象粒度三方合并、**会话整包对象 `conversations/<id>.json` LWW**、输家进 conflicts/ 不自动应用、files/ 附件对象、30s 轮询+推脏。
+
+**用户拍板的两条**：
+1. 同一套代码，登录即切形态（lw-core 的 Store/SettingsStore 数据源接缝必须干净）。
+2. 电台不可达 → 终端**降级成 LW only 全功能**（双引擎并存，重连需合并）。
+
+**两个待解决的张力（明天讨论的主菜，别急着写代码）**：
+- **T1 对等 LWW vs 分支模型**：会话是整包对象 + LWW ⇒ 两台设备各 append 一个兄弟分支，输家分支在活跃数据里丢失（conflicts/ 只是死档）。要兑现"并发=分支"必须在引擎里做**会话结构级 merge**（按 node id 的追加可交换并集——longwave 的树形 blob 恰好好写）；或者走"电台=会话真源"（形态 B）绕开合并。二选一或分层组合。
+- **T2 "对话由 station 路由"**：电台现在不跑业务。纯代理（电台持 key 转发上游、终端持会话跑引擎）对电台改动最小；形态 B（电台=无头长波/会话真源，终端=遥控器）改动最大但同步语义最干净。用户提过"plus 版/遥控器"倾向，与 T1 的答案强耦合，需一次定盘。
+- 顺带：files 附件在电台上的存储增长与配额；电台 Rust 化（并入 longwave-server --headless + dav 模块）vs 维持 JVM 双进程，影响"登录即切形态"的部署体验。
+
+**已确立、不会错的设计结论**（代码上无脑执行）：
+- 分支树即合并策略：一切并发/离线重放归化为"节点下追加"，追加可交换 ⇒ 结构级 merge 不需要 CRDT。
+- AiProvider trait 已是正确接缝（代理形态=多一个 StationProxyProvider 实现）。
+- lw-server 端点 = 将来的电台 API 面雏形：禁止绕过 Session/SettingsStore 裸操作状态。
+
+
