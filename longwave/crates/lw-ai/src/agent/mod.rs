@@ -3,8 +3,11 @@
 //! Kotlin 的 `Flow<AgentEvent>` 映射为 `mpsc::UnboundedSender<AgentEvent>`；
 //! 取消 = future 被 drop（Kotlin 的 CancellationException 传播在 Rust 里是默认语义），
 //! `with_retry` 的 ensureActive 防御不需要等价物 —— block 被 drop 即中止。
+pub mod notices;
 pub mod retry;
 pub mod tool;
+
+pub use notices::expand_notices;
 
 use std::sync::Arc;
 use std::time::Instant;

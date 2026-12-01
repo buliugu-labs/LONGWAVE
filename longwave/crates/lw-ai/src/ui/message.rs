@@ -147,6 +147,28 @@ impl UIMessage {
         })
     }
 
+    /// `summaryAsText(maxLength)`：标题/建议这类后台请求拼对话摘要用
+    pub fn summary_as_text(&self, max_length: usize) -> String {
+        let text = format!(
+            "[{}]: ",
+            self.role.name()
+        ) + &self
+            .parts
+            .iter()
+            .map(|p| match p {
+                UIMessagePart::Text { text, .. } => text.clone(),
+                _ => String::new(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        if text.chars().count() > max_length {
+            let truncated: String = text.chars().take(max_length).collect();
+            truncated + "..."
+        } else {
+            text
+        }
+    }
+
     /// `toText()`
     pub fn to_text(&self) -> String {
         self.parts
@@ -191,6 +213,10 @@ impl UIMessageBuilder {
     }
     pub fn model_id_opt(mut self, v: Option<String>) -> Self {
         self.model_id = v;
+        self
+    }
+    pub fn model_snapshot(mut self, v: Option<ModelSnapshot>) -> Self {
+        self.model_snapshot = v;
         self
     }
     pub fn usage(mut self, usage: TokenUsage) -> Self { self.usage = Some(usage); self }

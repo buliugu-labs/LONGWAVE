@@ -34,22 +34,31 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
     )
     .with_context(|| format!("open legacy {}", legacy_path.display()))?;
 
-    // 老表空名检查：Room 表是 ConversationEntity（大小写敏感靠 sqlite 默认不敏感处理）
+    // 老表空名检查：Room 表是 ConversationEntity（大小写敏感靠 sqlite 默认不敏感处理）。
+    // suggestions/custom_system_prompt/mode_injection_ids/lorebook_ids/workspace_cwd 在 Room
+    // 里是独立列，我们（自立门户 schema）全折进 config 列的 ConversationExtra 信封。
     let mut stmt = legacy.prepare(
-        "SELECT id, assistant_id, title, is_pinned, folder_id, create_at, update_at, config FROM ConversationEntity",
+        "SELECT id, assistant_id, title, is_pinned, folder_id, create_at, update_at, config, \
+         suggestions, custom_system_prompt, mode_injection_ids, lorebook_ids, workspace_cwd \
+         FROM ConversationEntity",
     )?;
-    let conns: Vec<(String, String, String, i64, String, i64, i64, String)> = stmt
+    let conns: Vec<LegacyConversation> = stmt
         .query_map([], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get::<_, String>(4)?, // 旧库用 '' 表示未归档
-                r.get(5)?,
-                r.get(6)?,
-                r.get::<_, String>(7)?,
-            ))
+            Ok(LegacyConversation {
+                id: r.get(0)?,
+                assistant_id: r.get(1)?,
+                title: r.get(2)?,
+                pinned: r.get(3)?,
+                folder_id: r.get::<_, String>(4)?, // 旧库用 '' 表示未归档
+                created_at: r.get(5)?,
+                updated_at: r.get(6)?,
+                config: r.get::<_, String>(7)?,
+                suggestions: r.get::<_, String>(8)?,
+                custom_system_prompt: r.get::<_, String>(9)?,
+                mode_injection_ids: r.get::<_, String>(10)?,
+                lorebook_ids: r.get::<_, String>(11)?,
+                workspace_cwd: r.get::<_, String>(12)?,
+            })
         })?
         .collect::<rusqlite::Result<_>>()?;
     drop(stmt);
@@ -70,12 +79,13 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
     drop(stmt);
 
     target.in_tx(|tx| {
-        for (id, assistant_id, title, pinned, folder_id, created_at, updated_at, config) in &conns {
-            let folder = if folder_id.is_empty() { None } else { Some(folder_id.as_str()) };
+        for row in &conns {
+            let folder = if row.folder_id.is_empty() { None } else { Some(row.folder_id.as_str()) };
+            let config = row.config_blob();
             tx.execute(
                 "INSERT OR REPLACE INTO conversation (id, assistant_id, title, is_pinned, folder_id, created_at, updated_at, config) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![id, assistant_id, title, *pinned, folder, created_at, updated_at, if config.is_empty() { "{}" } else { config.as_str() }],
+                params![row.id, row.assistant_id, row.title, row.pinned, folder, row.created_at, row.updated_at, config],
             )?;
         }
         for (id, cid, node_index, select_index, messages) in &nodes {
@@ -99,6 +109,66 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
     stats.folders = folders.len();
 
     Ok(stats)
+}
+
+/// 老 ConversationEntity 的一行（Room 独立列由 [`LegacyConversation::config_blob`] 折进 config 信封）
+struct LegacyConversation {
+    id: String,
+    assistant_id: String,
+    title: String,
+    pinned: i64,
+    folder_id: String,
+    created_at: i64,
+    updated_at: i64,
+    config: String,
+    suggestions: String,
+    custom_system_prompt: String,
+    mode_injection_ids: String,
+    lorebook_ids: String,
+    workspace_cwd: String,
+}
+
+/// 列值形如 JSON 数组字符串（"[]"、'["a"]'），坏了就当空
+fn parse_json_array(raw: &str) -> Vec<Value> {
+    serde_json::from_str::<Vec<Value>>(raw).unwrap_or_default()
+}
+
+impl LegacyConversation {
+    /// 生成目标库 config 列：extra 列全默认 → 原样搬 config（保持老导入器纯 ConversationConfig 产物逐字节不变）；
+    /// 否则包成 ConversationExtra 信封（键名与 lw-core conversation.rs 的 EXTRA_KEYS 对齐）
+    fn config_blob(&self) -> String {
+        let suggestions = parse_json_array(&self.suggestions);
+        let mode_ids = parse_json_array(&self.mode_injection_ids);
+        let lorebook_ids = parse_json_array(&self.lorebook_ids);
+        let has_extra = !suggestions.is_empty()
+            || !self.custom_system_prompt.is_empty()
+            || !mode_ids.is_empty()
+            || !lorebook_ids.is_empty()
+            || !self.workspace_cwd.is_empty();
+        if !has_extra {
+            return if self.config.trim().is_empty() { "{}".to_string() } else { self.config.clone() };
+        }
+        let mut map = Map::new();
+        map.insert("chatSuggestions".to_string(), Value::Array(suggestions));
+        if !self.custom_system_prompt.is_empty() {
+            map.insert("customSystemPrompt".to_string(), Value::String(self.custom_system_prompt.clone()));
+        }
+        if !mode_ids.is_empty() {
+            map.insert("modeInjectionIds".to_string(), Value::Array(mode_ids));
+        }
+        if !lorebook_ids.is_empty() {
+            map.insert("lorebookIds".to_string(), Value::Array(lorebook_ids));
+        }
+        if !self.workspace_cwd.is_empty() {
+            map.insert("workspaceCwd".to_string(), Value::String(self.workspace_cwd.clone()));
+        }
+        if let Ok(config) = serde_json::from_str::<Value>(self.config.trim()) {
+            if !config.is_null() {
+                map.insert("config".to_string(), config);
+            }
+        }
+        Value::Object(map).to_string()
+    }
 }
 
 /// 解析 + 迁移一步到位：pb → Longwave settings 树（API 字段命名）

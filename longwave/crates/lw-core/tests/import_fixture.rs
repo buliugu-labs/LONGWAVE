@@ -69,26 +69,67 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
     assert_eq!(fixture["nextOffset"].as_i64(), Some(5));
     assert_eq!(fixture["hasMore"].as_bool(), Some(true));
 
-    // --- JSON blob 透传字节级对拍：直接从旧库逐行读，与新库比对 ---
+    // --- JSON blob 透传对拍：extra 列全默认的行必须字节级一致，否则比对信封内容 ---
     let legacy_ro = Connection::open_with_flags(
         &legacy,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
     )
     .unwrap();
     let mut stmt = legacy_ro
-        .prepare("SELECT id, config FROM ConversationEntity WHERE config <> ''")
+        .prepare(
+            "SELECT id, config, suggestions, custom_system_prompt, mode_injection_ids, lorebook_ids, workspace_cwd \
+             FROM ConversationEntity",
+        )
         .unwrap();
-    let configs: Vec<(String, String)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+    let configs: Vec<(String, String, String, String, String, String, String)> = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ))
+        })
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap();
-    assert!(!configs.is_empty(), "fixture 库里应有非空 config");
-    for (id, legacy_cfg) in &configs {
+    assert!(!configs.is_empty(), "fixture 库里应有会话");
+    let array_default = |s: &str| serde_json::from_str::<Vec<serde_json::Value>>(s).unwrap_or_default().is_empty();
+    for (id, legacy_cfg, suggestions, custom, mode_ids, lorebook_ids, workspace_cwd) in &configs {
         let new_cfg: String = target
             .with_conn(|c| Ok(c.query_row("SELECT config FROM conversation WHERE id = ?1", [id], |r| r.get::<_, String>(0))?))
             .unwrap();
-        assert_eq!(&new_cfg, legacy_cfg, "config 透传必须字节级一致 ({id})");
+        let has_extra = !array_default(suggestions)
+            || !custom.is_empty()
+            || !array_default(mode_ids)
+            || !array_default(lorebook_ids)
+            || !workspace_cwd.is_empty();
+        if !has_extra {
+            let expected = if legacy_cfg.trim().is_empty() { "{}" } else { legacy_cfg.as_str() };
+            assert_eq!(new_cfg, expected, "config 透传必须字节级一致 ({id})");
+        } else {
+            // 独立列折进了 ConversationExtra 信封：内容逐 key 语义对拍
+            let envelope: serde_json::Value = serde_json::from_str(&new_cfg)
+                .unwrap_or_else(|e| panic!("({id}) 信封不是合法 JSON: {e}"));
+            let want: serde_json::Value = serde_json::from_str(suggestions).unwrap();
+            assert_eq!(envelope["chatSuggestions"], want, "({id}) chatSuggestions 丢了独立列数据");
+            if !custom.is_empty() {
+                assert_eq!(envelope["customSystemPrompt"], serde_json::Value::String(custom.clone()), "({id}) customSystemPrompt");
+            }
+            if !workspace_cwd.is_empty() {
+                assert_eq!(envelope["workspaceCwd"], serde_json::Value::String(workspace_cwd.clone()), "({id}) workspaceCwd");
+            }
+            if !legacy_cfg.trim().is_empty() {
+                assert_eq!(
+                    envelope["config"],
+                    serde_json::from_str::<serde_json::Value>(legacy_cfg).unwrap(),
+                    "({id}) 内层 ConversationConfig 内容变了"
+                );
+            }
+        }
     }
     let mut stmt = legacy_ro
         .prepare("SELECT id, messages FROM message_node ORDER BY length(messages) DESC LIMIT 20")
@@ -104,6 +145,56 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
             .unwrap();
         assert_eq!(&new_msgs, legacy_msgs, "UIMessage 树透传必须字节级一致 ({id})");
     }
+
+    let _ = std::fs::remove_file(&target_path);
+}
+
+#[test]
+fn imported_rows_load_as_typed_domain_model() {
+    use lw_core::conversation::Conversation;
+
+    let fx = fixtures_dir();
+    let target_path = temp_db_path("import_domain");
+    let target = Db::open(&target_path).unwrap();
+    import_legacy_db(&fx.join("legacy.db"), &target).unwrap();
+
+    // 全库 312 节点必须能被 lw-ai 的 UIMessage 类型化反序列化（金样 blob ↔ Rust 结构）
+    let ids: Vec<String> = target
+        .with_conn(|c| {
+            let mut stmt = c.prepare("SELECT id FROM conversation")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .unwrap();
+    let mut total_messages = 0usize;
+    for id in &ids {
+        let full = target.get_conversation(id).unwrap().expect("row exists");
+        let conversation = Conversation::from_db(full, target.load_nodes(id).unwrap())
+            .unwrap_or_else(|e| panic!("会话 {id} 域模型加载失败: {e}"));
+        total_messages += conversation.message_nodes.iter().map(|n| n.messages.len()).sum::<usize>();
+        // 节点 messages 非空 + 当前消息可选（域模型自洽性）
+        for node in &conversation.message_nodes {
+            assert!(!node.messages.is_empty());
+            let _ = node.current_message();
+        }
+    }
+    assert!(total_messages >= 329, "金样库应有 ≥329 条消息，实得 {total_messages}");
+
+    // 独立列不再丢：探针库里带 suggestions 的会话（dbprobe 2026-11-30 实测）
+    let full = target
+        .get_conversation("833fd143-189f-472d-ba19-a74db99622cf")
+        .unwrap()
+        .unwrap();
+    let conversation = Conversation::from_db(full, vec![]).unwrap();
+    assert_eq!(
+        conversation.chat_suggestions,
+        vec!["别在这儿感慨了", "以后怎么跟你交流", "确实挺讽刺的", "就是这种荒诞感"]
+    );
+    // config 内层 ConversationConfig 也读得到
+    assert_eq!(
+        conversation.config.as_ref().and_then(|v| v["chatModelId"].as_str()),
+        Some("3da3c6b9-5f51-49e5-8cf0-8d7c73756aef")
+    );
 
     let _ = std::fs::remove_file(&target_path);
 }

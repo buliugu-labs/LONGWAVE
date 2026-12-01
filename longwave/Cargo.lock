@@ -862,9 +862,13 @@ name = "lw-core"
 version = "0.1.0-beta"
 dependencies = [
  "anyhow",
+ "chrono",
+ "lw-ai",
  "rusqlite",
+ "serde",
  "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

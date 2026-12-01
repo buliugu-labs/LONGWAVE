@@ -266,34 +266,75 @@ impl Db {
         })
     }
 
-    pub fn update_conversation_meta(
-        &self,
-        id: &str,
-        title: Option<&str>,
-        is_pinned: Option<bool>,
-        folder_id: Option<Option<&str>>,
-        updated_at: i64,
-    ) -> Result<()> {
+    /// 整行更新（flush 用）：列全部来自内存态，updated_at 由调用方管（Kotlin 只在
+    /// finishGeneration 里 bump，见 ConversationSession.kt:209）
+    pub fn update_conversation(&self, row: &ConversationFull) -> Result<()> {
         self.in_tx(|tx| {
-            if let Some(v) = title {
-                tx.execute("UPDATE conversation SET title = ?1, updated_at = ?2 WHERE id = ?3", params![v, updated_at, id])?;
-            }
-            if let Some(v) = is_pinned {
-                tx.execute("UPDATE conversation SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3", params![v as i64, updated_at, id])?;
-            }
-            if let Some(v) = folder_id {
-                tx.execute("UPDATE conversation SET folder_id = ?1, updated_at = ?2 WHERE id = ?3", params![v, updated_at, id])?;
-            }
+            tx.execute(
+                "UPDATE conversation SET assistant_id = ?2, title = ?3, is_pinned = ?4, folder_id = ?5, created_at = ?6, updated_at = ?7, config = ?8 WHERE id = ?1",
+                params![
+                    row.base.id,
+                    row.base.assistant_id,
+                    row.base.title,
+                    row.base.is_pinned as i64,
+                    row.base.folder_id,
+                    row.base.created_at,
+                    row.base.updated_at,
+                    row.config
+                ],
+            )?;
             Ok(())
         })
     }
 
-    pub fn update_conversation_config(&self, id: &str, config: &str, updated_at: i64) -> Result<()> {
+    pub fn exists_conversation(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row("SELECT EXISTS(SELECT 1 FROM conversation WHERE id = ?1)", [id], |r| r.get(0))?;
+        Ok(exists != 0)
+    }
+
+    /// fork 标题去重用（ConversationDAO.kt:20）
+    pub fn get_titles_of_assistant(&self, assistant_id: &str) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT title FROM conversation WHERE assistant_id = ?1")?;
+        let rows = stmt.query_map([assistant_id], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    // ---- 列级更新：逐条对齐 ConversationDAO.kt:118-145，一律不动 updated_at ----
+
+    pub fn update_title(&self, id: &str, title: &str) -> Result<()> {
         self.in_tx(|tx| {
-            tx.execute(
-                "UPDATE conversation SET config = ?1, updated_at = ?2 WHERE id = ?3",
-                params![config, updated_at, id],
-            )?;
+            tx.execute("UPDATE conversation SET title = ?1 WHERE id = ?2", params![title, id])?;
+            Ok(())
+        })
+    }
+
+    pub fn update_pin_status(&self, id: &str, is_pinned: bool) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("UPDATE conversation SET is_pinned = ?1 WHERE id = ?2", params![is_pinned as i64, id])?;
+            Ok(())
+        })
+    }
+
+    pub fn update_folder_id(&self, id: &str, folder_id: Option<&str>) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("UPDATE conversation SET folder_id = ?1 WHERE id = ?2", params![folder_id, id])?;
+            Ok(())
+        })
+    }
+
+    /// 移动助手：同 DAO 语义，顺带清文件夹（文件夹属于助手）
+    pub fn update_assistant_id(&self, id: &str, assistant_id: &str) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("UPDATE conversation SET assistant_id = ?1, folder_id = NULL WHERE id = ?2", params![assistant_id, id])?;
+            Ok(())
+        })
+    }
+
+    pub fn update_conversation_config(&self, id: &str, config: &str) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("UPDATE conversation SET config = ?1 WHERE id = ?2", params![config, id])?;
             Ok(())
         })
     }
