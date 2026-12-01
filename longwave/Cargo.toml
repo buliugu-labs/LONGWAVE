@@ -32,3 +32,4 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 
 lw-core = { path = "crates/lw-core" }
+lw-ai = { path = "crates/lw-ai" }
