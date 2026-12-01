@@ -106,6 +106,16 @@ impl Db {
             std::fs::create_dir_all(parent).ok();
         }
         let conn = Connection::open(path).with_context(|| format!("open {}", path.display()))?;
+        Self::from_conn(conn)
+    }
+
+    /// 内存库（测试专用）
+    pub fn in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        Self::from_conn(conn)
+    }
+
+    fn from_conn(conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -283,6 +293,50 @@ impl Db {
                     row.config
                 ],
             )?;
+            Ok(())
+        })
+    }
+
+    /// flush 落库：行 + 整棵节点在一个事务里写（要么都有要么都没有），
+    /// 行按 id 不存在则 insert、存在则 update（对齐 ConversationStore.write）
+    pub fn save_conversation(&self, row: &ConversationFull, nodes: &[NodeRow]) -> Result<()> {
+        self.in_tx(|tx| {
+            let updated = tx.execute(
+                "UPDATE conversation SET assistant_id = ?2, title = ?3, is_pinned = ?4, folder_id = ?5, created_at = ?6, updated_at = ?7, config = ?8 WHERE id = ?1",
+                params![
+                    row.base.id,
+                    row.base.assistant_id,
+                    row.base.title,
+                    row.base.is_pinned as i64,
+                    row.base.folder_id,
+                    row.base.created_at,
+                    row.base.updated_at,
+                    row.config
+                ],
+            )?;
+            if updated == 0 {
+                tx.execute(
+                    "INSERT INTO conversation (id, assistant_id, title, is_pinned, folder_id, created_at, updated_at, config) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        row.base.id,
+                        row.base.assistant_id,
+                        row.base.title,
+                        row.base.is_pinned as i64,
+                        row.base.folder_id,
+                        row.base.created_at,
+                        row.base.updated_at,
+                        row.config
+                    ],
+                )?;
+            }
+            tx.execute("DELETE FROM message_node WHERE conversation_id = ?1", [&row.base.id])?;
+            for node in nodes {
+                tx.execute(
+                    "INSERT INTO message_node (id, conversation_id, node_index, select_index, messages) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![node.id, node.conversation_id, node.node_index, node.select_index, node.messages],
+                )?;
+            }
             Ok(())
         })
     }

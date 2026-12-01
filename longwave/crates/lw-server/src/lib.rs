@@ -18,7 +18,6 @@ impl AppState {
     pub async fn assistant_id(&self) -> String {
         self.settings
             .snapshot()
-            .await
             .get("assistantId")
             .and_then(|v| v.as_str())
             .unwrap_or("0950e2dc-9bd5-4801-afa3-aa887aa36b4e")
@@ -28,7 +27,6 @@ impl AppState {
     pub async fn sort_by_create_time(&self) -> bool {
         self.settings
             .snapshot()
-            .await
             .get("conversation")
             .and_then(|c| c.get("sortByCreateTime"))
             .and_then(|v| v.as_bool())

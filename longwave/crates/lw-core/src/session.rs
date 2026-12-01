@@ -244,21 +244,94 @@ pub struct Job {
     notify: Notify,
     /// abort 兜底用
     join_handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// 任务体是否已收口（done_guard Drop / 外层 supervisor 判断用）
+    done: AtomicBool,
+    /// await_done 信号；done 旗保证信号不会丢
+    done_tx: watch::Sender<bool>,
+    _done_rx: watch::Receiver<bool>,
+    /// 自引用弱链：done_guard 被放进任务体后仍能反向 complete 自己
+    self_ref: OnceLock<Weak<Job>>,
 }
 
 impl Job {
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed)
     }
+
+    /// 打旗并唤醒 `await_cancelled`（setJob cancelPrevious=false 的新任务被取消时顺带打前一个用）
+    pub fn request_cancel(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+        self.notify.notify_waiters();
+    }
+
+    /// 等取消旗；被多次调用安全（notify_waiters 不留存，调用方总配合 is_cancelled 判断）
+    pub async fn await_cancelled(&self) {
+        self.notify.notified().await;
+    }
+
+    /// 摘走任务句柄（join/abort 用；摘走后 join_cancelled 只能靠旗）
+    pub fn take_handle(self: &Arc<Self>) -> Option<tokio::task::JoinHandle<()>> {
+        self.join_handle.lock().unwrap().take()
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.done.load(Ordering::Acquire)
+    }
+
+    /// 等任务体收口（done 旗 + 通道双保险：done 已置立即返回，信号丢失也不会挂死）
+    pub async fn await_done(&self) {
+        if self.is_done() {
+            return;
+        }
+        let mut rx = self.done_tx.subscribe();
+        while rx.changed().await.is_ok() {
+            if self.is_done() {
+                return;
+            }
+        }
+        // 发送端全部关闭也视为收口（正常路径永远先 complete 再关闭）
+    }
+
+    /// 放进任务体的完成信号：正常返回、报错 panic unwind、abort 都会 Drop 它
+    pub fn done_guard(self: &Arc<Self>) -> JobDoneGuard {
+        JobDoneGuard { job: self.self_ref.get().cloned().unwrap_or_default() }
+    }
+
+    fn complete(&self) {
+        if self.done.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let _ = self.done_tx.send(true);
+    }
+}
+
+/// 见 [`Job::done_guard`]：Drop 即 complete（Kotlin runCatching + finally 的等价物）
+pub struct JobDoneGuard {
+    job: Weak<Job>,
+}
+
+impl Drop for JobDoneGuard {
+    fn drop(&mut self) {
+        if let Some(job) = self.job.upgrade() {
+            job.complete();
+        }
+    }
 }
 
 pub fn new_job(id: u64) -> Arc<Job> {
-    Arc::new(Job {
+    let (done_tx, done_rx) = watch::channel(false);
+    let job = Arc::new(Job {
         id,
         cancelled: Arc::new(AtomicBool::new(false)),
         notify: Notify::new(),
         join_handle: Mutex::new(None),
-    })
+        done: AtomicBool::new(false),
+        done_tx,
+        _done_rx: done_rx,
+        self_ref: OnceLock::new(),
+    });
+    let _ = job.self_ref.set(Arc::downgrade(&job));
+    job
 }
 
 // ---------------------------------------------------------------------------
@@ -301,7 +374,7 @@ pub struct Session {
     generating_tx: watch::Sender<bool>,
     _generating_rx: watch::Receiver<bool>,
     /// 任务槽清空后由 manager 注入（ChatService 借此 dispatchInbox）
-    on_slot_cleared: OnceLock<Arc<dyn Fn(&Session) + Send + Sync + 'static>>,
+    on_slot_cleared: OnceLock<Arc<dyn Fn(&SessionRef) + Send + Sync + 'static>>,
     manager: OnceLock<Weak<SessionManager>>,
     /// 自身弱引用：end_job 这类 &self 路径需要 Arc 时用
     this: OnceLock<Weak<Session>>,
@@ -378,6 +451,11 @@ impl Session {
 
     pub fn is_generating(&self) -> bool {
         self.sync.lock().unwrap().slot.is_some()
+    }
+
+    /// `getJob`：当前占槽任务（regenerate/approval 要排在它后面）
+    pub fn current_job(&self) -> Option<Arc<Job>> {
+        self.sync.lock().unwrap().slot.clone()
     }
 
     /// `canStartNextTurn`：任务槽空 + 当前分支没有待审批工具
@@ -487,7 +565,7 @@ impl Session {
     pub async fn join_cancelled(self: &Arc<Self>, jobs: &[Arc<Job>], grace: Duration) {
         for job in jobs {
             // guard 必须在 await 之前释放，否则 future 不 Send
-            let handle = { job.join_handle.lock().unwrap().take() };
+            let handle = job.take_handle();
             if let Some(mut handle) = handle {
                 if tokio::time::timeout(grace, &mut handle).await.is_err() {
                     handle.abort();
@@ -512,11 +590,14 @@ impl Session {
         };
         if cleared {
             let _ = self.generating_tx.send(false);
-            if let Some(on_cleared) = self.on_slot_cleared.get() {
-                on_cleared(self);
-            }
             // 任务没了引用也可能触发驱逐（&self 路径经 this 弱引用升级回 Arc）
-            if let Some(arc) = self.this.get().and_then(|w| w.upgrade()) {
+            let arc = self.this.get().and_then(|w| w.upgrade());
+            if let Some(on_cleared) = self.on_slot_cleared.get() {
+                if let Some(arc) = &arc {
+                    on_cleared(arc);
+                }
+            }
+            if let Some(arc) = &arc {
                 arc.schedule_idle_check();
             }
         }
@@ -552,7 +633,7 @@ impl Session {
         let _ = self.manager.set(manager.clone());
     }
 
-    pub(crate) fn set_slot_cleared(&self, f: Arc<dyn Fn(&Session) + Send + Sync + 'static>) {
+    pub(crate) fn set_slot_cleared(&self, f: Arc<dyn Fn(&SessionRef) + Send + Sync + 'static>) {
         let _ = self.on_slot_cleared.set(f);
     }
 
@@ -629,7 +710,7 @@ impl Session {
     pub async fn update_metadata(
         self: &Arc<Self>,
         transform: impl FnOnce(&Conversation) -> Conversation,
-        persist: impl FnOnce(&Conversation) -> Result<()>,
+        persist: Box<dyn FnOnce(&Conversation) -> Result<()> + Send>,
         expected_incarnation: Option<u64>,
     ) -> Result<bool> {
         let expected = expected_incarnation.unwrap_or_else(|| self.incarnation());
@@ -759,7 +840,7 @@ impl Session {
 pub struct ManagerConfig {
     pub store: Arc<dyn Store>,
     /// 任务槽清空后（对应 onGenerationFinished → dispatchInbox）
-    pub on_slot_cleared: Arc<dyn Fn(&Session) + Send + Sync + 'static>,
+    pub on_slot_cleared: Arc<dyn Fn(&SessionRef) + Send + Sync + 'static>,
     /// 会话被驱逐（无引用且不在生成）
     pub on_session_removed: Arc<dyn Fn(&str) + Send + Sync + 'static>,
     pub idle_timeout: Duration,
@@ -768,7 +849,7 @@ pub struct ManagerConfig {
 pub struct SessionManager {
     sessions: Mutex<HashMap<String, SessionRef>>,
     store: Arc<dyn Store>,
-    on_slot_cleared: Arc<dyn Fn(&Session) + Send + Sync + 'static>,
+    on_slot_cleared: Arc<dyn Fn(&SessionRef) + Send + Sync + 'static>,
     on_session_removed: Arc<dyn Fn(&str) + Send + Sync + 'static>,
     idle_timeout: Duration,
     this: OnceLock<Weak<SessionManager>>,
@@ -805,7 +886,7 @@ impl SessionManager {
         // 槽清空回调：先确认注册表里还是这个 session（对应 get(id) === session）
         let weak = self.this.get().cloned().unwrap_or_else(|| Weak::new());
         let on_slot_cleared = self.on_slot_cleared.clone();
-        session.set_slot_cleared(Arc::new(move |s: &Session| {
+        session.set_slot_cleared(Arc::new(move |s: &SessionRef| {
             let alive = weak
                 .upgrade()
                 .and_then(|m| m.get(&s.id).map(|g| Arc::as_ptr(&g) == s as *const Session))
@@ -962,7 +1043,7 @@ mod tests {
 
     fn kit() -> TestKit {
         let store = FakeStore::new();
-        let noop: Arc<dyn Fn(&Session) + Send + Sync + 'static> = Arc::new(|_| {});
+        let noop: Arc<dyn Fn(&SessionRef) + Send + Sync + 'static> = Arc::new(|_| {});
         let removed: Arc<dyn Fn(&str) + Send + Sync + 'static> = Arc::new(|_| {});
         let manager = SessionManager::new_arc(ManagerConfig {
             store: store.clone(),
@@ -1045,7 +1126,7 @@ mod tests {
                     next.title = "new title".into();
                     next
                 },
-                |updated| kit.store.update_title(&updated.id, "new title"),
+                Box::new(|updated| kit.store.update_title(&updated.id, "new title")),
                 None,
             )
             .await
@@ -1062,7 +1143,7 @@ mod tests {
             .await
             .unwrap();
         let applied = session
-            .update_metadata(|c| c.clone(), |_| Ok(()), Some(stale))
+            .update_metadata(|c| c.clone(), Box::new(|_| Ok(())), Some(stale))
             .await
             .unwrap();
         assert!(!applied, "会话被整条换掉后旧操作必须作废");

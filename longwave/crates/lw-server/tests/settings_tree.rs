@@ -73,7 +73,7 @@ async fn select_assistant_ok_body_error_and_uuid_guard() {
     )
     .await;
     assert_eq!((code, body), (200, json!({"status": "ok"})));
-    assert_eq!(state.settings.snapshot().await["assistantId"], json!(OTHER_ASSISTANT));
+    assert_eq!(state.settings.snapshot()["assistantId"], json!(OTHER_ASSISTANT));
 
     // 语法错 → 500 转换失败包络（ktor 兜底行为，实测）
     let (code, body) = post_raw(&app, "/api/settings/assistant", Bytes::from_static(b"not json")).await;
@@ -110,7 +110,7 @@ async fn select_assistant_ok_body_error_and_uuid_guard() {
     )
     .await;
     assert_eq!(code, 200);
-    assert_eq!(state.settings.snapshot().await["assistantId"], json!(DEFAULT_ASSISTANT));
+    assert_eq!(state.settings.snapshot()["assistantId"], json!(DEFAULT_ASSISTANT));
 }
 
 #[tokio::test]
@@ -186,7 +186,7 @@ async fn provider_errors_and_builtin_readd() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     assert!(snap["providers"].as_array().unwrap().iter().any(|p| p["name"] == "probe"));
     // 大写 uuid 规范化落树
     let (code, _) = post_json(
@@ -196,7 +196,7 @@ async fn provider_errors_and_builtin_readd() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     let probe = snap["providers"].as_array().unwrap().iter().find(|p| p["name"] == "probe").unwrap();
     assert_eq!(probe["enabled"], json!(false));
     let (code, _) = post_json(
@@ -206,7 +206,7 @@ async fn provider_errors_and_builtin_readd() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     assert!(!snap["providers"].as_array().unwrap().iter().any(|p| p["name"] == "probe"));
 
     // 真机实测：删除内置 provider 返回 ok，但规整按 code 默认补回列表末尾
@@ -217,7 +217,7 @@ async fn provider_errors_and_builtin_readd() {
     )
     .await;
     assert_eq!(code, 200);
-    let providers = state.settings.snapshot().await["providers"].as_array().unwrap().clone();
+    let providers = state.settings.snapshot()["providers"].as_array().unwrap().clone();
     assert_eq!(providers.len(), 21);
     assert_eq!(providers.last().unwrap()["id"], json!(DEFAULT_OPENAI));
 }
@@ -290,7 +290,7 @@ async fn search_and_thinking_budget_write_through() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     let a0 = snap["assistants"].as_array().unwrap().iter().find(|a| a["id"] == DEFAULT_ASSISTANT).unwrap();
     assert_eq!(a0["enableWebSearch"], json!(true));
 
@@ -301,7 +301,7 @@ async fn search_and_thinking_budget_write_through() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     let a1 = snap["assistants"].as_array().unwrap().iter().find(|a| a["id"] == OTHER_ASSISTANT).unwrap();
     assert_eq!(a1["reasoningLevel"], json!("low"));
 
@@ -330,7 +330,7 @@ async fn assistant_delete_guard_and_fallback() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     assert_eq!(snap["assistants"].as_array().unwrap().len(), 1);
     assert_eq!(snap["assistantId"], json!(OTHER_ASSISTANT));
 
@@ -383,7 +383,7 @@ async fn assistant_save_upsert_and_bad_body() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     let assistants = snap["assistants"].as_array().unwrap();
     assert_eq!(assistants.len(), 3);
     let saved = assistants.iter().find(|a| a["id"] == new_id).unwrap();
@@ -396,7 +396,7 @@ async fn assistant_save_upsert_and_bad_body() {
     )
     .await;
     assert_eq!(code, 200);
-    let snap = state.settings.snapshot().await;
+    let snap = state.settings.snapshot();
     let saved = snap["assistants"].as_array().unwrap().iter().find(|a| a["id"] == new_id).unwrap();
     assert_eq!(saved["mcpServers"], json!([]), "无效引用应被规整洗掉");
 }
@@ -407,7 +407,7 @@ async fn patch_clamped_by_normalization() {
     // Kotlin patch 也走 update{} 全链路 → 越界下标被规整收回（searchServices 只有 1 项 → 0）
     let (code, _) = post_json(&app, "/api/settings/patch", json!({"searchServiceSelected": 9})).await;
     assert_eq!(code, 200);
-    assert_eq!(state.settings.snapshot().await["searchServiceSelected"], json!(0));
+    assert_eq!(state.settings.snapshot()["searchServiceSelected"], json!(0));
 
     let (code, body) = post_json(&app, "/api/settings/patch", json!({"providers": []})).await;
     assert_eq!((code, body), (400, json!({"error": "Cannot patch reserved keys: providers", "code": 400})));

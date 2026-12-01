@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::broadcast;
 
 /// 与 Kotlin 侧 forbidden 集合保持一致
 pub const PATCH_FORBIDDEN_KEYS: &[&str] = &["providers", "assistants"];
@@ -35,9 +35,12 @@ impl UpdateError {
     }
 }
 
+/// 设置树仓库。`inner` 用 std Mutex：读快照必须能在同步路径里发生
+/// （session flush 的 prepare_write、后台驱逐任务都要读 settings），
+/// 锁内只做纯内存 JSON 变换，落盘一律在放锁之后。
 #[derive(Clone)]
 pub struct SettingsStore {
-    inner: Arc<Mutex<Value>>,
+    inner: Arc<std::sync::Mutex<Value>>,
     path: Arc<PathBuf>,
     notify: broadcast::Sender<()>,
 }
@@ -57,7 +60,7 @@ impl SettingsStore {
         // Kotlin 读盘后也要过规整（PreferencesStore.kt:236），脏数据当场洗掉
         crate::normalize::normalize(&mut value);
         let store = Self {
-            inner: Arc::new(Mutex::new(value.clone())),
+            inner: Arc::new(std::sync::Mutex::new(value.clone())),
             path: Arc::new(path.to_path_buf()),
             notify: broadcast::channel(16).0,
         };
@@ -68,8 +71,19 @@ impl SettingsStore {
         Ok(store)
     }
 
-    pub async fn snapshot(&self) -> Value {
-        self.inner.lock().await.clone()
+    pub fn snapshot(&self) -> Value {
+        self.inner.lock().unwrap().clone()
+    }
+
+    /// 测试用：不落盘的纯内存 store（normalize 照常执行）
+    #[cfg(test)]
+    pub(crate) fn from_value_for_test(mut value: Value) -> Self {
+        crate::normalize::normalize(&mut value);
+        Self {
+            inner: Arc::new(std::sync::Mutex::new(value)),
+            path: Arc::new(PathBuf::from(":memory:")),
+            notify: broadcast::channel(16).0,
+        }
     }
 
     /// 读-改-写原语：在锁内对整棵树做变换，成功才落盘并广播。
@@ -80,7 +94,7 @@ impl SettingsStore {
         F: FnOnce(Value) -> Result<Value, UpdateError>,
     {
         let merged = {
-            let mut guard = self.inner.lock().await;
+            let mut guard = self.inner.lock().unwrap();
             let mut next = f(guard.clone())?;
             crate::normalize::normalize(&mut next);
             *guard = next.clone();
@@ -108,7 +122,7 @@ impl SettingsStore {
             )));
         }
         let merged = {
-            let mut guard = self.inner.lock().await;
+            let mut guard = self.inner.lock().unwrap();
             let current = guard
                 .as_object_mut()
                 .ok_or_else(|| UpdateError::bad_request("settings root is not an object"))?;

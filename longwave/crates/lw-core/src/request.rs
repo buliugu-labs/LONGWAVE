@@ -163,6 +163,19 @@ pub struct AssistantView {
     pub enabled_skills: Vec<String>,
     pub mode_injection_ids: Vec<String>,
     pub lorebook_ids: Vec<String>,
+    // 新会话预置消息 + 用户输入正则替换（ChatService 用）
+    pub preset_messages: Vec<lw_ai::ui::UIMessage>,
+    pub regexes: Vec<AssistantRegex>,
+}
+
+/// `AssistantRegex`（Assistant.kt:71）：作用于用户输入的那部分在 chat 阶段生效
+#[derive(Debug, Clone)]
+pub struct AssistantRegex {
+    pub enabled: bool,
+    pub find_regex: String,
+    pub replace_string: String,
+    pub affecting_scope: Vec<String>,
+    pub visual_only: bool,
 }
 
 fn string_list(v: Option<&Value>) -> Vec<String> {
@@ -200,11 +213,28 @@ pub fn assistant_view(raw: &Value) -> AssistantView {
         enabled_skills: string_list(raw.get("enabledSkills")),
         mode_injection_ids: string_list(raw.get("modeInjectionIds")),
         lorebook_ids: string_list(raw.get("lorebookIds")),
+        preset_messages: raw
+            .get("presetMessages")
+            .and_then(|x| serde_json::from_value::<Vec<lw_ai::ui::UIMessage>>(x.clone()).ok())
+            .unwrap_or_default(),
+        regexes: raw
+            .get("regexes")
+            .and_then(|x| x.as_array())
+            .into_iter()
+            .flatten()
+            .map(|r| AssistantRegex {
+                enabled: bool_field(r, "enabled", true),
+                find_regex: str_field(r, "findRegex").unwrap_or_default().to_string(),
+                replace_string: str_field(r, "replaceString").unwrap_or_default().to_string(),
+                affecting_scope: string_list(r.get("affectingScope")),
+                visual_only: bool_field(r, "visualOnly", false),
+            })
+            .collect(),
     }
 }
 
 /// `Settings.getStoredAssistantOf(conversation)`：助手被删后回退当前助手（settings.assistantId 优先，再退第一个）
-fn stored_assistant_raw<'a>(settings: &'a Value, conversation: &Conversation) -> &'a Value {
+pub fn stored_assistant_raw<'a>(settings: &'a Value, conversation: &Conversation) -> &'a Value {
     let assistants = settings.get("assistants").and_then(|a| a.as_array());
     let by_id = assistants
         .into_iter()
@@ -444,10 +474,47 @@ fn apply_named_placeholders(text: &str, pairs: &[(&str, &str)]) -> String {
 }
 
 // ---------------------------------------------------------------------------
+// 用户输入正则替换（Assistant.kt replaceUserRegexes / replaceRegexes）
+// ---------------------------------------------------------------------------
+
+/// 对用户输入的 Text part 应用助手作用于用户消息（非 visualOnly）的正则替换。
+/// 编译失败跳过该条；替换字符串引用不存在的分组时保持原文（对齐 Kotlin 的 runCatching）。
+/// 替换语法用 `$1`/`$0`，与 kotlinx Regex.replace 一致。
+pub fn replace_user_regexes(parts: &[UIMessagePart], assistant: &AssistantView) -> Vec<UIMessagePart> {
+    parts
+        .iter()
+        .map(|part| match part {
+            UIMessagePart::Text { text, metadata } => {
+                let replaced = apply_regexes(text, &assistant.regexes);
+                UIMessagePart::Text { text: replaced, metadata: metadata.clone() }
+            }
+            other => other.clone(),
+        })
+        .collect()
+}
+
+fn apply_regexes(text: &str, regexes: &[AssistantRegex]) -> String {
+    let mut acc = text.to_string();
+    for r in regexes {
+        if !r.enabled || r.visual_only || !r.affecting_scope.iter().any(|s| s == "USER") {
+            continue;
+        }
+        let Ok(re) = regex::Regex::new(&r.find_regex) else {
+            tracing::warn!("invalid assistant findRegex: {:?}", r.find_regex);
+            continue;
+        };
+        // replace_all 的替换串非法（未知分组）时返回 Err，保持原文
+        acc = re.replace_all(&acc, r.replace_string.as_str()).into_owned();
+    }
+    acc
+}
+
+// ---------------------------------------------------------------------------
 // ChatTurnContext / buildStep
 // ---------------------------------------------------------------------------
 
 /// 一轮对话的请求上下文（ChatTurnContext 的 beta 版：无 memories/workspace/tools）
+#[derive(Debug, Clone)]
 pub struct ChatTurn {
     pub assistant: AssistantView,
     pub model: ModelInfo,

@@ -102,3 +102,32 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - 零变更周期绝不写 manifest（LiveSync 协议不变）。
 - 迁移/落盘操作先写临时文件再 rename。
 - 每个端点实现必须带 fixture 对拍测试，禁止「看着 Kotlin 写的」。
+
+## M4 chat.rs 断点存档（2026-12-02 深夜，下次开工直接照此续）
+
+工作树状态：`chat.rs` 新文件未 commit（编译未过），支撑改动（settings std Mutex / session Job done 信号 / request preset+regex / db save_conversation+in_memory / Cargo.toml regex 依赖 / lw-server snapshot 去 await）都已完成且 session.rs 已验证语法干净。
+
+明天清错误（全在 chat.rs，都是机械修）：
+1. `dispatch_inbox` 改 `self: &Arc<Self>` 后，12 个 `&self` 方法里的 `self.dispatch_inbox(...)` 调用要经 `self.clone()` 或把调用方方法改 `self: &Arc<Self>`（这些入口本来就是 `&self` 收 Arc 的 ChatServiceRef，直接 `self: Arc<Self>` 最顺）。new() 里 on_slot_cleared 回调是 `&Session`，要 upgrade 出 session Arc（`manager.get(&session.id)` 比对 ptr）。
+2. `spawn_background` 闭包第二参 `&mut this` → `this.clone()`（Fut 的 this 需 ChatServiceRef）。
+3. `regenerate_at_message`/`handle_tool_approval` 里 `self.spawn_job(session, ...)`：session 被 move 进 body，前面调用要 `&session` 或 clone 一份进去。
+4. `run_turn` 事件循环里 `run_result` 被 `drop(run_result)`/后续 `.err()` 双重使用 → 一次性取出 error 文本再 drop。
+5. `update_title`：`title.clone()` 已 move 后 persist 又用 `title` → persist 用 `updated.title`。
+6. `delete_conversations_of_assistant`：`list_conversations` 返回 `Vec<ConversationRow>`（无 .base 包装，`.base.id` → `.id`）；`for id in ids` 的 `ids: Vec<String>` 报错说明上面 map 返回类型被推坏，先修 .base。
+7. `update_chat_config`：`next.config.insert()` 可变借用与随后 `&next` 不可变借用冲突 → config 先 clone 出 `mut config`，apply 完 `next.config = Some(config)`，builtInSearch 重算用 clone 前的 next。
+
+## 去向：Longwave Station 架构决策（2026-12-02 与用户对齐，M6+ 重定义的依据）
+
+两种产品形态：**LW only**（纯本地，无账号）/ **LW 终端**（连用户自建的 Longwave Station）。
+
+- **Station = 用户自建**（NAS/家里 PC 跑一个 longwave-server 实例），不是官方云。
+- **对话与联网搜索 = station 纯代理**：终端把生成/搜索请求发给 station，station 用账号内保存的 provider 配置调上游并转发流。终端形态下可以不持有 API key。
+- **同步范围 = 设置树 + 会话/消息**（账号内全设备）。设置类里主题配色特殊：本地默认、可选择同步。语音识别恒终端本地运行。
+- **备份**：LW only 只有本地备份+提醒（WebDAV 不可用）；LW 终端的 WebDAV **路径仅限 station**，可手动关闭，无账密选项（账号体系自带认证），有"备份内容"（=《LW终端》表列的功能项）与"同步间隔"选项。
+- **模式切换**：only → 终端要填 station 账密并自动同步；终端 → only 后不再同步，本地留一份。
+
+对代码的预测影响（明天再细推）：
+- lw-ai `AiProvider` 加一个 station 代理实现即可（走 HTTP 转发，agent 循环不动）；search 同理走代理。
+- 新层大概率独立 crate（身份/发现/路由代理/设备同步），不塞 lw-core；M6 原 LiveSync(WebDAV) 定义按上表重写。
+- settings 树整包快照+广播、conversation blob 存盘——这两个 M1~M4 的决定正好是同步的 source of truth，不用返工。
+
