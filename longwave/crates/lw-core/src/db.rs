@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 
 /// schema 版本，写入 PRAGMA user_version
 pub const SCHEMA_VERSION: i32 = 1;
@@ -81,6 +81,23 @@ pub struct FolderRow {
     pub name: String,
     pub sort_index: i32,
     pub created_at: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConversationFull {
+    pub base: ConversationRow,
+    /// ConversationConfig 的 JSON blob（kotlinx 形态，原样存取）
+    pub config: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct NodeRow {
+    pub id: String,
+    pub conversation_id: String,
+    pub node_index: i32,
+    pub select_index: i32,
+    /// List<UIMessage> 的 JSON blob
+    pub messages: String,
 }
 
 impl Db {
@@ -204,5 +221,150 @@ impl Db {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn get_conversation(&self, id: &str) -> Result<Option<ConversationFull>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, assistant_id, title, is_pinned, folder_id, created_at, updated_at, config \
+             FROM conversation WHERE id = ?1",
+        )?;
+        let mut row = stmt.query_map([id], |r| {
+            Ok(ConversationFull {
+                base: ConversationRow {
+                    id: r.get(0)?,
+                    assistant_id: r.get(1)?,
+                    title: r.get(2)?,
+                    is_pinned: r.get::<_, i64>(3)? != 0,
+                    folder_id: r.get(4)?,
+                    created_at: r.get(5)?,
+                    updated_at: r.get(6)?,
+                },
+                config: r.get(7)?,
+            })
+        })?;
+        Ok(row.next().transpose()?)
+    }
+
+    pub fn insert_conversation(&self, row: &ConversationFull) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute(
+                "INSERT INTO conversation (id, assistant_id, title, is_pinned, folder_id, created_at, updated_at, config) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    row.base.id,
+                    row.base.assistant_id,
+                    row.base.title,
+                    row.base.is_pinned as i64,
+                    row.base.folder_id,
+                    row.base.created_at,
+                    row.base.updated_at,
+                    row.config
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn update_conversation_meta(
+        &self,
+        id: &str,
+        title: Option<&str>,
+        is_pinned: Option<bool>,
+        folder_id: Option<Option<&str>>,
+        updated_at: i64,
+    ) -> Result<()> {
+        self.in_tx(|tx| {
+            if let Some(v) = title {
+                tx.execute("UPDATE conversation SET title = ?1, updated_at = ?2 WHERE id = ?3", params![v, updated_at, id])?;
+            }
+            if let Some(v) = is_pinned {
+                tx.execute("UPDATE conversation SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3", params![v as i64, updated_at, id])?;
+            }
+            if let Some(v) = folder_id {
+                tx.execute("UPDATE conversation SET folder_id = ?1, updated_at = ?2 WHERE id = ?3", params![v, updated_at, id])?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn update_conversation_config(&self, id: &str, config: &str, updated_at: i64) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute(
+                "UPDATE conversation SET config = ?1, updated_at = ?2 WHERE id = ?3",
+                params![config, updated_at, id],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_conversation(&self, id: &str) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("DELETE FROM conversation WHERE id = ?1", [id])?;
+            Ok(())
+        })
+    }
+
+    /// 按 node_index 升序读出整棵节点列表
+    pub fn load_nodes(&self, conversation_id: &str) -> Result<Vec<NodeRow>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, conversation_id, node_index, select_index, messages \
+             FROM message_node WHERE conversation_id = ?1 ORDER BY node_index ASC",
+        )?;
+        let rows = stmt.query_map([conversation_id], |r| {
+            Ok(NodeRow {
+                id: r.get(0)?,
+                conversation_id: r.get(1)?,
+                node_index: r.get(2)?,
+                select_index: r.get(3)?,
+                messages: r.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// flush 落盘：整棵节点列表 delete + reinsert（对齐 Kotlin 会话 flush 语义，
+    /// 避免逐条 upsert 漏删）
+    pub fn save_nodes(&self, conversation_id: &str, nodes: &[NodeRow]) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("DELETE FROM message_node WHERE conversation_id = ?1", [conversation_id])?;
+            for node in nodes {
+                tx.execute(
+                    "INSERT INTO message_node (id, conversation_id, node_index, select_index, messages) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![node.id, node.conversation_id, node.node_index, node.select_index, node.messages],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn insert_folder(&self, row: &FolderRow) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute(
+                "INSERT OR REPLACE INTO folder (id, assistant_id, name, sort_index, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![row.id, row.assistant_id, row.name, row.sort_index, row.created_at],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn update_folder(&self, id: &str, name: &str, sort_index: i32) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute(
+                "UPDATE folder SET name = ?1, sort_index = ?2 WHERE id = ?3",
+                params![name, sort_index, id],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_folder(&self, id: &str) -> Result<()> {
+        self.in_tx(|tx| {
+            // Kotlin：删文件夹只把里面的会话置回未归档，不删会话
+            tx.execute("UPDATE conversation SET folder_id = NULL WHERE folder_id = ?1", [id])?;
+            tx.execute("DELETE FROM folder WHERE id = ?1", [id])?;
+            Ok(())
+        })
     }
 }

@@ -92,6 +92,8 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 3. ~~provider/openai/（含非流式 generateText + AiProvider 接线）~~ ✅
 4. ~~agent/（AgentLoop/AgentHooks/withRetry/AgentTool）~~ ✅ 要点：finishGeneration 语义=Finished 事件恒最后发；StreamChunkHandlingException 等价 = AgentError::Handling 永不重试；每步 withStepStats 从本步清零重累加；审批 Pending 保序去重；Denied 输出 `{"error":"Tool execution denied by user. Reason: ..."}`；空输出 → `(no output)`；finishedAt=LocalDateTime、tool startedAt/finishedAt=Instant。
 5. lw-core：schema v1 扩列（suggestions/custom_system_prompt/mode_injection_ids/lorebook_ids/workspace_cwd，v1 未发布直接改 DDL）+ Conversation 域模型（upsertMessage/selectBranch/fork）+ session 管理器 + ChatService 最小集 + ChatRequestFactory（Placeholder+expandNotices）+ title 生成。
+   - **已开工（2026-12-01）**：db.rs 已加 `ConversationFull{base,config}`/`NodeRow` + 会话 CRUD（get/insert/update_meta(partial)/update_config/delete）+ `load_nodes`（node_index 升序）+ `save_nodes`（整棵 delete+reinsert）+ folder CRUD（删 folder 只把会话置回未归档）。DDL 暂不扩列：导入器确认 Room 把这些字段全塞在 `conversation.config` blob，等 ConversationConfig 规格定 blob 形状即可。
+   - 规格提取靠直接读 Kotlin 源（上次派的两个 explore 子代理被中断取消，下次自己读：Conversation.kt / ConversationConfig.kt / ConversationFork.kt / ConversationDiff.kt / ConversationSession.kt / ChatService.kt / ChatRequestFactory.kt）。
 6. lw-server：ConversationRoutes 20 端点 + /stream SSE + 对拍测试。
 7. 冒烟 → commit → **不停顿，直接 src-tauri 净新建**。
 
