@@ -1,11 +1,28 @@
 # 长波电台（Longwave Station）
 
 > **仓库现状（2026-12-02）**：本项目已更名为「长波」，与 RikkaHub 无隶属关系（D1）。
-> - **产品实现**：Rust 版 `crates/station-server`，按 [STATION_PLAN.md](STATION_PLAN.md) S0–S5 推进；S0 已完成。
-> - **参照实现**：Kotlin 版 `sync-server/`，仅作 WebDAV 数据面移植参照与测试来源，S1 完成后删除（D6）。
+> - **产品实现**：Rust 版 `crates/station-server`，按 [STATION_PLAN.md](STATION_PLAN.md) S0–S5 推进；S0/S1 已完成。
+> - **参照实现**：Kotlin 版 `sync-server/`，仅作 WebDAV 数据面移植参照与测试来源；S1 黑盒对拍全绿后打 tag 留档并删除（D6）。
 > - **共享给终端线**：开发日志 `D:\dev\LONGWAVE_STATION_LOG.md`、接口契约 `D:\dev\LONGWAVE_STATION_API.md`。
 >
-> 下文为 Kotlin 参照实现的部署文档，用于对照行为；新部署以 Rust 版为准（S1 起逐步提供）。
+> 下文为 Kotlin 参照实现的部署文档，用于对照行为；新部署以 Rust 版为准（见下方「Rust 版快速开始」）。
+
+## Rust 版快速开始（S1）
+
+```bat
+cargo build --release
+target\release\LongwaveStation.exe --admin rikka:your-strong-pass
+```
+
+- 配置：`station.json`（不存在则用内置默认值；示例见 `station.example.json`），
+  默认端口 `19080`、WebDAV 挂载 `/dav`、管理端挂载 `/admin`。
+- 探活：`GET /healthz` → `ok <version>`。
+- WebDAV：`http://<host>:19080/dav`，认证二选一：
+  - Basic：`--admin name:pass` / `--user name:pass` 建号；
+  - Bearer：`--token user:token` 引导（落盘只存 sha256，可吊销）。
+- 已实现：OPTIONS / GET / HEAD / PUT / DELETE / MKCOL / PROPFIND / MOVE、
+  per-user 隔离、强 ETag + 条件写、单区间 Range、访问日志（JSONL）。
+- 管理 WebUI/API 与打包在 S2；AI 代理 `/v1` 在 S3。
 
 ## Kotlin 参照实现：RikkaHub Sync Server（rikkahub-sync）
 

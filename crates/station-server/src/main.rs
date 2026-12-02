@@ -1,22 +1,18 @@
-//! 长波电台（Longwave Station）服务端。
-//!
-//! S0 骨架：配置加载（station.json + CLI 覆盖）+ `/healthz` 探活。
-//! 后续里程碑：
-//!   S1 WebDAV 数据面（LIVE_SYNC_PROTOCOL.md）
-//!   S2 管理 API + WebUI + 数据搬迁 + 打包
-//!   S3 AI 代理（/v1：chat 归一化流 + providers CRUD + search）
-//!
-//! 决策记录见 STATION_PLAN.md §0.5（D1–D15）。
+//! LongwaveStation 启动入口：配置加载（`station.json` + CLI 覆盖）+ 双栈监听。
 
-use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
-use axum::{Router, routing::get};
 use clap::Parser;
-use serde::{Deserialize, Serialize};
 use socket2::{Domain, Protocol, Socket, Type};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+use station_server::access_log::SyncAccessLog;
+use station_server::config::{StationConfig, normalize_mount};
+use station_server::dav::DavService;
+use station_server::storage::StorageRoot;
+use station_server::tokens::TokenStore;
+use station_server::users::UserStore;
+use station_server::{AppState, VERSION};
 
 #[derive(Debug, Parser)]
 #[command(name = "LongwaveStation", version, about = "Longwave Station server")]
@@ -36,111 +32,68 @@ struct Cli {
     admin_mount: Option<String>,
     #[arg(long = "users-file")]
     users_file: Option<String>,
+    #[arg(long = "tokens-file")]
+    tokens_file: Option<String>,
     #[arg(long = "log-file")]
     log_file: Option<String>,
     /// 引导管理员 name:pass（可重复，幂等）
     #[arg(long = "admin")]
     admin: Vec<String>,
-    /// 引导普通用户 name:pass（可重复）
+    /// 引导普通用户 name:pass（可重复，幂等）
     #[arg(long = "user")]
     user: Vec<String>,
+    /// 引导终端 Bearer token user:token（可重复；落盘只存 sha256）
+    #[arg(long = "token")]
+    token: Vec<String>,
 }
 
-/// 与 Kotlin 参照实现同形（camelCase），方便存量数据目录迁移（D1/D14）。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct StationConfig {
-    /// '::' = 双栈单监听；无 IPv6 栈时降级 0.0.0.0
-    host: String,
-    port: u16,
-    /// WebDAV 存储根；per-user 隔离为 <root>/<username>/
-    root: String,
-    /// WebDAV 挂载前缀
-    mount: String,
-    /// 管理端挂载前缀
-    admin_mount: String,
-    users_file: String,
-    log_file: String,
-    /// 明文仅作迁移引导（S1 起 bcrypt 落盘 users.json）
-    users: BTreeMap<String, String>,
-    admin_user: String,
-    admin_password: String,
-}
-
-impl Default for StationConfig {
-    fn default() -> Self {
-        Self {
-            host: "::".into(),
-            port: 19080,
-            root: "webdav-data".into(),
-            mount: "/dav".into(),
-            admin_mount: "/admin".into(),
-            users_file: "users.json".into(),
-            log_file: String::new(),
-            users: BTreeMap::new(),
-            admin_user: String::new(),
-            admin_password: String::new(),
+impl Cli {
+    fn apply(mut self, cfg: &mut StationConfig) -> anyhow::Result<()> {
+        if let Some(v) = self.host.take() {
+            cfg.host = v;
         }
+        if let Some(v) = self.port.take() {
+            cfg.port = v;
+        }
+        if let Some(v) = self.root.take() {
+            cfg.root = v;
+        }
+        if let Some(v) = self.mount.take() {
+            cfg.mount = normalize_mount(&v);
+        }
+        if let Some(v) = self.admin_mount.take() {
+            cfg.admin_mount = normalize_mount(&v);
+        }
+        if let Some(v) = self.users_file.take() {
+            cfg.users_file = v;
+        }
+        if let Some(v) = self.tokens_file.take() {
+            cfg.tokens_file = v;
+        }
+        if let Some(v) = self.log_file.take() {
+            cfg.log_file = v;
+        }
+        for spec in self.admin {
+            let (name, pass) = split_credential(&spec, "--admin")?;
+            cfg.admin_user = name;
+            cfg.admin_password = pass;
+        }
+        for spec in self.user {
+            let (name, pass) = split_credential(&spec, "--user")?;
+            cfg.users.insert(name, pass);
+        }
+        for spec in self.token {
+            let (user, token) = split_credential(&spec, "--token")?;
+            cfg.tokens.insert(user, token);
+        }
+        Ok(())
     }
 }
 
-impl StationConfig {
-    fn load(path: &str) -> anyhow::Result<Self> {
-        let file = std::path::Path::new(path);
-        if !file.is_file() {
-            return Ok(Self::default());
-        }
-        let text = std::fs::read_to_string(file)?;
-        Ok(serde_json::from_str(&text)?)
-    }
-
-    fn apply_cli(mut self, cli: &Cli) -> anyhow::Result<Self> {
-        if let Some(v) = &cli.host {
-            self.host = v.clone();
-        }
-        if let Some(v) = cli.port {
-            self.port = v;
-        }
-        if let Some(v) = &cli.root {
-            self.root = v.clone();
-        }
-        if let Some(v) = &cli.mount {
-            self.mount = normalize_mount(v);
-        }
-        if let Some(v) = &cli.admin_mount {
-            self.admin_mount = normalize_mount(v);
-        }
-        if let Some(v) = &cli.users_file {
-            self.users_file = v.clone();
-        }
-        if let Some(v) = &cli.log_file {
-            self.log_file = v.clone();
-        }
-        for spec in &cli.admin {
-            let (name, pass) = split_credential(spec)?;
-            self.admin_user = name;
-            self.admin_password = pass;
-        }
-        for spec in &cli.user {
-            let (name, pass) = split_credential(spec)?;
-            self.users.insert(name, pass);
-        }
-        Ok(self)
-    }
-}
-
-fn normalize_mount(v: &str) -> String {
-    if v.starts_with('/') {
-        v.to_string()
-    } else {
-        format!("/{v}")
-    }
-}
-
-fn split_credential(spec: &str) -> anyhow::Result<(String, String)> {
+fn split_credential(spec: &str, flag: &str) -> anyhow::Result<(String, String)> {
     match spec.split_once(':') {
         Some((name, pass)) if !name.is_empty() => Ok((name.to_string(), pass.to_string())),
-        _ => anyhow::bail!("bad credential '{spec}' (want name:pass)"),
+        _ => anyhow::bail!("bad {flag} value '{spec}' (want name:value)"),
     }
 }
 
@@ -155,14 +108,10 @@ fn bind_addr(host: &str, port: u16) -> anyhow::Result<SocketAddr> {
         .map_err(|e| anyhow::anyhow!("invalid bind address '{text}': {e}"))
 }
 
-async fn healthz() -> String {
-    format!("ok {VERSION}")
-}
-
 /// 绑定监听 socket。
 ///
 /// `::` 需要显式 `IPV6_V6ONLY=0`：Windows 默认开启 V6ONLY，tokio 直接 bind 会变成
-/// 只收 IPv6（127.0.0.1 连不上）。关闭后一个 socket 同时收 IPv4+IPv6（对齐 D 计划）。
+/// 只收 IPv6（127.0.0.1 连不上）。关闭后一个 socket 同时收 IPv4+IPv6。
 fn make_listener(host: &str, port: u16) -> anyhow::Result<std::net::TcpListener> {
     let addr = bind_addr(host, port)?;
     let domain = if addr.is_ipv6() {
@@ -181,6 +130,74 @@ fn make_listener(host: &str, port: u16) -> anyhow::Result<std::net::TcpListener>
     Ok(socket.into())
 }
 
+fn bootstrap(cfg: &StationConfig) -> anyhow::Result<AppState> {
+    std::fs::create_dir_all(&cfg.root)?;
+
+    let store = Arc::new(UserStore::load(&cfg.users_file)?);
+    if store.import_plaintext(&cfg.users)? {
+        tracing::info!(
+            "migrated plaintext users from config into {} (bcrypt)",
+            cfg.users_file
+        );
+    }
+    if !cfg.admin_user.is_empty()
+        && !cfg.admin_password.is_empty()
+        && store.get(&cfg.admin_user).is_none()
+    {
+        store.upsert(&cfg.admin_user, &cfg.admin_password, true)?;
+        tracing::info!("bootstrapped admin user '{}'", cfg.admin_user);
+    }
+
+    let tokens = Arc::new(TokenStore::load(&cfg.tokens_file)?);
+    if tokens.import_plaintext(&cfg.tokens)? {
+        tracing::info!(
+            "migrated plaintext tokens from config into {} (sha256)",
+            cfg.tokens_file
+        );
+    }
+
+    let access_log = Arc::new(SyncAccessLog::new(&cfg.log_file));
+    let storage = Arc::new(StorageRoot::new(&cfg.root));
+    let dav = Arc::new(DavService::new(
+        cfg.normalized_mount(),
+        store.clone(),
+        tokens,
+        access_log,
+        storage,
+    ));
+
+    tracing::info!("version   : {VERSION}");
+    tracing::info!("root      : {}", cfg.root);
+    tracing::info!("mount     : {}", cfg.normalized_mount());
+    tracing::info!("admin     : {}", cfg.normalized_admin_mount());
+    tracing::info!("users     : {}", describe_users(&store));
+    if store.is_empty() {
+        tracing::warn!(
+            "no users configured; use --admin name:pass or station.json adminUser/adminPassword"
+        );
+    }
+
+    Ok(AppState { dav })
+}
+
+fn describe_users(store: &UserStore) -> String {
+    if store.is_empty() {
+        return "<none - open access, debug only>".into();
+    }
+    store
+        .list()
+        .iter()
+        .map(|u| {
+            if u.admin {
+                format!("{}(admin)", u.name)
+            } else {
+                u.name.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -191,7 +208,11 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = Cli::parse();
-    let cfg = StationConfig::load(&cli.config)?.apply_cli(&cli)?;
+    let mut cfg = StationConfig::load(&cli.config)?;
+    cli.apply(&mut cfg)?;
+    cfg.validate()?;
+
+    let state = bootstrap(&cfg)?;
 
     let (listener, actual_host) = match make_listener(&cfg.host, cfg.port) {
         Ok(l) => (l, cfg.host.clone()),
@@ -203,26 +224,22 @@ async fn main() -> anyhow::Result<()> {
     };
     let listener = tokio::net::TcpListener::from_std(listener)?;
 
-    tracing::info!("version   : {VERSION}");
-    tracing::info!("root      : {}", cfg.root);
-    tracing::info!("mount     : {}", cfg.mount);
-    tracing::info!("admin     : {}", cfg.admin_mount);
-    tracing::info!(
-        "users     : {}",
-        if cfg.users.is_empty() && cfg.admin_user.is_empty() {
-            "<none - open access, debug only>".to_string()
-        } else {
-            cfg.users.keys().cloned().collect::<Vec<_>>().join(", ")
-        }
-    );
+    if state.dav.mount().is_empty() {
+        anyhow::bail!("mount must be non-empty");
+    }
 
-    let app = Router::new().route("/healthz", get(healthz));
     let stack = if actual_host.contains(':') {
         "dual-stack"
     } else {
         "IPv4"
     };
-    tracing::info!("listening : {stack} http://{actual_host}:{}", cfg.port);
+    tracing::info!(
+        "listening : {stack} http://{actual_host}:{}{}",
+        cfg.port,
+        cfg.normalized_mount()
+    );
+
+    let app = station_server::app(state);
     axum::serve(listener, app).await?;
     Ok(())
 }

@@ -5,8 +5,10 @@
   "mount": "/dav",
   "adminMount": "/admin",
   "usersFile": "users.json",
+  "tokensFile": "tokens.json",
   "logFile": "",
   "users": {},
+  "tokens": {},
   "adminUser": "",
   "adminPassword": ""
 }

@@ -3,9 +3,12 @@ build/
 .gradle/
 *.class
 
-# 运行期数据（WebDAV 内容 / 用户哈希 / 日志）
+# 运行期数据（WebDAV 内容 / 用户哈希 / token / 日志 / 本地配置）
 webdav-data/
 users.json
+tokens.json
+station.json
+access.log
 *.syncsrv-tmp
 
 # IDE

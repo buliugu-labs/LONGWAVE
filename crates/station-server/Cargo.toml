@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "station_server"
+path = "src/lib.rs"
+
 [[bin]]
 name = "LongwaveStation"
 path = "src/main.rs"
@@ -11,10 +15,30 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 axum = "0.8"
+base64 = "0.22"
+bcrypt = "0.17"
 clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+hex = "0.4"
+httpdate = "1"
+percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 socket2 = "0.6"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+tokio = { version = "1", features = [
+    "macros",
+    "rt-multi-thread",
+    "net",
+    "fs",
+    "io-util",
+    "sync",
+] }
+tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

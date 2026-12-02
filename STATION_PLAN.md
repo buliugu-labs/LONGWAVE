@@ -137,7 +137,7 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 | 阶段 | 内容 | 验收 | 依赖 |
 |---|---|---|---|
 | **S0** ✅ | 立仓库：git init + 现状提交 + Cargo workspace + CI(cargo test) + .gitignore | 骨架编译过（2026-12-02 完成：fmt/clippy/test 全绿，v4/v6 冒烟通过） | 无 |
-| **S1** | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
+| **S1** ✅ | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
 | **S2** | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动 | S1 |
 | **S3** | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用 | S0（可与 S1/S2 并行，longwave M6 前置） |
 | **S4** | 部署文档（NAS/VPS/frp 场景）+ 管理界面"AI 账号"页 | 新手照文档 30 分钟自建电台 | S1-S3 |
@@ -147,8 +147,16 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 双线节奏建议：longwave M4→M5 推进期间，station 只能推 S1/S2（纯移植不碰 longwave 代码）；
 S3 等 longwave M6 开工时一起冻协议（终端侧 StationProvider 是它的一半）。
 
-进度：**S0 已完成（2026-12-02）**；S1 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
+进度：**S0/S1 已完成（2026-12-02）**；S2 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
 接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（共享给终端线）。
+
+S1 实现备注（2026-12-02）：
+- Rust 模块：`users.rs`（bcrypt + users.json 兼容）、`tokens.rs`（sha256 Bearer，可吊销）、
+  `storage.rs`（可切换数据根 + 迁移/回滚）、`access_log.rs`（环形缓冲 + JSONL）、`dav.rs`（八方法）。
+- 测试：Rust 30 项（12 单元 + 16 DAV 黑盒 + 2 存量兼容）全绿；Kotlin 参照 26 项 `--rerun-tasks` 全绿。
+- 真机冒烟：Basic/Bearer、MKCOL/PUT/MOVE/PROPFIND、401、bcrypt 落盘、token 不落明文。
+- 提前落地 D9 的 Bearer 存储（`tokens.json`，`--token user:token` 引导），管理端签发/吊销留 S2。
+- 真机 e2e 等长波接收器 M6；S1 后按 D6 打 tag `kotlin-reference-s1` 留档，Kotlin 代码退场。
 
 ## 8. 决策状态
 
