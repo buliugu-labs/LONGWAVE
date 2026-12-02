@@ -153,14 +153,24 @@ struct AgentLoop {
 }
 
 impl AgentLoop {
-    fn new(request: AgentRequest, hooks: Arc<dyn AgentHooks>, events: mpsc::UnboundedSender<AgentEvent>) -> Self {
+    fn new(
+        request: AgentRequest,
+        hooks: Arc<dyn AgentHooks>,
+        events: mpsc::UnboundedSender<AgentEvent>,
+    ) -> Self {
         let mut request = request;
         let message = match request.messages.last() {
             Some(m) if m.role == MessageRole::Assistant => Some(request.messages.pop().unwrap()),
             _ => None,
         };
         let history = std::mem::take(&mut request.messages);
-        Self { request, hooks, events, history, message }
+        Self {
+            request,
+            hooks,
+            events,
+            history,
+            message,
+        }
     }
 
     async fn run(&mut self) -> Result<(), AgentError> {
@@ -186,7 +196,10 @@ impl AgentLoop {
             }
             // 只在刚执行完工具时问：暂停后再运行不会立刻又暂停
             if tools_executed {
-                let msg = self.message.clone().expect("message is Some after tool execution");
+                let msg = self
+                    .message
+                    .clone()
+                    .expect("message is Some after tool execution");
                 if self.hooks.should_pause(&msg).await {
                     return self.finish(AgentFinishReason::Paused);
                 }
@@ -245,7 +258,12 @@ impl AgentLoop {
         let step = self.hooks.prepare_step(step_messages).await?;
         let mut params = step.params;
         // 声明给模型的工具和能执行的工具始终是同一份
-        params.tools = self.request.tools.iter().map(|t| to_ai_tool(t.as_ref())).collect();
+        params.tools = self
+            .request
+            .tools
+            .iter()
+            .map(|t| to_ai_tool(t.as_ref()))
+            .collect();
         // 只带着追加内容创建的消息还没有模型 id
         let base = match current {
             Some(mut m) => {
@@ -254,13 +272,17 @@ impl AgentLoop {
                 }
                 m
             }
-            None => UIMessage::builder(MessageRole::Assistant).model_id_opt(Some(params.model.id.clone())).build(),
+            None => UIMessage::builder(MessageRole::Assistant)
+                .model_id_opt(Some(params.model.id.clone()))
+                .build(),
         };
         let new_parts_from = base.parts.len();
         let generated = if self.request.stream {
-            self.stream_step(step.messages, params, &base, new_parts_from).await?
+            self.stream_step(step.messages, params, &base, new_parts_from)
+                .await?
         } else {
-            self.generate_step_once(step.messages, params, &base, new_parts_from).await?
+            self.generate_step_once(step.messages, params, &base, new_parts_from)
+                .await?
         };
         let mut final_msg = self.hooks.finish_step(generated, new_parts_from).await;
         final_msg.finished_at = Some(time::kotlinx_local_now());
@@ -330,13 +352,17 @@ impl AgentLoop {
                     let mut holder = vec![attempt];
                     handler.handle(&mut holder, chunk);
                     attempt = holder.pop().expect("handler keeps the message");
-                    let elapsed = first_chunk_at.map(|t| t.elapsed().as_millis() as i64).unwrap_or(0);
+                    let elapsed = first_chunk_at
+                        .map(|t| t.elapsed().as_millis() as i64)
+                        .unwrap_or(0);
                     let mut stats = attempt.clone();
                     with_step_stats(&mut stats, &base_owned, elapsed);
                     let previewed = hooks.preview_step(stats, new_parts_from).await;
                     let _ = events.send(AgentEvent::MessageUpdated(previewed));
                 }
-                let elapsed = first_chunk_at.map(|t| t.elapsed().as_millis() as i64).unwrap_or(0);
+                let elapsed = first_chunk_at
+                    .map(|t| t.elapsed().as_millis() as i64)
+                    .unwrap_or(0);
                 Ok((attempt, elapsed))
             }
         })
@@ -368,7 +394,10 @@ impl AgentLoop {
             let params = params.clone();
             async move {
                 let start = Instant::now();
-                let result = provider.generate_text(&config, &messages, &params).await.map_err(AgentError::Provider)?;
+                let result = provider
+                    .generate_text(&config, &messages, &params)
+                    .await
+                    .map_err(AgentError::Provider)?;
                 Ok((result, start.elapsed().as_millis() as i64))
             }
         })
@@ -383,7 +412,10 @@ impl AgentLoop {
         generated.usage = result.usage;
         let mut generated = crate::ui::message::finish_reasoning(&generated);
         with_step_stats(&mut generated, base, request_time_ms);
-        let previewed = self.hooks.preview_step(generated.clone(), new_parts_from).await;
+        let previewed = self
+            .hooks
+            .preview_step(generated.clone(), new_parts_from)
+            .await;
         let _ = self.events.send(AgentEvent::MessageUpdated(previewed));
         Ok(generated)
     }
@@ -401,11 +433,19 @@ impl AgentLoop {
             .collect();
         for tool in tools {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
-            let runs = matches!(tool.approval_state(), Some(ToolApprovalState::Auto | ToolApprovalState::Approved));
+            let runs = matches!(
+                tool.approval_state(),
+                Some(ToolApprovalState::Auto | ToolApprovalState::Approved)
+            );
             let id = tool.tool_call_id().unwrap_or_default().to_string();
             if runs {
                 self.update_tool(&id, |t| {
-                    if let UIMessagePart::Tool { started_at, finished_at, .. } = t {
+                    if let UIMessagePart::Tool {
+                        started_at,
+                        finished_at,
+                        ..
+                    } = t
+                    {
                         *started_at = Some(time::kotlinx_instant_now());
                         *finished_at = None;
                     }
@@ -413,7 +453,12 @@ impl AgentLoop {
             }
             let output = self.execute_tool(&tool).await;
             self.update_tool(&id, move |t| {
-                if let UIMessagePart::Tool { output: slot, finished_at, .. } = t {
+                if let UIMessagePart::Tool {
+                    output: slot,
+                    finished_at,
+                    ..
+                } = t
+                {
                     *slot = output.clone();
                     if runs {
                         *finished_at = Some(time::kotlinx_instant_now());
@@ -424,7 +469,11 @@ impl AgentLoop {
         Ok(())
     }
 
-    fn update_tool(&mut self, tool_call_id: &str, transform: impl Fn(&mut UIMessagePart)) -> Result<(), AgentError> {
+    fn update_tool(
+        &mut self,
+        tool_call_id: &str,
+        transform: impl Fn(&mut UIMessagePart),
+    ) -> Result<(), AgentError> {
         let mut current = self.message.clone().expect("checked by caller");
         for part in &mut current.parts {
             if part.tool_call_id() == Some(tool_call_id) {
@@ -437,11 +486,17 @@ impl AgentLoop {
     async fn execute_tool(&self, tool: &UIMessagePart) -> Vec<UIMessagePart> {
         match tool.approval_state().cloned() {
             Some(ToolApprovalState::Denied { reason }) => {
-                let reason = if reason.trim().is_empty() { "No reason provided".to_string() } else { reason };
+                let reason = if reason.trim().is_empty() {
+                    "No reason provided".to_string()
+                } else {
+                    reason
+                };
                 error_output(format!("Tool execution denied by user. Reason: {reason}"))
             }
             Some(ToolApprovalState::Answered { answer }) => vec![UIMessagePart::text(answer)],
-            Some(ToolApprovalState::Auto) | Some(ToolApprovalState::Approved) => self.run_tool(tool).await,
+            Some(ToolApprovalState::Auto) | Some(ToolApprovalState::Approved) => {
+                self.run_tool(tool).await
+            }
             Some(ToolApprovalState::Pending) => {
                 // 理论上不可达：request_approvals 已在有 Pending 时退出循环
                 let id = tool.tool_call_id().unwrap_or_default();
@@ -452,15 +507,28 @@ impl AgentLoop {
     }
 
     async fn run_tool(&self, tool: &UIMessagePart) -> Vec<UIMessagePart> {
-        let UIMessagePart::Tool { tool_name, input, .. } = tool else { return Vec::new() };
-        let Some(definition) = self.find_tool(tool_name) else {
-            return error_output(format!("[ToolNotFoundException] Tool {tool_name} not found\n"));
+        let UIMessagePart::Tool {
+            tool_name, input, ..
+        } = tool
+        else {
+            return Vec::new();
         };
-        let src = if input.trim().is_empty() { "{}" } else { input.as_str() };
+        let Some(definition) = self.find_tool(tool_name) else {
+            return error_output(format!(
+                "[ToolNotFoundException] Tool {tool_name} not found\n"
+            ));
+        };
+        let src = if input.trim().is_empty() {
+            "{}"
+        } else {
+            input.as_str()
+        };
         let args = match serde_json::from_str::<serde_json::Value>(src) {
             Ok(v) => v,
             Err(e) => {
-                return error_output(format!("[InvalidToolArgsException] Invalid tool arguments JSON for {tool_name}: {e}\n"));
+                return error_output(format!(
+                    "[InvalidToolArgsException] Invalid tool arguments JSON for {tool_name}: {e}\n"
+                ));
             }
         };
         match definition.execute(args).await {
@@ -477,17 +545,23 @@ impl AgentLoop {
 
     fn update(&mut self, updated: UIMessage) -> Result<(), AgentError> {
         self.message = Some(updated.clone());
-        self.events.send(AgentEvent::MessageUpdated(updated)).map_err(|_| AgentError::Internal("event receiver dropped (cancelled)".into()))
+        self.events
+            .send(AgentEvent::MessageUpdated(updated))
+            .map_err(|_| AgentError::Internal("event receiver dropped (cancelled)".into()))
     }
 
     fn finish(&mut self, reason: AgentFinishReason) -> Result<(), AgentError> {
         let message = self.message.clone().expect("finish requires message");
-        self.events.send(AgentEvent::Finished(message, reason)).map_err(|_| AgentError::Internal("event receiver dropped (cancelled)".into()))
+        self.events
+            .send(AgentEvent::Finished(message, reason))
+            .map_err(|_| AgentError::Internal("event receiver dropped (cancelled)".into()))
     }
 }
 
 fn error_output(error: String) -> Vec<UIMessagePart> {
-    vec![UIMessagePart::text(serde_json::json!({ "error": error }).to_string())]
+    vec![UIMessagePart::text(
+        serde_json::json!({ "error": error }).to_string(),
+    )]
 }
 
 /// 把本步的 usage 和生成耗时累加到之前步骤的统计上；接收者只带本步的统计
@@ -495,7 +569,10 @@ fn with_step_stats(message: &mut UIMessage, step_base: &UIMessage, step_time_ms:
     message.usage = sum_usage(step_base.usage.as_ref(), message.usage.as_ref());
     message.generation_time_ms = Some(step_base.generation_time_ms.unwrap_or(0) + step_time_ms);
     // 上下文占用只看最后一次请求，usage 是多步累计值；本步没返回 usage 时沿用之前步骤的
-    message.last_usage = message.usage.clone().or_else(|| step_base.last_usage.clone());
+    message.last_usage = message
+        .usage
+        .clone()
+        .or_else(|| step_base.last_usage.clone());
     message.step_count = Some(step_base.step_count.unwrap_or(0) + 1);
 }
 
@@ -510,11 +587,20 @@ fn sum_usage(a: Option<&TokenUsage>, b: Option<&TokenUsage>) -> Option<TokenUsag
 struct NullProvider;
 #[async_trait]
 impl AiProvider for NullProvider {
-    async fn stream_text(&self, _config: &OpenAiConfig, _messages: &[UIMessage], _params: &GenerationParams) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
+    async fn stream_text(
+        &self,
+        _config: &OpenAiConfig,
+        _messages: &[UIMessage],
+        _params: &GenerationParams,
+    ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
         Err(ProviderError::http("NullProvider: no provider configured"))
     }
-    async fn generate_text(&self, _config: &OpenAiConfig, _messages: &[UIMessage], _params: &GenerationParams) -> Result<TextGenerationResult, ProviderError> {
+    async fn generate_text(
+        &self,
+        _config: &OpenAiConfig,
+        _messages: &[UIMessage],
+        _params: &GenerationParams,
+    ) -> Result<TextGenerationResult, ProviderError> {
         Err(ProviderError::http("NullProvider: no provider configured"))
     }
 }
-

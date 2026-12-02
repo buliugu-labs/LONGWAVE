@@ -67,14 +67,18 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
         "SELECT id, conversation_id, node_index, select_index, messages FROM message_node",
     )?;
     let nodes: Vec<(String, String, i64, i64, String)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
         .collect::<rusqlite::Result<_>>()?;
     drop(stmt);
 
-    let mut stmt =
-        legacy.prepare("SELECT id, assistant_id, name, sort_index, create_at FROM conversation_folder")?;
+    let mut stmt = legacy
+        .prepare("SELECT id, assistant_id, name, sort_index, create_at FROM conversation_folder")?;
     let folders: Vec<(String, String, String, i64, i64)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
         .collect::<rusqlite::Result<_>>()?;
     drop(stmt);
 
@@ -107,6 +111,9 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
     stats.conversations = conns.len();
     stats.message_nodes = nodes.len();
     stats.folders = folders.len();
+
+    // 裸 SQL 导入绕开了 save_conversation 的 FTS 增量路径，必须一次性回填
+    target.rebuild_fts()?;
 
     Ok(stats)
 }
@@ -146,12 +153,19 @@ impl LegacyConversation {
             || !lorebook_ids.is_empty()
             || !self.workspace_cwd.is_empty();
         if !has_extra {
-            return if self.config.trim().is_empty() { "{}".to_string() } else { self.config.clone() };
+            return if self.config.trim().is_empty() {
+                "{}".to_string()
+            } else {
+                self.config.clone()
+            };
         }
         let mut map = Map::new();
         map.insert("chatSuggestions".to_string(), Value::Array(suggestions));
         if !self.custom_system_prompt.is_empty() {
-            map.insert("customSystemPrompt".to_string(), Value::String(self.custom_system_prompt.clone()));
+            map.insert(
+                "customSystemPrompt".to_string(),
+                Value::String(self.custom_system_prompt.clone()),
+            );
         }
         if !mode_ids.is_empty() {
             map.insert("modeInjectionIds".to_string(), Value::Array(mode_ids));
@@ -160,7 +174,10 @@ impl LegacyConversation {
             map.insert("lorebookIds".to_string(), Value::Array(lorebook_ids));
         }
         if !self.workspace_cwd.is_empty() {
-            map.insert("workspaceCwd".to_string(), Value::String(self.workspace_cwd.clone()));
+            map.insert(
+                "workspaceCwd".to_string(),
+                Value::String(self.workspace_cwd.clone()),
+            );
         }
         if let Ok(config) = serde_json::from_str::<Value>(self.config.trim()) {
             if !config.is_null() {
@@ -284,51 +301,55 @@ pub fn parse_legacy_settings(pb: &[u8]) -> Result<Value> {
 
 fn decode_preference_value(msg: &[u8]) -> Result<Value> {
     // 取 oneof 的第一个字段即可（DataStore 保证只有一个）
-    for f in read_message(msg)? {
-        return Ok(match (f.field, f.wire) {
-            (1, 0) => Value::Bool(f.varint != 0),
-            (2, 5) => Value::Number(json_number_from_f32(f32::from_bits(f.fixed32))),
-            (3, 0) | (12, 0) => Value::Number(f.varint.into()),
-            (4, 1) => Value::Number(json_number_from_f64(f64::from_bits(f.fixed64))),
-            (5, 2) => {
-                let s = String::from_utf8_lossy(&f.payload).into_owned();
-                // str 里存的是整段 JSON 的 key（providers/assistants/...）：能解析则还原结构
-                serde_json::from_str::<Value>(&s).unwrap_or(Value::String(s))
-            }
-            (7, 2) => {
-                let items = read_message(&f.payload)?
-                    .into_iter()
-                    .filter(|e| e.field == 1)
-                    .map(|e| Value::String(String::from_utf8_lossy(&e.payload).into_owned()))
-                    .collect();
-                Value::Array(items)
-            }
-            (8, 2) | (9, 2) => {
-                let mut items = Vec::new();
-                for e in read_message(&f.payload)? {
-                    if e.field == 1 {
-                        items.push(Value::Number(read_varint(&e.payload)?.0.into()));
-                    }
+    let Some(f) = read_message(msg)?.into_iter().next() else {
+        return Ok(Value::Null);
+    };
+    Ok(match (f.field, f.wire) {
+        (1, 0) => Value::Bool(f.varint != 0),
+        (2, 5) => Value::Number(json_number_from_f32(f32::from_bits(f.fixed32))),
+        (3, 0) | (12, 0) => Value::Number(f.varint.into()),
+        (4, 1) => Value::Number(json_number_from_f64(f64::from_bits(f.fixed64))),
+        (5, 2) => {
+            let s = String::from_utf8_lossy(&f.payload).into_owned();
+            // str 里存的是整段 JSON 的 key（providers/assistants/...）：能解析则还原结构
+            serde_json::from_str::<Value>(&s).unwrap_or(Value::String(s))
+        }
+        (7, 2) => {
+            let items = read_message(&f.payload)?
+                .into_iter()
+                .filter(|e| e.field == 1)
+                .map(|e| Value::String(String::from_utf8_lossy(&e.payload).into_owned()))
+                .collect();
+            Value::Array(items)
+        }
+        (8, 2) | (9, 2) => {
+            let mut items = Vec::new();
+            for e in read_message(&f.payload)? {
+                if e.field == 1 {
+                    items.push(Value::Number(read_varint(&e.payload)?.0.into()));
                 }
-                Value::Array(items)
             }
-            (10, 2) => {
-                let mut items = Vec::new();
-                for e in read_message(&f.payload)? {
-                    if e.field == 1 {
-                        if e.payload.len() < 4 {
-                            bail!("truncated float array element");
-                        }
-                        let bits = u32::from_le_bytes(e.payload[..4].try_into().unwrap());
-                        items.push(Value::Number(json_number_from_f32(f32::from_bits(bits))));
+            Value::Array(items)
+        }
+        (10, 2) => {
+            let mut items = Vec::new();
+            for e in read_message(&f.payload)? {
+                if e.field == 1 {
+                    if e.payload.len() < 4 {
+                        bail!("truncated float array element");
                     }
+                    let bits = u32::from_le_bytes(e.payload[..4].try_into().unwrap());
+                    items.push(Value::Number(json_number_from_f32(f32::from_bits(bits))));
                 }
-                Value::Array(items)
             }
-            _ => bail!("unsupported preference value field {} wire {}", f.field, f.wire),
-        });
-    }
-    Ok(Value::Null)
+            Value::Array(items)
+        }
+        _ => bail!(
+            "unsupported preference value field {} wire {}",
+            f.field,
+            f.wire
+        ),
+    })
 }
 
 fn json_number_from_f64(v: f64) -> serde_json::Number {
@@ -398,7 +419,14 @@ fn read_message(mut buf: &[u8]) -> Result<Vec<Field>> {
         buf = &buf[used..];
         let field = (tag >> 3) as u32;
         let wire = (tag & 0x7) as u8;
-        let mut f = Field { field, wire, varint: 0, fixed64: 0, fixed32: 0, payload: Vec::new() };
+        let mut f = Field {
+            field,
+            wire,
+            varint: 0,
+            fixed64: 0,
+            fixed32: 0,
+            payload: Vec::new(),
+        };
         match wire {
             0 => {
                 let (v, used) = read_varint(buf)?;

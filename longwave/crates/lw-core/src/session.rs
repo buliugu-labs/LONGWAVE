@@ -97,14 +97,26 @@ impl Inbox {
 
     /// 队列里的用户输入快照（前端显示排队消息用）
     pub fn snapshot_messages(&self) -> Vec<QueuedMessage> {
-        self.0.lock().unwrap().items.iter().filter_map(|i| match i {
-            InboxItem::Message(m) => Some(m.clone()),
-            _ => None,
-        }).collect()
+        self.0
+            .lock()
+            .unwrap()
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                InboxItem::Message(m) => Some(m.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn notice_count(&self) -> usize {
-        self.0.lock().unwrap().items.iter().filter(|i| matches!(i, InboxItem::Notice { .. })).count()
+        self.0
+            .lock()
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| matches!(i, InboxItem::Notice { .. }))
+            .count()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -120,18 +132,26 @@ impl Inbox {
         if parts.is_empty() || is_empty_input_message(&parts) {
             return;
         }
-        self.0.lock().unwrap().items.push(InboxItem::Message(QueuedMessage {
-            id: uuid::Uuid::new_v4().to_string(),
-            parts,
-            answer,
-            is_editing: false,
-        }));
+        self.0
+            .lock()
+            .unwrap()
+            .items
+            .push(InboxItem::Message(QueuedMessage {
+                id: uuid::Uuid::new_v4().to_string(),
+                parts,
+                answer,
+                is_editing: false,
+            }));
     }
 
     /// 同 key 的未发出通知原地替换
     pub fn post_notice(&self, key: &str, notice: UIMessagePart) {
         let mut inner = self.0.lock().unwrap();
-        if let Some(existing) = inner.items.iter_mut().find(|i| matches!(i, InboxItem::Notice(n) if n.key == key)) {
+        if let Some(existing) = inner
+            .items
+            .iter_mut()
+            .find(|i| matches!(i, InboxItem::Notice(n) if n.key == key))
+        {
             if let InboxItem::Notice(n) = existing {
                 n.notice = notice;
             }
@@ -146,7 +166,9 @@ impl Inbox {
 
     pub fn withdraw_notice(&self, key: &str) {
         let mut inner = self.0.lock().unwrap();
-        inner.items.retain(|i| !matches!(i, InboxItem::Notice(n) if n.key == key));
+        inner
+            .items
+            .retain(|i| !matches!(i, InboxItem::Notice(n) if n.key == key));
     }
 
     /// 取出下一轮：先发用户输入，只剩通知时单独开一轮；暂停时返回 None；
@@ -156,15 +178,23 @@ impl Inbox {
         if inner.paused {
             return None;
         }
-        let head_index = inner.items.iter().position(|i| matches!(i, InboxItem::Message(_)))?;
+        let head_index = inner
+            .items
+            .iter()
+            .position(|i| matches!(i, InboxItem::Message(_)))?;
         if let InboxItem::Message(msg) = &inner.items[head_index] {
             if !msg.is_editing {
-                let InboxItem::Message(msg) = inner.items.remove(head_index) else { unreachable!() };
+                let InboxItem::Message(msg) = inner.items.remove(head_index) else {
+                    unreachable!()
+                };
                 return Some(InboxTurn::Message(msg));
             }
         }
         // 队首消息在编辑（或压根没有消息）：只剩通知时开通知轮
-        let has_notice = inner.items.iter().any(|i| matches!(i, InboxItem::Notice(_)));
+        let has_notice = inner
+            .items
+            .iter()
+            .any(|i| matches!(i, InboxItem::Notice(_)));
         has_notice.then_some(InboxTurn::Notices)
     }
 
@@ -203,7 +233,11 @@ impl Inbox {
     }
 
     /// parts=None 是"取消编辑"（只释放占位）；Some 且内容为空则拒绝（返回 None）
-    pub fn finish_edit(&self, id: &str, parts: Option<Vec<UIMessagePart>>) -> Option<QueuedMessage> {
+    pub fn finish_edit(
+        &self,
+        id: &str,
+        parts: Option<Vec<UIMessagePart>>,
+    ) -> Option<QueuedMessage> {
         if let Some(parts) = &parts {
             if parts.is_empty() || is_empty_input_message(parts) {
                 return None;
@@ -294,7 +328,9 @@ impl Job {
 
     /// 放进任务体的完成信号：正常返回、报错 panic unwind、abort 都会 Drop 它
     pub fn done_guard(self: &Arc<Self>) -> JobDoneGuard {
-        JobDoneGuard { job: self.self_ref.get().cloned().unwrap_or_default() }
+        JobDoneGuard {
+            job: self.self_ref.get().cloned().unwrap_or_default(),
+        }
     }
 
     fn complete(&self) {
@@ -471,17 +507,32 @@ impl Session {
     // ---- 同步修改 ----
 
     /// `update`：在最新状态上变换并广播
-    pub fn update(&self, transform: impl FnOnce(&Conversation) -> Conversation) -> Arc<Conversation> {
-        let updated = self.try_update(|c| Some(transform(c))).expect("update transform returned None");
+    pub fn update(
+        &self,
+        transform: impl FnOnce(&Conversation) -> Conversation,
+    ) -> Arc<Conversation> {
+        let updated = self
+            .try_update(|c| Some(transform(c)))
+            .expect("update transform returned None");
         updated
     }
 
     /// `tryUpdate`：返回 None 表示无事可做
-    pub fn try_update(&self, transform: impl FnOnce(&Conversation) -> Option<Conversation>) -> Option<Arc<Conversation>> {
+    pub fn try_update(
+        &self,
+        transform: impl FnOnce(&Conversation) -> Option<Conversation>,
+    ) -> Option<Arc<Conversation>> {
         let mut inner = self.sync.lock().unwrap();
-        assert!(inner.initialized, "Conversation {} is not loaded yet", self.id);
+        assert!(
+            inner.initialized,
+            "Conversation {} is not loaded yet",
+            self.id
+        );
         let updated = transform(&inner.state)?;
-        assert_eq!(updated.id, self.id, "transform must not change conversation id");
+        assert_eq!(
+            updated.id, self.id,
+            "transform must not change conversation id"
+        );
         let updated = Arc::new(updated);
         inner.state = updated.clone();
         // send_replace 对无订阅者也会更新 borrow()，state() 因此总能读到最新值
@@ -554,7 +605,15 @@ impl Session {
 
     /// `cancelJobs`：反向打（队列语义：先排队的后取消）。返回被打的任务。
     pub fn cancel_jobs(self: &Arc<Self>) -> Vec<Arc<Job>> {
-        let jobs: Vec<Arc<Job>> = self.sync.lock().unwrap().jobs.iter().rev().cloned().collect();
+        let jobs: Vec<Arc<Job>> = self
+            .sync
+            .lock()
+            .unwrap()
+            .jobs
+            .iter()
+            .rev()
+            .cloned()
+            .collect();
         for job in &jobs {
             self.request_cancel(job);
         }
@@ -619,7 +678,10 @@ impl Drop for JobGuard {
 impl Session {
     /// 任务体包住这个 guard：正常返回、报错、abort 都会清槽
     pub fn guard(self: &Arc<Self>, job: &Arc<Job>) -> JobGuard {
-        JobGuard { session: self.clone(), job: job.clone() }
+        JobGuard {
+            session: self.clone(),
+            job: job.clone(),
+        }
     }
 
     /// 挂上任务句柄（join_cancelled 兜底 abort 用）；ChatService spawn run_turn 后调用
@@ -647,7 +709,9 @@ impl Session {
             }
         }
         let loaded = self.store.load(&self.id)?;
-        let conversation = loaded.clone().unwrap_or_else(|| self.store.create_new(&self.id));
+        let conversation = loaded
+            .clone()
+            .unwrap_or_else(|| self.store.create_new(&self.id));
         assert_eq!(conversation.id, self.id);
         let mut inner = self.sync.lock().unwrap();
         if inner.initialized {
@@ -675,7 +739,8 @@ impl Session {
             let latest = inner.state.clone();
             // 还没内容的新会话不落库（对应 title.isBlank() && messageNodes.isEmpty()）
             let has_content = !latest.title.trim().is_empty() || !latest.message_nodes.is_empty();
-            let dirty = !std::ptr::eq(&*inner.last_written, &*latest) && (inner.exists_in_db || has_content);
+            let dirty = !std::ptr::eq(&*inner.last_written, &*latest)
+                && (inner.exists_in_db || has_content);
             (latest.clone(), dirty)
         };
         if !dirty {
@@ -692,7 +757,10 @@ impl Session {
     }
 
     /// 只改还没落库的新会话；已落库返回 false（不修改）
-    pub async fn update_draft(&self, transform: impl FnOnce(&Conversation) -> Conversation) -> bool {
+    pub async fn update_draft(
+        &self,
+        transform: impl FnOnce(&Conversation) -> Conversation,
+    ) -> bool {
         let _guard = self.write_mutex.lock().await;
         let mut inner = self.sync.lock().unwrap();
         if inner.exists_in_db {
@@ -822,7 +890,10 @@ impl Session {
             // 回收前把只改了内存的内容落库；失败就留在内存里等下次释放引用或生成结束时再检查
             if session.exists_in_database() {
                 if let Err(e) = session.flush().await {
-                    tracing::error!("Failed to persist conversation {} before eviction: {e}", session.id);
+                    tracing::error!(
+                        "Failed to persist conversation {} before eviction: {e}",
+                        session.id
+                    );
                     return;
                 }
             }
@@ -895,7 +966,9 @@ impl SessionManager {
                 on_slot_cleared(s);
             }
         }));
-        session.bind_manager(&Weak::clone(self.this.get().expect("manager self weak set in new_arc")));
+        session.bind_manager(&Weak::clone(
+            self.this.get().expect("manager self weak set in new_arc"),
+        ));
         map.insert(id.to_string(), session.clone());
         session
     }
@@ -952,7 +1025,9 @@ impl SessionManager {
         for session in sessions {
             let jobs = session.cancel_jobs();
             let _handle = tokio::spawn(async move {
-                session.join_cancelled(&jobs, Duration::from_millis(50)).await;
+                session
+                    .join_cancelled(&jobs, Duration::from_millis(50))
+                    .await;
             });
         }
     }
@@ -972,8 +1047,8 @@ impl SessionManager {
 mod tests {
     use super::*;
     use crate::conversation::MessageNode;
-    use std::sync::atomic::AtomicU64;
     use lw_ai::ui::{MessageRole, UIMessage};
+    use std::sync::atomic::AtomicU64;
 
     struct FakeStore {
         writes: AtomicU64,
@@ -1006,7 +1081,10 @@ mod tests {
         }
         fn write(&self, current: &Conversation) -> Result<()> {
             self.writes.fetch_add(1, Ordering::Relaxed);
-            self.rows.lock().unwrap().insert(current.id.clone(), current.clone());
+            self.rows
+                .lock()
+                .unwrap()
+                .insert(current.id.clone(), current.clone());
             Ok(())
         }
         fn update_title(&self, id: &str, _title: &str) -> Result<()> {
@@ -1033,7 +1111,9 @@ mod tests {
     }
 
     fn text_msg(text: &str) -> UIMessage {
-        UIMessage::builder(MessageRole::User).part(UIMessagePart::text(text)).build()
+        UIMessage::builder(MessageRole::User)
+            .part(UIMessagePart::text(text))
+            .build()
     }
 
     struct TestKit {
@@ -1063,13 +1143,21 @@ mod tests {
         // 空的新会话：即使 update 出内容也不许提前落库——这里先什么都不做
         let flushed = session.flush().await.unwrap();
         assert_eq!(flushed.message_nodes.len(), 0);
-        assert_eq!(kit.store.writes.load(Ordering::Relaxed), 0, "零变更周期绝不写库");
+        assert_eq!(
+            kit.store.writes.load(Ordering::Relaxed),
+            0,
+            "零变更周期绝不写库"
+        );
 
         // 加内容 → 首次 flush 落库
         let node_id = "node-1".to_string();
         session.update(|c| {
             let mut next = c.clone();
-            next.message_nodes.push(MessageNode { id: node_id.clone(), messages: vec![text_msg("hi")], select_index: 0 });
+            next.message_nodes.push(MessageNode {
+                id: node_id.clone(),
+                messages: vec![text_msg("hi")],
+                select_index: 0,
+            });
             next
         });
         session.flush().await.unwrap();
@@ -1078,7 +1166,11 @@ mod tests {
         // 再 flush 不改任何东西：仍然不写（lastWritten 指针相等）
         session.flush().await.unwrap();
         session.flush().await.unwrap();
-        assert_eq!(kit.store.writes.load(Ordering::Relaxed), 1, "未修改的会话绝不重复写");
+        assert_eq!(
+            kit.store.writes.load(Ordering::Relaxed),
+            1,
+            "未修改的会话绝不重复写"
+        );
 
         // 改了又 flush：写第二次
         session.update(|c| {
@@ -1140,7 +1232,11 @@ mod tests {
         let stale = session.incarnation();
         let session_arc = session.clone();
         session_arc
-            .replace(Conversation::new("conv-2", "assistant-1"), false, |_| Ok(()))
+            .replace(
+                Conversation::new("conv-2", "assistant-1"),
+                false,
+                |_| Ok(()),
+            )
             .await
             .unwrap();
         let applied = session
@@ -1167,7 +1263,11 @@ mod tests {
         session.release();
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(kit.manager.get("conv-3").is_none(), "空闲超时必须被驱逐");
-        assert_eq!(kit.store.writes.load(Ordering::Relaxed), 1, "驱逐前 flush 只写过一次（已无脏数据）");
+        assert_eq!(
+            kit.store.writes.load(Ordering::Relaxed),
+            1,
+            "驱逐前 flush 只写过一次（已无脏数据）"
+        );
     }
 
     #[tokio::test]
@@ -1251,7 +1351,14 @@ mod tests {
         session.initialize().await.unwrap();
         session.set_reply_message_id(Some("m1".into()));
         let before = session.incarnation();
-        session.replace(Conversation::new("conv-5", "assistant-1"), false, |_| Ok(())).await.unwrap();
+        session
+            .replace(
+                Conversation::new("conv-5", "assistant-1"),
+                false,
+                |_| Ok(()),
+            )
+            .await
+            .unwrap();
         assert_eq!(session.incarnation(), before + 1);
         assert_eq!(session.reply_message_id(), None);
         assert!(!session.exists_in_database());

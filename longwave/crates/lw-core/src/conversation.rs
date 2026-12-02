@@ -24,18 +24,27 @@ pub struct MessageNode {
 
 impl MessageNode {
     pub fn of(message: UIMessage) -> Self {
-        Self { id: uuid::Uuid::new_v4().to_string(), messages: vec![message], select_index: 0 }
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            messages: vec![message],
+            select_index: 0,
+        }
     }
 
     /// `currentMessage`：selectIndex 越界是数据坏了，按首条兜底（Kotlin 会 throw，
     /// 我们不希望一条脏节点拖垮整个会话的读取）
     pub fn current_message(&self) -> &UIMessage {
-        self.messages.get(self.select_index).unwrap_or_else(|| self.messages.first().expect("empty node"))
+        self.messages
+            .get(self.select_index)
+            .unwrap_or_else(|| self.messages.first().expect("empty node"))
     }
 
     /// `role`：messages.firstOrNull()?.role ?: USER
     pub fn role(&self) -> MessageRole {
-        self.messages.first().map(|m| m.role).unwrap_or(MessageRole::User)
+        self.messages
+            .first()
+            .map(|m| m.role)
+            .unwrap_or(MessageRole::User)
     }
 }
 
@@ -74,8 +83,14 @@ pub struct ConversationExtra {
     pub config: Option<Value>,
 }
 
-const EXTRA_KEYS: &[&str] =
-    &["chatSuggestions", "customSystemPrompt", "modeInjectionIds", "lorebookIds", "workspaceCwd", "config"];
+const EXTRA_KEYS: &[&str] = &[
+    "chatSuggestions",
+    "customSystemPrompt",
+    "modeInjectionIds",
+    "lorebookIds",
+    "workspaceCwd",
+    "config",
+];
 
 /// 解析 DB config 列：我们的形状 → 原样读；否则视为整包 ConversationConfig（导入器早期产物）。
 pub fn parse_config_blob(raw: &str) -> ConversationExtra {
@@ -85,12 +100,17 @@ pub fn parse_config_blob(raw: &str) -> ConversationExtra {
     let Ok(value) = serde_json::from_str::<Value>(raw) else {
         return ConversationExtra::default();
     };
-    let Some(obj) = value.as_object() else { return ConversationExtra::default() };
+    let Some(obj) = value.as_object() else {
+        return ConversationExtra::default();
+    };
     if EXTRA_KEYS.iter().any(|k| obj.contains_key(*k)) {
         return serde_json::from_value::<ConversationExtra>(value).unwrap_or_default();
     }
     // 纯 ConversationConfig：含 chatModelId 之类 key 的老 blob
-    ConversationExtra { config: Some(value), ..Default::default() }
+    ConversationExtra {
+        config: Some(value),
+        ..Default::default()
+    }
 }
 
 impl Conversation {
@@ -127,7 +147,11 @@ impl Conversation {
             if messages.is_empty() {
                 continue;
             }
-            message_nodes.push(MessageNode { id: node.id, messages, select_index: node.select_index.max(0) as usize });
+            message_nodes.push(MessageNode {
+                id: node.id,
+                messages,
+                select_index: node.select_index.max(0) as usize,
+            });
         }
         Ok(Self {
             id: full.base.id,
@@ -189,17 +213,26 @@ impl Conversation {
 
     /// `currentMessages`
     pub fn current_messages(&self) -> Vec<UIMessage> {
-        self.message_nodes.iter().map(|n| n.current_message().clone()).collect()
+        self.message_nodes
+            .iter()
+            .map(|n| n.current_message().clone())
+            .collect()
     }
 
     pub fn message_node_by_message_id(&self, message_id: &str) -> Option<&MessageNode> {
-        self.message_nodes.iter().find(|n| n.messages.iter().any(|m| m.id == message_id))
+        self.message_nodes
+            .iter()
+            .find(|n| n.messages.iter().any(|m| m.id == message_id))
     }
 
     /// `updateCurrentMessages`：把第 i 条当前消息写进第 i 个节点（不足则新建）
     pub fn update_current_messages(&mut self, messages: &[UIMessage]) {
         for (index, message) in messages.iter().enumerate() {
-            let mut node = self.message_nodes.get(index).cloned().unwrap_or_else(|| message_to_node(message));
+            let mut node = self
+                .message_nodes
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| message_to_node(message));
             let mut new_messages = node.messages.clone();
             let mut new_index = node.select_index;
             if let Some(pos) = new_messages.iter().position(|m| m.id == message.id) {
@@ -222,12 +255,25 @@ impl Conversation {
     pub fn upsert_message(&mut self, node_id: &str, message: UIMessage) {
         let index = self.message_nodes.iter().rposition(|n| n.id == node_id);
         let Some(index) = index else {
-            self.message_nodes.push(MessageNode { id: node_id.to_string(), messages: vec![message], select_index: 0 });
+            self.message_nodes.push(MessageNode {
+                id: node_id.to_string(),
+                messages: vec![message],
+                select_index: 0,
+            });
             return;
         };
         let node = self.message_nodes[index].clone();
         let updated = match node.messages.iter().position(|m| m.id == message.id) {
-            None => MessageNode { messages: node.messages.iter().cloned().chain(std::iter::once(message)).collect(), select_index: node.messages.len(), ..node },
+            None => MessageNode {
+                messages: node
+                    .messages
+                    .iter()
+                    .cloned()
+                    .chain(std::iter::once(message))
+                    .collect(),
+                select_index: node.messages.len(),
+                ..node
+            },
             Some(pos) => {
                 let mut messages = node.messages.clone();
                 messages[pos] = message;
@@ -248,7 +294,11 @@ impl Conversation {
 
     /// `deleteMessage`：节点空了整个删掉，否则收拢选中下标；消息不存在返回 false
     pub fn delete_message(&mut self, message_id: &str) -> bool {
-        let Some(target) = self.message_nodes.iter().position(|n| n.messages.iter().any(|m| m.id == message_id)) else {
+        let Some(target) = self
+            .message_nodes
+            .iter()
+            .position(|n| n.messages.iter().any(|m| m.id == message_id))
+        else {
             return false;
         };
         let mut result: Vec<MessageNode> = Vec::with_capacity(self.message_nodes.len());
@@ -257,12 +307,20 @@ impl Conversation {
                 result.push(node);
                 continue;
             }
-            let next_messages: Vec<UIMessage> = node.messages.into_iter().filter(|m| m.id != message_id).collect();
+            let next_messages: Vec<UIMessage> = node
+                .messages
+                .into_iter()
+                .filter(|m| m.id != message_id)
+                .collect();
             if next_messages.is_empty() {
                 continue;
             }
             let select = node.select_index.min(next_messages.len() - 1);
-            result.push(MessageNode { messages: next_messages, select_index: select, ..node });
+            result.push(MessageNode {
+                messages: next_messages,
+                select_index: select,
+                ..node
+            });
         }
         self.message_nodes = result;
         true
@@ -270,8 +328,15 @@ impl Conversation {
 
     /// `editMessage`：普通消息作为原节点新分支；检查点原地改写
     pub fn edit_message(&mut self, message_id: &str, parts: Vec<UIMessagePart>) {
-        let Some(node) = self.message_node_by_message_id(message_id).cloned() else { return };
-        let original = node.messages.iter().find(|m| m.id == message_id).expect("node contains message").clone();
+        let Some(node) = self.message_node_by_message_id(message_id).cloned() else {
+            return;
+        };
+        let original = node
+            .messages
+            .iter()
+            .find(|m| m.id == message_id)
+            .expect("node contains message")
+            .clone();
         let edited = if original.is_context_checkpoint {
             UIMessage { parts, ..original }
         } else {
@@ -285,9 +350,16 @@ impl Conversation {
     }
 
     /// `withToolApproval`：当前分支没有这个待审批调用时返回 false（忽略过期审批）
-    pub fn with_tool_approval(&mut self, tool_call_id: &str, approval_state: ToolApprovalState) -> bool {
+    pub fn with_tool_approval(
+        &mut self,
+        tool_call_id: &str,
+        approval_state: ToolApprovalState,
+    ) -> bool {
         let has_pending = self.current_messages().iter().any(|message| {
-            message.get_tools().into_iter().any(|t| t.tool_call_id() == Some(tool_call_id) && t.is_pending())
+            message
+                .get_tools()
+                .into_iter()
+                .any(|t| t.tool_call_id() == Some(tool_call_id) && t.is_pending())
         });
         if !has_pending {
             return false;
@@ -295,7 +367,12 @@ impl Conversation {
         for node in &mut self.message_nodes {
             for message in &mut node.messages {
                 for part in &mut message.parts {
-                    if let UIMessagePart::Tool { tool_call_id: id, approval_state: slot, .. } = part {
+                    if let UIMessagePart::Tool {
+                        tool_call_id: id,
+                        approval_state: slot,
+                        ..
+                    } = part
+                    {
                         if id == tool_call_id {
                             *slot = approval_state.clone();
                         }
@@ -308,8 +385,11 @@ impl Conversation {
 
     /// `cancelInterruptedTools`：停止生成时给最后一条消息里未执行的工具补取消结果
     pub fn cancel_interrupted_tools(&mut self) -> bool {
-        let Some(last_node) = self.message_nodes.last().cloned() else { return false };
-        let updated = lw_ai::ui::finish_pending_tools(last_node.current_message(), &cancel_tool_by_user);
+        let Some(last_node) = self.message_nodes.last().cloned() else {
+            return false;
+        };
+        let updated =
+            lw_ai::ui::finish_pending_tools(last_node.current_message(), &cancel_tool_by_user);
         if updated == *last_node.current_message() {
             return false;
         }
@@ -325,31 +405,49 @@ impl Conversation {
                 nodes.push(node);
                 continue;
             }
-            let unexecuted: Vec<&UIMessagePart> = node.current_message().get_tools().into_iter().filter(|t| !t.is_executed()).collect();
+            let unexecuted: Vec<&UIMessagePart> = node
+                .current_message()
+                .get_tools()
+                .into_iter()
+                .filter(|t| !t.is_executed())
+                .collect();
             if unexecuted.is_empty() || unexecuted.iter().any(|t| t.can_resume_execution()) {
                 nodes.push(node);
                 continue;
             }
             let current_id = node.current_message().id.clone();
-            let messages: Vec<UIMessage> = node.messages.into_iter().filter(|m| m.id != current_id).collect();
+            let messages: Vec<UIMessage> = node
+                .messages
+                .into_iter()
+                .filter(|m| m.id != current_id)
+                .collect();
             if messages.is_empty() {
                 continue;
             }
             let select = node.select_index.saturating_sub(1).min(messages.len() - 1);
-            nodes.push(MessageNode { messages, select_index: select, ..node });
+            nodes.push(MessageNode {
+                messages,
+                select_index: select,
+                ..node
+            });
         }
         self.message_nodes = nodes;
     }
 
     /// `isAwaitingToolApproval`
     pub fn is_awaiting_tool_approval(&self) -> bool {
-        self.current_messages().iter().any(|message| message.get_tools().into_iter().any(|t| t.is_pending()))
+        self.current_messages()
+            .iter()
+            .any(|message| message.get_tools().into_iter().any(|t| t.is_pending()))
     }
 
     /// `lastContextTokens`
     pub fn last_context_tokens(&self) -> Option<i32> {
         let messages = self.current_messages();
-        let message = messages.iter().rev().find(|m| m.role == MessageRole::Assistant)?;
+        let message = messages
+            .iter()
+            .rev()
+            .find(|m| m.role == MessageRole::Assistant)?;
         // 压缩检查点在最后一条助手消息之后：上下文已被重写，token 数作废
         if let Some(cp) = messages.iter().rev().find(|m| m.is_context_checkpoint) {
             if cp.created_at > message.created_at {
@@ -362,13 +460,26 @@ impl Conversation {
 
 /// `cancelToolByUser`
 fn cancel_tool_by_user(part: &UIMessagePart) -> UIMessagePart {
-    if let UIMessagePart::Tool { output: _, finished_at: _, started_at, .. } = part {
+    if let UIMessagePart::Tool {
+        output: _,
+        finished_at: _,
+        started_at,
+        ..
+    } = part
+    {
         let mut t = part.clone();
-        if let UIMessagePart::Tool { output: slot, finished_at: fs, .. } = &mut t {
+        if let UIMessagePart::Tool {
+            output: slot,
+            finished_at: fs,
+            ..
+        } = &mut t
+        {
             *slot = vec![UIMessagePart::text(
                 r#"{"status":"cancelled","error":"Generation cancelled by user before tool execution completed."}"#,
             )];
-            *fs = fs.clone().or_else(|| started_at.as_ref().map(|_| time::kotlinx_instant_now()));
+            *fs = fs
+                .clone()
+                .or_else(|| started_at.as_ref().map(|_| time::kotlinx_instant_now()));
         }
         return t;
     }
@@ -416,7 +527,10 @@ pub fn fork_conversation_title(source_title: &str, existing_titles: &[String]) -
 impl Conversation {
     /// `fork`：复制开头到 messageId 所在节点（含），节点换 id；消息不存在返回 None
     pub fn fork(&self, message_id: &str, existing_titles: &[String]) -> Option<Conversation> {
-        let node_index = self.message_nodes.iter().position(|n| n.messages.iter().any(|m| m.id == message_id))?;
+        let node_index = self
+            .message_nodes
+            .iter()
+            .position(|n| n.messages.iter().any(|m| m.id == message_id))?;
         Some(Conversation {
             id: uuid::Uuid::new_v4().to_string(),
             assistant_id: self.assistant_id.clone(),
@@ -425,7 +539,10 @@ impl Conversation {
                 .message_nodes
                 .iter()
                 .take(node_index + 1)
-                .map(|n| MessageNode { id: uuid::Uuid::new_v4().to_string(), ..n.clone() })
+                .map(|n| MessageNode {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    ..n.clone()
+                })
                 .collect(),
             chat_suggestions: Vec::new(),
             is_pinned: false,
@@ -447,11 +564,18 @@ impl Conversation {
 
 /// 消息独立成节点（updateCurrentMessages 兜底新建时用）
 fn message_to_node(message: &UIMessage) -> MessageNode {
-    MessageNode { id: uuid::Uuid::new_v4().to_string(), messages: vec![message.clone()], select_index: 0 }
+    MessageNode {
+        id: uuid::Uuid::new_v4().to_string(),
+        messages: vec![message.clone()],
+        select_index: 0,
+    }
 }
 
 /// 补模型快照（`fillModelSnapshots`）：models = settings 全部模型按 model 内 id 索引
-pub fn fill_model_snapshots(conversation: &Conversation, models: &std::collections::HashMap<String, ModelSnapshot>) -> Conversation {
+pub fn fill_model_snapshots(
+    conversation: &Conversation,
+    models: &std::collections::HashMap<String, ModelSnapshot>,
+) -> Conversation {
     let mut changed = false;
     let nodes = conversation
         .message_nodes
@@ -464,17 +588,30 @@ pub fn fill_model_snapshots(conversation: &Conversation, models: &std::collectio
                     if m.model_snapshot.is_some() {
                         return m.clone();
                     }
-                    if let (Some(id), Some(snapshot)) = (m.model_id.as_deref(), m.model_id.as_deref().and_then(|id| models.get(id))) {
+                    if let (Some(id), Some(snapshot)) = (
+                        m.model_id.as_deref(),
+                        m.model_id.as_deref().and_then(|id| models.get(id)),
+                    ) {
                         changed = true;
-                        return UIMessage { model_snapshot: Some(snapshot.clone()), model_id: Some(id.to_string()), ..m.clone() };
+                        return UIMessage {
+                            model_snapshot: Some(snapshot.clone()),
+                            model_id: Some(id.to_string()),
+                            ..m.clone()
+                        };
                     }
                     m.clone()
                 })
                 .collect::<Vec<_>>();
-            MessageNode { messages, ..node.clone() }
+            MessageNode {
+                messages,
+                ..node.clone()
+            }
         })
         .collect();
-    Conversation { message_nodes: nodes, ..conversation.clone() }
+    Conversation {
+        message_nodes: nodes,
+        ..conversation.clone()
+    }
 }
 
 #[cfg(test)]
@@ -483,7 +620,9 @@ mod tests {
     use lw_ai::ui::part::UIMessagePart;
 
     fn text_msg(role: MessageRole, text: &str) -> UIMessage {
-        UIMessage::builder(role).part(UIMessagePart::text(text)).build()
+        UIMessage::builder(role)
+            .part(UIMessagePart::text(text))
+            .build()
     }
 
     #[test]
@@ -499,7 +638,13 @@ mod tests {
         assert_eq!(c.message_nodes[0].messages.len(), 2);
         assert_eq!(c.message_nodes[0].select_index, 1);
         // 原地替换不改选中
-        c.upsert_message(&node_id, UIMessage { parts: vec![UIMessagePart::text("a2")], ..second.clone() });
+        c.upsert_message(
+            &node_id,
+            UIMessage {
+                parts: vec![UIMessagePart::text("a2")],
+                ..second.clone()
+            },
+        );
         assert_eq!(c.message_nodes[0].select_index, 1);
         assert_eq!(c.current_messages()[0].to_text(), "a2");
         // 首条消息不受影响
@@ -566,9 +711,19 @@ mod tests {
             started_at: None,
             finished_at: None,
         };
-        c.upsert_message("n1", UIMessage::builder(MessageRole::Assistant).part(tool.clone()).build());
+        c.upsert_message(
+            "n1",
+            UIMessage::builder(MessageRole::Assistant)
+                .part(tool.clone())
+                .build(),
+        );
         assert!(c.is_awaiting_tool_approval());
-        assert!(c.with_tool_approval("t1", ToolApprovalState::Denied { reason: "no".into() }));
+        assert!(c.with_tool_approval(
+            "t1",
+            ToolApprovalState::Denied {
+                reason: "no".into()
+            }
+        ));
         assert!(!c.is_awaiting_tool_approval());
         // 再点一次：已经没有 Pending → false
         assert!(!c.with_tool_approval("t1", ToolApprovalState::Approved));
@@ -576,12 +731,20 @@ mod tests {
         if let UIMessagePart::Tool { approval_state, .. } = &mut tool {
             *approval_state = ToolApprovalState::Pending;
         }
-        c.upsert_message("n1", UIMessage { parts: vec![tool], ..c.current_messages()[0].clone() });
+        c.upsert_message(
+            "n1",
+            UIMessage {
+                parts: vec![tool],
+                ..c.current_messages()[0].clone()
+            },
+        );
         assert!(c.cancel_interrupted_tools());
         let messages = c.current_messages();
         let tools = messages[0].get_tools();
         assert_eq!(tools.len(), 1);
-        let UIMessagePart::Tool { output, .. } = tools[0] else { panic!("expected tool") };
+        let UIMessagePart::Tool { output, .. } = tools[0] else {
+            panic!("expected tool")
+        };
         assert!(matches!(output[0], UIMessagePart::Text { .. }));
     }
 
@@ -600,7 +763,12 @@ mod tests {
             started_at: None,
             finished_at: None,
         };
-        c.upsert_message("n2", UIMessage::builder(MessageRole::Assistant).part(tool).build());
+        c.upsert_message(
+            "n2",
+            UIMessage::builder(MessageRole::Assistant)
+                .part(tool)
+                .build(),
+        );
         c.without_unresumable_tool_calls(2);
         // Pending 不在可恢复集合里 → n2 的当前消息被删；n2 没有其他消息 → 节点删掉
         assert_eq!(c.message_nodes.len(), 1);
@@ -609,10 +777,16 @@ mod tests {
     #[test]
     fn fork_title_sequence() {
         assert_eq!(fork_conversation_title("hello", &[]), "hello(1)");
-        assert_eq!(fork_conversation_title("hello", &["hello(1)".into()]), "hello(2)");
+        assert_eq!(
+            fork_conversation_title("hello", &["hello(1)".into()]),
+            "hello(2)"
+        );
         // 源标题带 (N) 后缀 → 递增而不是叠加
         assert_eq!(fork_conversation_title("hello(1)", &[]), "hello(2)");
-        assert_eq!(fork_conversation_title("你好(3)", &["你好(4)".into()]), "你好(5)");
+        assert_eq!(
+            fork_conversation_title("你好(3)", &["你好(4)".into()]),
+            "你好(5)"
+        );
     }
 
     #[test]
@@ -646,7 +820,9 @@ mod tests {
         assert_eq!(back.config, c.config);
 
         // 老形状：整包就是 ConversationConfig
-        let legacy = parse_config_blob(r#"{"chatModelId":"m","reasoningLevel":"off","enableWebSearch":false,"builtInSearch":false,"mcpServers":[],"workspaceId":null,"enabledSkills":[]}"#);
+        let legacy = parse_config_blob(
+            r#"{"chatModelId":"m","reasoningLevel":"off","enableWebSearch":false,"builtInSearch":false,"mcpServers":[],"workspaceId":null,"enabledSkills":[]}"#,
+        );
         assert_eq!(legacy.mode_injection_ids, Vec::<String>::new());
         assert!(legacy.config.is_some());
         // 空串/{} 都安全
@@ -657,7 +833,10 @@ mod tests {
     #[test]
     fn update_current_messages_appends_preset() {
         let mut c = Conversation::new("c1", DEFAULT_ASSISTANT_ID);
-        let presets = vec![text_msg(MessageRole::User, "p1"), text_msg(MessageRole::Assistant, "p2")];
+        let presets = vec![
+            text_msg(MessageRole::User, "p1"),
+            text_msg(MessageRole::Assistant, "p2"),
+        ];
         c.update_current_messages(&presets);
         assert_eq!(c.current_messages().len(), 2);
         assert_eq!(c.current_messages()[1].to_text(), "p2");

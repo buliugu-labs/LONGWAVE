@@ -1,5 +1,7 @@
+pub mod conversation_routes;
 pub mod conversations;
 pub mod desktop_state;
+pub mod dto;
 pub mod events;
 pub mod folders;
 pub mod settings_patch;
@@ -13,9 +15,9 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{routing::get, Router};
-use serde_json::json;
 
 use crate::AppState;
+use crate::ChatState;
 
 /// 全部 API 路由（**去掉 /api 前缀**，由 main/tests 用 `nest("/api", ...)` 挂载，
 /// 这样未匹配路径进本 router 的 fallback（404 壳），而 SPA/静态文件走外层
@@ -25,38 +27,63 @@ pub fn api_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/events", get(events::events_sse))
         .route("/folders", get(folders::folders_list))
-        .route("/conversations/paged", get(conversations::conversations_paged))
+        // /conversations/* 全部挂在 ChatState 子 trie（见 chat_api_routes），
+        // 这里不能留 /conversations/paged：同路径 merge 会 panic
         .route("/settings/desktop-state", get(desktop_state::desktop_state))
         .route("/settings/patch", post(settings_patch::settings_patch))
         // ---- SettingsRoutes.kt 全集 ----
         .route("/settings/assistant", post(settings_tree::select_assistant))
-        .route("/settings/assistant/model", post(settings_tree::assistant_model))
+        .route(
+            "/settings/assistant/model",
+            post(settings_tree::assistant_model),
+        )
         .route(
             "/settings/assistant/thinking-budget",
             post(settings_tree::assistant_thinking_budget),
         )
-        .route("/settings/assistant/mcp", post(settings_tree::assistant_mcp))
+        .route(
+            "/settings/assistant/mcp",
+            post(settings_tree::assistant_mcp),
+        )
         .route(
             "/settings/assistant/injections",
             post(settings_tree::assistant_injections),
         )
-        .route("/settings/assistant/save", post(settings_tree::assistant_save))
+        .route(
+            "/settings/assistant/save",
+            post(settings_tree::assistant_save),
+        )
         .route(
             "/settings/assistant/delete",
             post(settings_tree::assistant_delete),
         )
-        .route("/settings/search/enabled", post(settings_tree::search_enabled))
-        .route("/settings/search/service", post(settings_tree::search_service))
+        .route(
+            "/settings/search/enabled",
+            post(settings_tree::search_enabled),
+        )
+        .route(
+            "/settings/search/service",
+            post(settings_tree::search_service),
+        )
         .route(
             "/settings/model/built-in-tool",
             post(settings_tree::model_builtin_tool),
         )
         .route("/settings/model/chat", post(settings_tree::model_chat))
         .route("/settings/model/fast", post(settings_tree::model_fast))
-        .route("/settings/favorite-models", post(settings_tree::favorite_models))
+        .route(
+            "/settings/favorite-models",
+            post(settings_tree::favorite_models),
+        )
         .route("/settings/provider", post(settings_tree::provider_save))
-        .route("/settings/provider/toggle", post(settings_tree::provider_toggle))
-        .route("/settings/provider/delete", post(settings_tree::provider_delete))
+        .route(
+            "/settings/provider/toggle",
+            post(settings_tree::provider_toggle),
+        )
+        .route(
+            "/settings/provider/delete",
+            post(settings_tree::provider_delete),
+        )
         // 未匹配的 /api/* → Kotlin StatusPages 的通用 404 壳（handler 主动的 404
         // 带具体消息走 exception<ApiException>，不会被这里覆盖）
         .fallback(api_not_found)
@@ -66,6 +93,13 @@ pub fn api_routes() -> Router<Arc<AppState>> {
 
 pub async fn api_not_found() -> Response {
     not_found_envelope()
+}
+
+/// 会话端点子 trie（ChatState：AppState + ChatServiceRef）。
+/// main/tests 里 `chat_api_routes().with_state(chat_state)` 后与 api_routes merge，
+/// fallback 沿用 api_routes 的 404 壳（chat 子 trie 不注册自己的 fallback）。
+pub fn chat_api_routes() -> Router<Arc<ChatState>> {
+    conversation_routes::conversation_routes()
 }
 
 /// handler 主动返回的 404（"Assistant not found" 等）在 Kotlin 走 exception<ApiException>
@@ -80,9 +114,11 @@ async fn ktor_method_not_found(req: Request, next: Next) -> Response {
 }
 
 fn not_found_envelope() -> Response {
+    // 键序必须 error→code（Kotlin 包络字节序，见 error.rs）
     (
         StatusCode::NOT_FOUND,
-        axum::Json(json!({ "error": "Not Found", "code": 404 })),
+        [("content-type", "application/json")],
+        br#"{"error":"Not Found","code":404}"#.to_vec(),
     )
         .into_response()
 }

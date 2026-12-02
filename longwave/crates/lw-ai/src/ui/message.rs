@@ -81,15 +81,21 @@ impl UIMessage {
     }
 
     pub fn system(prompt: impl Into<String>) -> Self {
-        Self::builder(MessageRole::System).part(UIMessagePart::text(prompt)).build()
+        Self::builder(MessageRole::System)
+            .part(UIMessagePart::text(prompt))
+            .build()
     }
 
     pub fn user(prompt: impl Into<String>) -> Self {
-        Self::builder(MessageRole::User).part(UIMessagePart::text(prompt)).build()
+        Self::builder(MessageRole::User)
+            .part(UIMessagePart::text(prompt))
+            .build()
     }
 
     pub fn assistant(prompt: impl Into<String>) -> Self {
-        Self::builder(MessageRole::Assistant).part(UIMessagePart::text(prompt)).build()
+        Self::builder(MessageRole::Assistant)
+            .part(UIMessagePart::text(prompt))
+            .build()
     }
 
     pub fn builder(role: MessageRole) -> UIMessageBuilder {
@@ -113,7 +119,11 @@ impl UIMessage {
 
     /// `isNoticeOnly`
     pub fn is_notice_only(&self) -> bool {
-        !self.parts.is_empty() && self.parts.iter().all(|p| matches!(p, UIMessagePart::Notice { .. }))
+        !self.parts.is_empty()
+            && self
+                .parts
+                .iter()
+                .all(|p| matches!(p, UIMessagePart::Notice { .. }))
     }
 
     pub fn get_tools(&self) -> Vec<&UIMessagePart> {
@@ -121,7 +131,9 @@ impl UIMessage {
     }
 
     pub fn has_base64_part(&self) -> bool {
-        self.parts.iter().any(|p| matches!(p, UIMessagePart::Image { url, .. } if url.starts_with("data:")))
+        self.parts
+            .iter()
+            .any(|p| matches!(p, UIMessagePart::Image { url, .. } if url.starts_with("data:")))
     }
 
     /// `lastRequestUsage()`：旧消息退回累计 usage
@@ -131,7 +143,8 @@ impl UIMessage {
 
     /// 最后一次请求结束时的上下文占用
     pub fn context_tokens(&self) -> Option<i32> {
-        self.last_request_usage().map(|u| u.prompt_tokens + u.completion_tokens)
+        self.last_request_usage()
+            .map(|u| u.prompt_tokens + u.completion_tokens)
     }
 
     /// `isValidToUpload()`
@@ -149,18 +162,16 @@ impl UIMessage {
 
     /// `summaryAsText(maxLength)`：标题/建议这类后台请求拼对话摘要用
     pub fn summary_as_text(&self, max_length: usize) -> String {
-        let text = format!(
-            "[{}]: ",
-            self.role.name()
-        ) + &self
-            .parts
-            .iter()
-            .map(|p| match p {
-                UIMessagePart::Text { text, .. } => text.clone(),
-                _ => String::new(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = format!("[{}]: ", self.role.name())
+            + &self
+                .parts
+                .iter()
+                .map(|p| match p {
+                    UIMessagePart::Text { text, .. } => text.clone(),
+                    _ => String::new(),
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
         if text.chars().count() > max_length {
             let truncated: String = text.chars().take(max_length).collect();
             truncated + "..."
@@ -200,12 +211,30 @@ pub struct UIMessageBuilder {
 }
 
 impl UIMessageBuilder {
-    pub fn id(mut self, id: impl Into<String>) -> Self { self.id = id.into(); self }
-    pub fn part(mut self, part: UIMessagePart) -> Self { self.parts.push(part); self }
-    pub fn parts(mut self, parts: Vec<UIMessagePart>) -> Self { self.parts = parts; self }
-    pub fn annotations(mut self, annotations: Vec<UIMessageAnnotation>) -> Self { self.annotations = annotations; self }
-    pub fn created_at(mut self, v: impl Into<String>) -> Self { self.created_at = v.into(); self }
-    pub fn finished_at(mut self, v: Option<String>) -> Self { self.finished_at = v; self }
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = id.into();
+        self
+    }
+    pub fn part(mut self, part: UIMessagePart) -> Self {
+        self.parts.push(part);
+        self
+    }
+    pub fn parts(mut self, parts: Vec<UIMessagePart>) -> Self {
+        self.parts = parts;
+        self
+    }
+    pub fn annotations(mut self, annotations: Vec<UIMessageAnnotation>) -> Self {
+        self.annotations = annotations;
+        self
+    }
+    pub fn created_at(mut self, v: impl Into<String>) -> Self {
+        self.created_at = v.into();
+        self
+    }
+    pub fn finished_at(mut self, v: Option<String>) -> Self {
+        self.finished_at = v;
+        self
+    }
     pub fn model(mut self, model_id: impl Into<String>, snapshot: ModelSnapshot) -> Self {
         self.model_id = Some(model_id.into());
         self.model_snapshot = Some(snapshot);
@@ -219,11 +248,26 @@ impl UIMessageBuilder {
         self.model_snapshot = v;
         self
     }
-    pub fn usage(mut self, usage: TokenUsage) -> Self { self.usage = Some(usage); self }
-    pub fn last_usage(mut self, usage: TokenUsage) -> Self { self.last_usage = Some(usage); self }
-    pub fn generation_time_ms(mut self, v: i64) -> Self { self.generation_time_ms = Some(v); self }
-    pub fn step_count(mut self, v: i32) -> Self { self.step_count = Some(v); self }
-    pub fn is_context_checkpoint(mut self, v: bool) -> Self { self.is_context_checkpoint = v; self }
+    pub fn usage(mut self, usage: TokenUsage) -> Self {
+        self.usage = Some(usage);
+        self
+    }
+    pub fn last_usage(mut self, usage: TokenUsage) -> Self {
+        self.last_usage = Some(usage);
+        self
+    }
+    pub fn generation_time_ms(mut self, v: i64) -> Self {
+        self.generation_time_ms = Some(v);
+        self
+    }
+    pub fn step_count(mut self, v: i32) -> Self {
+        self.step_count = Some(v);
+        self
+    }
+    pub fn is_context_checkpoint(mut self, v: bool) -> Self {
+        self.is_context_checkpoint = v;
+        self
+    }
     pub fn build(self) -> UIMessage {
         UIMessage {
             id: self.id,
@@ -271,7 +315,9 @@ pub fn is_empty_ui_message(parts: &[UIMessagePart]) -> bool {
         | UIMessagePart::Document { url, .. }
         | UIMessagePart::Video { url, .. }
         | UIMessagePart::Audio { url, .. } => url.trim().is_empty(),
-        UIMessagePart::Tool { .. } | UIMessagePart::ServerTool { .. } | UIMessagePart::Notice { .. } => false,
+        UIMessagePart::Tool { .. }
+        | UIMessagePart::ServerTool { .. }
+        | UIMessagePart::Notice { .. } => false,
         // legacy parts → Kotlin else -> true
         _ => true,
     })
@@ -293,7 +339,10 @@ pub fn finish_reasoning(msg: &UIMessage) -> UIMessage {
 
 /// `finishPendingTools(transform)`：关闭未执行工具并收整消息。
 /// 没有任何 pending tool 时原样返回（Kotlin `if (updatedParts == parts) return this`）。
-pub fn finish_pending_tools(msg: &UIMessage, transform: impl Fn(&UIMessagePart) -> UIMessagePart) -> UIMessage {
+pub fn finish_pending_tools(
+    msg: &UIMessage,
+    transform: impl Fn(&UIMessagePart) -> UIMessagePart,
+) -> UIMessage {
     let had_pending = msg.parts.iter().any(|p| p.is_tool() && !p.is_executed());
     if !had_pending {
         return msg.clone();
@@ -301,7 +350,13 @@ pub fn finish_pending_tools(msg: &UIMessage, transform: impl Fn(&UIMessagePart) 
     let parts = msg
         .parts
         .iter()
-        .map(|p| if p.is_tool() && !p.is_executed() { transform(p) } else { p.clone() })
+        .map(|p| {
+            if p.is_tool() && !p.is_executed() {
+                transform(p)
+            } else {
+                p.clone()
+            }
+        })
         .collect();
     let mut updated = msg.clone();
     updated.parts = parts;

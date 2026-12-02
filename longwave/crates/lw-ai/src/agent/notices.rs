@@ -13,7 +13,11 @@ use crate::ui::UIMessage;
 pub fn expand_notices(messages: &[UIMessage]) -> Vec<UIMessage> {
     let mut out: Vec<UIMessage> = Vec::with_capacity(messages.len());
     for message in messages {
-        if !message.parts.iter().any(|p| matches!(p, UIMessagePart::Notice { .. })) {
+        if !message
+            .parts
+            .iter()
+            .any(|p| matches!(p, UIMessagePart::Notice { .. }))
+        {
             out.push(message.clone());
             continue;
         }
@@ -51,7 +55,12 @@ mod tests {
 
     #[test]
     fn message_without_notice_passes_through() {
-        let msgs = vec![UIMessage::user("hi"), UIMessage::builder(MessageRole::Assistant).part(UIMessagePart::text("yo")).build()];
+        let msgs = vec![
+            UIMessage::user("hi"),
+            UIMessage::builder(MessageRole::Assistant)
+                .part(UIMessagePart::text("yo"))
+                .build(),
+        ];
         assert_eq!(expand_notices(&msgs), msgs);
     }
 
@@ -83,10 +92,14 @@ mod tests {
         assert!(out[0].parts[0].is_tool());
         // 第二段是 Notice 文本拆出的 user 消息，时间戳跟随原消息
         assert_eq!(out[1].role, MessageRole::User);
-        assert!(matches!(&out[1].parts[0], UIMessagePart::Text { text, .. } if text == "command finished"));
+        assert!(
+            matches!(&out[1].parts[0], UIMessagePart::Text { text, .. } if text == "command finished")
+        );
         assert_eq!(out[1].created_at, "2026-01-01T00:00:00");
         // 第三段继续助手消息，只有正文
         assert_eq!(out[2].role, MessageRole::Assistant);
-        assert!(matches!(&out[2].parts[0], UIMessagePart::Text { text, .. } if text == "the answer"));
+        assert!(
+            matches!(&out[2].parts[0], UIMessagePart::Text { text, .. } if text == "the answer")
+        );
     }
 }

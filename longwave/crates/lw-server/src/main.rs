@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use axum::Router;
 use lw_core::{Db, SettingsStore};
-use lw_server::{api, AppState};
+use lw_server::{api, AppState, ChatState};
 use serde_json::json;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -21,7 +21,10 @@ struct Args {
 
 fn parse_args() -> anyhow::Result<Args> {
     // M1 先手写参数解析，等 Rust 后端定型再引入 clap
-    let mut a = Args { port: 8080, ..Default::default() };
+    let mut a = Args {
+        port: 8080,
+        ..Default::default()
+    };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -58,8 +61,10 @@ fn settings_seed_from_pb(pb_path: &Path) -> anyhow::Result<serde_json::Value> {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| "info,lw_server=debug".into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,lw_server=debug".into()),
+        )
         .init();
 
     let args = parse_args()?;
@@ -71,7 +76,10 @@ async fn main() -> anyhow::Result<()> {
     let seed = match &args.import_pb {
         Some(pb) if !settings_path.exists() => settings_seed_from_pb(pb)?,
         Some(pb) => {
-            tracing::info!("settings exists, skip --import-legacy-settings {}", pb.display());
+            tracing::info!(
+                "settings exists, skip --import-legacy-settings {}",
+                pb.display()
+            );
             json!({ "desktopCloseBehavior": "ASK", "desktopThemeMode": "SYSTEM" })
         }
         None => json!({ "desktopCloseBehavior": "ASK", "desktopThemeMode": "SYSTEM" }),
@@ -87,21 +95,40 @@ async fn main() -> anyhow::Result<()> {
                 .with_context(|| format!("import legacy db {}", legacy.display()))?;
             tracing::info!(
                 "imported legacy db: {} conversations, {} nodes, {} folders",
-                stats.conversations, stats.message_nodes, stats.folders
+                stats.conversations,
+                stats.message_nodes,
+                stats.folders
             );
         } else {
             tracing::info!("db not empty, skip --import-legacy-db");
         }
     }
 
-    let state = Arc::new(AppState { settings: store, db });
+    let state = Arc::new(AppState {
+        settings: store.clone(),
+        db: db.clone(),
+    });
+    // provider 无状态（OpenAiConfig 每次调用从 settings 树传），全局一个就够
+    let chat = lw_core::ChatService::new(
+        Arc::new(db),
+        store,
+        Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
+    );
+    let chat_state = Arc::new(ChatState {
+        app: Arc::clone(&state),
+        chat,
+    });
     // /api 命名空间独立子 trie（未匹配 → 404 壳）；其余路径静态文件 → index.html（SPA）。
     // /api/* 绝不落进 SPA 壳，对齐 Kotlin StatusPages。
     let app = Router::new()
-        .nest("/api", api::api_routes().with_state(Arc::clone(&state)))
+        .nest(
+            "/api",
+            api::api_routes()
+                .with_state(Arc::clone(&state))
+                .merge(api::chat_api_routes().with_state(Arc::clone(&chat_state))),
+        )
         .fallback_service(
-            ServeDir::new(&static_root)
-                .fallback(ServeFile::new(static_root.join("index.html"))),
+            ServeDir::new(&static_root).fallback(ServeFile::new(static_root.join("index.html"))),
         );
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;

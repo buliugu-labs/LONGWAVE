@@ -16,8 +16,9 @@ use crate::AppState;
 /// - 连接即推 `folders`（空表，M1 还没接 DB）与 `settings`（完整快照）；
 /// - SettingsStore 每次变更后重推 `settings`；15s 心跳。
 ///
-/// axum 0.8 移除了内置 sse 支持，这里按 SSE wire format 手写：
-/// `event: <name>\ndata: <json>\n\n`，心跳用注释行。
+/// axum 0.8 移除了内置 sse 支持，这里按 Ktor 实测字节手写（fixtures/kotlin/events_raw.sse）：
+/// `event: <name>\r\ndata: <json>\r\n\r\n`（冒号后带空格、CRLF 结尾），
+/// 心跳为注释行 `: heartbeat\r\n\r\n`。
 pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
     let settings = state.settings.snapshot();
     let mut rx = state.settings.subscribe();
@@ -25,7 +26,7 @@ pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
     let (tx, out) = mpsc::channel::<Result<Bytes, std::io::Error>>(16);
     let pump = tokio::spawn(async move {
         let initial = format!(
-            "event: folders\ndata: {}\n\nevent: settings\ndata: {}\n\n",
+            "event: folders\r\ndata: {}\r\n\r\nevent: settings\r\ndata: {}\r\n\r\n",
             json!({ "assistantId": Option::<String>::None, "folders": [] }),
             settings,
         );
@@ -37,7 +38,11 @@ pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
         loop {
             tokio::select! {
                 _ = heartbeat.tick() => {
-                    if tx.send(Ok(Bytes::from_static(b":heartbeat\n\n"))).await.is_err() {
+                    if tx
+                        .send(Ok(Bytes::from_static(b": heartbeat\r\n\r\n")))
+                        .await
+                        .is_err()
+                    {
                         break;
                     }
                 }
@@ -47,7 +52,7 @@ pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
                             // 合并窗口内多次变更只推一次快照后继续
                             while rx.try_recv().is_ok() {}
                             let snapshot = state.settings.snapshot().to_string();
-                            let ev = format!("event: settings\ndata: {snapshot}\n\n");
+                            let ev = format!("event: settings\r\ndata: {snapshot}\r\n\r\n");
                             if tx.send(Ok(Bytes::from(ev))).await.is_err() {
                                 break;
                             }
@@ -66,19 +71,16 @@ pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
     };
 
     (
-        [(
-            header::CONTENT_TYPE,
-            "text/event-stream; charset=utf-8",
-        )],
+        [(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")],
         Body::from_stream(body),
     )
         .into_response()
 }
 
 /// 组合流：下游关闭（前端断开）时 abort 伴生任务
-struct AbortOnDrop<S> {
-    pump: Option<tokio::task::JoinHandle<()>>,
-    inner: S,
+pub(crate) struct AbortOnDrop<S> {
+    pub(crate) pump: Option<tokio::task::JoinHandle<()>>,
+    pub(crate) inner: S,
 }
 
 impl<S: futures::Stream<Item = Result<Bytes, std::io::Error>> + Unpin> futures::Stream

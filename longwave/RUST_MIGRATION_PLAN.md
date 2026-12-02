@@ -107,7 +107,7 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 
 工作树状态：`chat.rs` 新文件未 commit（编译未过），支撑改动（settings std Mutex / session Job done 信号 / request preset+regex / db save_conversation+in_memory / Cargo.toml regex 依赖 / lw-server snapshot 去 await）都已完成且 session.rs 已验证语法干净。
 
-明天清错误（全在 chat.rs，都是机械修）：
+明天清错误（全在 chat.rs，都是机械修）：（已全部解决，见 commit `ce1a6f8`；留档防再踩）
 1. `dispatch_inbox` 改 `self: &Arc<Self>` 后，12 个 `&self` 方法里的 `self.dispatch_inbox(...)` 调用要经 `self.clone()` 或把调用方方法改 `self: &Arc<Self>`（这些入口本来就是 `&self` 收 Arc 的 ChatServiceRef，直接 `self: Arc<Self>` 最顺）。new() 里 on_slot_cleared 回调是 `&Session`，要 upgrade 出 session Arc（`manager.get(&session.id)` 比对 ptr）。
 2. `spawn_background` 闭包第二参 `&mut this` → `this.clone()`（Fut 的 this 需 ChatServiceRef）。
 3. `regenerate_at_message`/`handle_tool_approval` 里 `self.spawn_job(session, ...)`：session 被 move 进 body，前面调用要 `&session` 或 clone 一份进去。
@@ -131,30 +131,36 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
   4. `text` 恒不填 title/update_at 两列（Kotlin 就只 INSERT 4 列），别"顺手补全"。
 - 待办接线：lw-server 的 GET /conversations/search 直接调 `Db::search_messages`（已完成）。
 
-### part2 未开工（lw-server 端点 + SSE），但事实已核完，直接照抄：
-- **DTO**（WebDto.kt）：ConversationDto{id,assistantId,title,messages[],chatSuggestions,isPinned,
-  customSystemPrompt,modeInjectionIds[],lorebookIds[],config(原样 Value),workspaceCwd,folderId,
-  createAt,updateAt,isGenerating}；MessageNodeDto{id,messages[],selectIndex}；MessageDto **role 大写**
-  （role.name()）；Fork 响应 {conversationId}；Search 结果 {nodeId,messageId,conversationId,title,updateAt(ms),snippet}。
-- JsonInstant = ignoreUnknownKeys+encodeDefaults+explicitNulls(默认 true) → Kotlin 全 null 输出，serde 天然对齐。
-- **单节点 diff**（ConversationDiff.kt:11）：id/assistantId/createAt 任一不同 → snapshot；title/suggestions/
-  pinned/systemPrompt/injections/config/workspaceCwd/folderId 任一不同 → snapshot；节点数变多 → snapshot；
-  逐节点比对**恰好一个**不同 → node_update(nodeIndex+node+updateAt+isGenerating)，否则 snapshot。
-- **SSE 真实帧**（events_raw.sse 实测字节）：`event: <name>\r\ndata: <json>\r\n\r\n`（冒号后有空格！），
-  心跳注释 `: heartbeat\r\n\r\n`。⚠️ events.rs 现实现是 `\n` + `:heartbeat`，要改。/stream 心跳 1s，/events 15s。
-- **/stream 时序**：坏 uuid → 200 空流（不 initialize）；包裹 add/removeConversationReference；initialize；
-  seq 从 1 起，首帧恒 snapshot；knownErrorIds 连接时 seed（旧错误不再推）；error 事件 data 只有
-  {type:"error",message}，message = error.message?.takeIf{isNotBlank} ?: error.toString()；无 id 行；
-  snapshot/node_update 都带 serverTime（now epoch ms）。Rust 驱动：subscribe_state + subscribe_generating +
-  subscribe_errors 三路 watch select!，dto 与上一帧全等则跳过（模拟 StateFlow 合流）。
-- **lw-server 装配**：AppState 加 `chat: ChatServiceRef`；main.rs `ChatService::new(db, settings_store,
-  Arc::new(OpenAiChatClient::new()))`（provider 无状态，OpenAiConfig 每次调用传）。
-  GET /conversations(不分页) 和 /paged 的 isGenerating = `chat.generating_ids()` 成员判断。
-- **lw-core 小缺口**：`update_chat_config` 的 ChatConfigChanges.mode_injection_ids/lorebook_ids 没落到
-  Conversation **域字段**（/injections 端点写的是 modeInjectionIds/lorebookIds 列，不是 config blob）；
-  /config 端点要校验 chatModelId 存在且 CHAT 类型（不存在 404 "Model not found"，类型错 400）。
-- 测试规矩（用户指令）：电台线仓（longwave_station）与其测试只读；本项目既有测试文件只读，
-  新对拍测试开新文件，新 fixture 只增不改。靶子起法：`java -cp "rikkahub-master\desktop\build\install\desktop\lib\*" me.rerere.rikkahub.desktop.MainKt --serve-only --port=N`。
+### part2 完成（端点 + SSE）：
+- dto.rs（全部请求/响应 DTO）+ conversation_routes.rs（20 端点 + /stream pump）+ lib.rs ChatState
+  （`{app, chat}` Deref→AppState，保既有 `AppState` 字面量测试编译）+ api/mod.rs `chat_api_routes()`
+  merge 装配 + main.rs ChatService/OpenAiChatClient 构造。
+- `tests/conversation_api.rs` 19 个行为测试（线形、校验分支、SSE 帧、Echo/Fail provider）。
+
+### part3 完成（字节级对拍）：`tests/conversation_wire_contract.rs` 6 测全绿
+- fixture = `tests/fixtures/kotlin/conv_recordings/`（Kotlin 靶子 `--data-dir=` 沙箱实录，21 分支 +
+  流 3 录 + `conv_db_snapshot.sqlite(+wal)` + `conv_settings.pb`）。回放 = 导入快照库 + migrate pb
+  设置 → 逐用例字节对拍（含键序/转义）。
+- 录制铁律（踩过的坑）：动作端点里 **pin 是 toggle 不可幂等重放**、含完整 DTO 的响应（config_noop）
+  必须排在一切破坏性动作前；流 fixture 用限时+限长抓包，171KB snapshot 帧截断 → 帧内容改从
+  detail_rich.bin 重建，stream fixture 只验帧序。
+- 字节级才暴露的三个契约事实（此前 parsed 比较全漏）：
+  1. **错误包络键序 = `{"error":..,"code":..}`**（json! BTreeMap 会排反）→ error.rs 改 struct 输出；
+  2. **serde_json 必须开 `preserve_order`**（workspace Cargo.toml）：modelSnapshot/usage/config 等
+     Value 透传字段的 Kotlin blob 键序是声明序，BTreeMap 会重排；
+  3. Kotlin **/stream t=0 先 `: heartbeat\r\n\r\n` 再 snapshot**（Ktor ticker 首拍即时）→ stream_pump
+     已对齐；`initialize_conversation` 对 DB 不存在的合法 uuid 会**合成空会话**并推 snapshot
+     （config=null），坏 uuid 才 200 空流 —— 均已钉死。
+- 附带修：`import_legacy_db` 裸 SQL 导入绕开 FTS 增量钩子 → 尾部 `Db::rebuild_fts()` 回填
+  （否则 search_hit fixture 对不上）。
+- smoke：`--import-legacy-*` 起真二进制，list 3933B / detail 逐字节 = Kotlin fixture ✓。
+
+### 测试规矩（用户指令，长期有效）
+电台线仓（longwave_station）与其测试只读；本项目既有测试文件只读，新对拍测试开新文件，
+新 fixture 只增不改（源文件可改）。靶子起法：
+`java -cp "rikkahub-master\desktop\build\install\desktop\lib\*" me.rerere.rikkahub.desktop.MainKt --serve-only --port=N --data-dir=<沙箱>`。
+PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0B）；含中文的 .ps1
+必须 ASCII-only（无 BOM UTF-8 被当 GBK 吃引号）；限时抓流要用截止 time 兜底（心跳喂 Read 不超时）。
 
 ## 去向：Longwave Station 架构决策（2026-12-02 与用户对齐，M6+ 重定义的依据）
 

@@ -28,7 +28,10 @@ pub enum ToolApprovalState {
 impl ToolApprovalState {
     /// `canResumeToolExecution()`
     pub fn can_resume_tool_execution(&self) -> bool {
-        matches!(self, Self::Approved | Self::Denied { .. } | Self::Answered { .. })
+        matches!(
+            self,
+            Self::Approved | Self::Denied { .. } | Self::Answered { .. }
+        )
     }
 }
 
@@ -190,24 +193,37 @@ impl UIMessagePart {
             #[allow(deprecated)]
             Self::Search { .. } => None,
             #[allow(deprecated)]
-            Self::ToolCall { metadata, .. } | Self::ToolResult { metadata, .. } => metadata.as_ref(),
+            Self::ToolCall { metadata, .. } | Self::ToolResult { metadata, .. } => {
+                metadata.as_ref()
+            }
         }
     }
 
     pub fn text(text: impl Into<String>) -> Self {
-        Self::Text { text: text.into(), metadata: None }
+        Self::Text {
+            text: text.into(),
+            metadata: None,
+        }
     }
 
     /// `Notice` part
     pub fn notice(title: impl Into<String>, text: impl Into<String>) -> Self {
-        Self::Notice { title: title.into(), text: text.into(), metadata: None }
+        Self::Notice {
+            title: title.into(),
+            text: text.into(),
+            metadata: None,
+        }
     }
 
     /// `Tool.inputAsJson()`：input 空白按 `{}`；解析失败回 `{}`
     pub fn input_as_json(&self) -> Value {
         match self {
             Self::Tool { input, .. } => {
-                let src = if input.trim().is_empty() { "{}" } else { input.as_str() };
+                let src = if input.trim().is_empty() {
+                    "{}"
+                } else {
+                    input.as_str()
+                };
                 serde_json::from_str(src).unwrap_or_else(|_| Value::Object(Default::default()))
             }
             _ => Value::Object(Default::default()),
@@ -237,7 +253,8 @@ impl UIMessagePart {
 
     /// `(Tool && isExecuted) || Notice` —— AgentLoop isModelsTurn
     pub fn is_models_turn(&self) -> bool {
-        matches!(self, Self::Tool { output, .. } if !output.is_empty()) || matches!(self, Self::Notice { .. })
+        matches!(self, Self::Tool { output, .. } if !output.is_empty())
+            || matches!(self, Self::Notice { .. })
     }
 
     /// `Tool.isExecuted`：有输出即视为已执行
@@ -265,8 +282,23 @@ impl UIMessagePart {
     pub fn merge_tool(&self, other: &UIMessagePart) -> Option<UIMessagePart> {
         match (self, other) {
             (
-                Self::Tool { tool_call_id, tool_name, input, output, approval_state, metadata, started_at, finished_at },
-                Self::Tool { tool_name: on, input: oi, output: oo, metadata: om, .. },
+                Self::Tool {
+                    tool_call_id,
+                    tool_name,
+                    input,
+                    output,
+                    approval_state,
+                    metadata,
+                    started_at,
+                    finished_at,
+                },
+                Self::Tool {
+                    tool_name: on,
+                    input: oi,
+                    output: oo,
+                    metadata: om,
+                    ..
+                },
             ) => Some(Self::Tool {
                 tool_call_id: tool_call_id.clone(),
                 tool_name: format!("{tool_name}{on}"),
@@ -282,8 +314,19 @@ impl UIMessagePart {
                 finished_at: finished_at.clone(),
             }),
             (
-                Self::ToolCall { tool_call_id, tool_name, arguments, approval_state, metadata },
-                Self::ToolCall { tool_name: on, arguments: oa, metadata: om, .. },
+                Self::ToolCall {
+                    tool_call_id,
+                    tool_name,
+                    arguments,
+                    approval_state,
+                    metadata,
+                },
+                Self::ToolCall {
+                    tool_name: on,
+                    arguments: oa,
+                    metadata: om,
+                    ..
+                },
             ) => Some(Self::ToolCall {
                 tool_call_id: tool_call_id.clone(),
                 tool_name: format!("{tool_name}{on}"),
@@ -320,7 +363,10 @@ mod tests {
         // fixture 实测：{"type":"auto"}
         let v = serde_json::to_string(&ToolApprovalState::Auto).unwrap();
         assert_eq!(v, r#"{"type":"auto"}"#);
-        let v = serde_json::to_string(&ToolApprovalState::Denied { reason: "no".into() }).unwrap();
+        let v = serde_json::to_string(&ToolApprovalState::Denied {
+            reason: "no".into(),
+        })
+        .unwrap();
         assert_eq!(v, r#"{"type":"denied","reason":"no"}"#);
         let d: ToolApprovalState = serde_json::from_str(r#"{"type":"auto"}"#).unwrap();
         assert_eq!(d, ToolApprovalState::Auto);
@@ -329,8 +375,14 @@ mod tests {
     #[test]
     fn text_part_shape() {
         // fixture 实测：{"type":"text","text":"test","metadata":null}
-        let p = UIMessagePart::Text { text: "test".into(), metadata: None };
-        assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"type":"text","text":"test","metadata":null}"#);
+        let p = UIMessagePart::Text {
+            text: "test".into(),
+            metadata: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&p).unwrap(),
+            r#"{"type":"text","text":"test","metadata":null}"#
+        );
     }
 
     #[test]

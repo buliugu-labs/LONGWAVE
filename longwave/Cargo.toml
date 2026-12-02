@@ -21,7 +21,8 @@ jsonwebtoken = "9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "http2"] }
 rusqlite = { version = "0.32", features = ["bundled", "array", "csv", "serde_json"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order：Value 用 IndexMap，Kotlin blob 透传的键序不被 BTreeMap 重排（字节级对拍必需）
+serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }

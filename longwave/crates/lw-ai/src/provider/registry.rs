@@ -16,7 +16,10 @@ enum TokenSpec {
 impl TokenSpec {
     fn parse(spec: &str) -> Self {
         Self::Alts(
-            spec.split('|').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect(),
+            spec.split('|')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect(),
         )
     }
 
@@ -59,8 +62,15 @@ pub fn tokenize(model_id: &str) -> Vec<String> {
 
 /// 紧跟 b/k 的数字是参数量或上下文长度（8b、a3b、32k），不参与版本号匹配
 fn is_magnitude(tokens: &[String], index: usize) -> bool {
-    let first_digit = tokens[index].chars().next().is_some_and(|c| c.is_ascii_digit());
-    first_digit && matches!(tokens.get(index + 1).map(String::as_str), Some("b") | Some("k"))
+    let first_digit = tokens[index]
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_digit());
+    first_digit
+        && matches!(
+            tokens.get(index + 1).map(String::as_str),
+            Some("b") | Some("k")
+        )
 }
 
 fn token_sequence_match(tokens: &[String], specs: &[TokenSpec]) -> bool {
@@ -92,7 +102,11 @@ pub struct ModelSelector {
 
 impl ModelSelector {
     fn new() -> Self {
-        Self { positive: Vec::new(), negative: Vec::new(), exact: None }
+        Self {
+            positive: Vec::new(),
+            negative: Vec::new(),
+            exact: None,
+        }
     }
 
     fn tokens(&mut self, specs: &[TokenSpec]) -> &mut Self {
@@ -118,8 +132,13 @@ impl ModelSelector {
                 return false;
             }
         }
-        self.positive.iter().all(|specs| token_sequence_match(&tokens, specs))
-            && self.negative.iter().all(|specs| !token_sequence_match(&tokens, specs))
+        self.positive
+            .iter()
+            .all(|specs| token_sequence_match(&tokens, specs))
+            && self
+                .negative
+                .iter()
+                .all(|specs| !token_sequence_match(&tokens, specs))
     }
 }
 
@@ -188,8 +207,10 @@ registry!(kimi_k3_alias, kimi_k3_alias);
 
 /// `ChatCompletionsAPI.isModelAllowTemperature`
 pub fn is_model_allow_temperature(model_id: &str) -> bool {
-    let is_moonshot_restricted =
-        kimi_k2_5().matches(model_id) || kimi_k2_6().matches(model_id) || kimi_k3().matches(model_id) || kimi_k3_alias().matches(model_id);
+    let is_moonshot_restricted = kimi_k2_5().matches(model_id)
+        || kimi_k2_6().matches(model_id)
+        || kimi_k3().matches(model_id)
+        || kimi_k3_alias().matches(model_id);
     !openai_o_models().matches(model_id) && !gpt_5().matches(model_id) && !is_moonshot_restricted
 }
 

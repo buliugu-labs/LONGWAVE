@@ -1,0 +1,30 @@
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-store
+Connection: keep-alive
+X-Accel-Buffering: no
+Date: Wed, 02 Dec 2026 14:48:46 GMT
+Server: Ktor/3.6.1
+Transfer-Encoding: chunked
+
+f
+: heartbeat
+
+
+1bc
+event: snapshot
+data: {"type":"snapshot","seq":1,"conversation":{"id":"bbbbbbbb-0000-0000-0000-000000000002","assistantId":"0950e2dc-9bd5-4801-afa3-aa887aa36b4e","title":"","messages":[],"chatSuggestions":[],"isPinned":false,"customSystemPrompt":null,"modeInjectionIds":[],"lorebookIds":[],"config":null,"workspaceCwd":null,"folderId":null,"createAt":1796222926842,"updateAt":1796222926842,"isGenerating":false},"serverTime":1796222926844}
+
+
+f
+: heartbeat
+
+
+f
+: heartbeat
+
+
+f
+: heartbeat
+
+

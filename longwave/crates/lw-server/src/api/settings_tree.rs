@@ -58,7 +58,7 @@ pub(crate) async fn json_object(body: Bytes) -> Result<serde_json::Map<String, V
 // 序列化为小写规范形式 —— 存回树里的 id 一律规范化。
 // ---------------------------------------------------------------------------
 
-fn to_uuid(raw: &str, name: &str) -> Result<String, ApiError> {
+pub(crate) fn to_uuid(raw: &str, name: &str) -> Result<String, ApiError> {
     let lowered = raw.to_lowercase();
     let hex: Vec<char> = if lowered.len() == 36 {
         let chars: Vec<char> = lowered.chars().collect();
@@ -77,7 +77,11 @@ fn to_uuid(raw: &str, name: &str) -> Result<String, ApiError> {
     let s: String = hex.iter().collect();
     Ok(format!(
         "{}-{}-{}-{}-{}",
-        &s[0..8], &s[8..12], &s[12..16], &s[16..20], &s[20..32]
+        &s[0..8],
+        &s[8..12],
+        &s[12..16],
+        &s[16..20],
+        &s[20..32]
     ))
 }
 
@@ -107,10 +111,12 @@ fn find_assistant_idx(tree: &Value, id_lower: &str) -> Option<usize> {
 }
 
 fn find_model<'a>(tree: &'a Value, id_lower: &str) -> Option<&'a Value> {
-    tree.get("providers")?
-        .as_array()?
-        .iter()
-        .find_map(|p| p.get("models")?.as_array()?.iter().find(|m| id_eq_str(m, id_lower)))
+    tree.get("providers")?.as_array()?.iter().find_map(|p| {
+        p.get("models")?
+            .as_array()?
+            .iter()
+            .find(|m| id_eq_str(m, id_lower))
+    })
 }
 
 fn model_is_chat(model: &Value) -> bool {
@@ -288,8 +294,10 @@ pub async fn assistant_model(
     state
         .settings
         .update(move |mut tree| {
-            let idx = find_assistant_idx(&tree, &aid).ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
-            let model = find_model(&tree, &mid).ok_or_else(|| UpdateError::not_found("Model not found"))?;
+            let idx = find_assistant_idx(&tree, &aid)
+                .ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
+            let model =
+                find_model(&tree, &mid).ok_or_else(|| UpdateError::not_found("Model not found"))?;
             if !model_is_chat(model) {
                 return Err(UpdateError::bad_request("modelId must be a chat model"));
             }
@@ -312,7 +320,8 @@ pub async fn assistant_thinking_budget(
     state
         .settings
         .update(move |mut tree| {
-            let idx = find_assistant_idx(&tree, &aid).ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
+            let idx = find_assistant_idx(&tree, &aid)
+                .ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
             tree["assistants"][idx]["reasoningLevel"] = json!(level);
             Ok(tree)
         })
@@ -332,16 +341,26 @@ pub async fn assistant_mcp(
     state
         .settings
         .update(move |mut tree| {
-            let idx = find_assistant_idx(&tree, &aid).ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
+            let idx = find_assistant_idx(&tree, &aid)
+                .ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
             let valid: Vec<String> = tree
                 .get("mcpServers")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|s| s.get("id")).filter_map(|s| s.as_str()).map(|s| s.to_lowercase()).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|s| s.get("id"))
+                        .filter_map(|s| s.as_str())
+                        .map(|s| s.to_lowercase())
+                        .collect()
+                })
                 .unwrap_or_default();
             if requested.iter().any(|id| !valid.contains(id)) {
-                return Err(UpdateError::bad_request("mcpServerIds contains unknown server id"));
+                return Err(UpdateError::bad_request(
+                    "mcpServerIds contains unknown server id",
+                ));
             }
-            tree["assistants"][idx]["mcpServers"] = Value::Array(requested.iter().map(|s| json!(s)).collect());
+            tree["assistants"][idx]["mcpServers"] =
+                Value::Array(requested.iter().map(|s| json!(s)).collect());
             Ok(tree)
         })
         .await
@@ -362,21 +381,40 @@ pub async fn assistant_injections(
     state
         .settings
         .update(move |mut tree| {
-            let idx = find_assistant_idx(&tree, &aid).ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
+            let idx = find_assistant_idx(&tree, &aid)
+                .ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
             let check = |ids: &[String], tree_key: &str, err: &str| -> Result<(), UpdateError> {
                 let valid: Vec<String> = tree
                     .get(tree_key)
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|s| s.get("id")).filter_map(|s| s.as_str()).map(|s| s.to_lowercase()).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|s| s.get("id"))
+                            .filter_map(|s| s.as_str())
+                            .map(|s| s.to_lowercase())
+                            .collect()
+                    })
                     .unwrap_or_default();
                 if ids.iter().any(|id| !valid.contains(id)) {
                     return Err(UpdateError::bad_request(err));
                 }
                 Ok(())
             };
-            check(&mode, "modeInjections", "modeInjectionIds contains unknown injection id")?;
-            check(&lore, "lorebooks", "lorebookIds contains unknown lorebook id")?;
-            check(&quick, "quickMessages", "quickMessageIds contains unknown quick message id")?;
+            check(
+                &mode,
+                "modeInjections",
+                "modeInjectionIds contains unknown injection id",
+            )?;
+            check(
+                &lore,
+                "lorebooks",
+                "lorebookIds contains unknown lorebook id",
+            )?;
+            check(
+                &quick,
+                "quickMessages",
+                "quickMessageIds contains unknown quick message id",
+            )?;
             let a = &mut tree["assistants"][idx];
             a["modeInjectionIds"] = Value::Array(mode.iter().map(|s| json!(s)).collect());
             a["lorebookIds"] = Value::Array(lore.iter().map(|s| json!(s)).collect());
@@ -398,7 +436,8 @@ pub async fn search_enabled(
     state
         .settings
         .update(move |mut tree| {
-            let idx = find_assistant_idx(&tree, &aid).ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
+            let idx = find_assistant_idx(&tree, &aid)
+                .ok_or_else(|| UpdateError::not_found("Assistant not found"))?;
             tree["assistants"][idx]["enableWebSearch"] = json!(req.enabled);
             Ok(tree)
         })
@@ -416,12 +455,18 @@ pub async fn search_service(
     state
         .settings
         .update(move |mut tree| {
-            let len = tree.get("searchServices").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+            let len = tree
+                .get("searchServices")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
             if len == 0 {
                 return Err(UpdateError::bad_request("No search services configured"));
             }
             if req.index < 0 || req.index as usize >= len {
-                return Err(UpdateError::bad_request("search service index out of range"));
+                return Err(UpdateError::bad_request(
+                    "search service index out of range",
+                ));
             }
             tree["searchServiceSelected"] = json!(req.index);
             Ok(tree)
@@ -457,7 +502,8 @@ pub async fn model_builtin_tool(
     state
         .settings
         .update(move |mut tree| {
-            let model = find_model(&tree, &mid).ok_or_else(|| UpdateError::not_found("Model not found"))?;
+            let model =
+                find_model(&tree, &mid).ok_or_else(|| UpdateError::not_found("Model not found"))?;
             if !model_is_chat(model) {
                 return Err(UpdateError::bad_request("modelId must be a chat model"));
             }
@@ -468,7 +514,10 @@ pub async fn model_builtin_tool(
                 .cloned()
                 .unwrap_or_default();
             if req.enabled {
-                if !tools.iter().any(|t| t.get("type").and_then(|v| v.as_str()) == Some(alias)) {
+                if !tools
+                    .iter()
+                    .any(|t| t.get("type").and_then(|v| v.as_str()) == Some(alias))
+                {
                     tools.push(json!({ "type": alias }));
                 }
             } else {
@@ -525,7 +574,8 @@ macro_rules! select_model_endpoint {
             state
                 .settings
                 .update(move |mut tree| {
-                    let model = find_model(&tree, &mid).ok_or_else(|| UpdateError::not_found("Model not found"))?;
+                    let model = find_model(&tree, &mid)
+                        .ok_or_else(|| UpdateError::not_found("Model not found"))?;
                     if !model_is_chat(model) {
                         return Err(UpdateError::bad_request("modelId must be a chat model"));
                     }
@@ -559,7 +609,7 @@ pub async fn provider_save(
     let Some(ty) = obj.get("type").and_then(|v| v.as_str()) else {
         return Err(ApiError::bad_request(
             "Invalid provider JSON: Class discriminator was missing and no default serializers were registered in the polymorphic scope of 'ProviderSetting'",
-        ))
+        ));
     };
     if !PROVIDER_TYPES.contains(&ty) {
         return Err(ApiError::bad_request(format!(
@@ -591,7 +641,10 @@ pub async fn provider_save(
             }
         }
     }
-    let name_blank = obj.get("name").map(|v| v.as_str().is_none_or(|s| s.trim().is_empty())).unwrap_or(true);
+    let name_blank = obj
+        .get("name")
+        .map(|v| v.as_str().is_none_or(|s| s.trim().is_empty()))
+        .unwrap_or(true);
     if name_blank {
         return Err(ApiError::bad_request("provider name is required"));
     }
@@ -602,7 +655,10 @@ pub async fn provider_save(
                 .get_mut("providers")
                 .and_then(|p| p.as_array_mut())
                 .ok_or_else(|| UpdateError::bad_request("settings providers is not an array"))?;
-            if let Some(existing) = providers.iter_mut().position(|p| id_eq_str(p, &id.to_lowercase())) {
+            if let Some(existing) = providers
+                .iter_mut()
+                .position(|p| id_eq_str(p, &id.to_lowercase()))
+            {
                 providers[existing] = Value::Object(obj.clone());
             } else {
                 providers.push(Value::Object(obj.clone()));
@@ -706,7 +762,10 @@ pub async fn assistant_save(
                 .get_mut("assistants")
                 .and_then(|a| a.as_array_mut())
                 .ok_or_else(|| UpdateError::bad_request("settings assistants is not an array"))?;
-            if let Some(existing) = assistants.iter_mut().position(|a| id_eq_str(a, &id.to_lowercase())) {
+            if let Some(existing) = assistants
+                .iter_mut()
+                .position(|a| id_eq_str(a, &id.to_lowercase()))
+            {
                 assistants[existing] = Value::Object(obj.clone());
             } else {
                 assistants.push(Value::Object(obj.clone()));

@@ -46,7 +46,10 @@ impl RetryPolicy {
         }
     }
 
-    pub fn with_retry_on(mut self, f: impl Fn(&AgentError) -> bool + Send + Sync + 'static) -> Self {
+    pub fn with_retry_on(
+        mut self,
+        f: impl Fn(&AgentError) -> bool + Send + Sync + 'static,
+    ) -> Self {
         self.retry_on = Some(Arc::new(f));
         self
     }
@@ -114,7 +117,11 @@ mod tests {
         let mut calls = 0;
         let r: Result<u32, AgentError> = with_retry(&RetryPolicy::NONE, &mut |_| {}, || {
             calls += 1;
-            async { Err(AgentError::Provider(ProviderError::Transport("boom".into()))) }
+            async {
+                Err(AgentError::Provider(ProviderError::Transport(
+                    "boom".into(),
+                )))
+            }
         })
         .await;
         assert!(r.is_err());

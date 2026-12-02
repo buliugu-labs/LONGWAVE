@@ -1,0 +1,177 @@
+﻿[
+    {
+        "name":  "list",
+        "method":  "GET",
+        "path":  "/conversations",
+        "status":  200,
+        "file":  "list.bin"
+    },
+    {
+        "name":  "paged_limit3",
+        "method":  "GET",
+        "path":  "/conversations/paged?offset=0\u0026limit=3",
+        "status":  200,
+        "file":  "paged_limit3.bin"
+    },
+    {
+        "name":  "paged_offset9999",
+        "method":  "GET",
+        "path":  "/conversations/paged?offset=9999\u0026limit=5",
+        "status":  200,
+        "file":  "paged_offset9999.bin"
+    },
+    {
+        "name":  "detail_rich",
+        "method":  "GET",
+        "path":  "/conversations/0dfc0e35-c133-4f17-ac17-85e32abe310f",
+        "status":  200,
+        "file":  "detail_rich.bin"
+    },
+    {
+        "name":  "detail_empty",
+        "method":  "GET",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e",
+        "status":  200,
+        "file":  "detail_empty.bin"
+    },
+    {
+        "name":  "detail_notfound",
+        "method":  "GET",
+        "path":  "/conversations/bbbbbbbb-0000-0000-0000-000000000002",
+        "status":  404,
+        "file":  "detail_notfound.bin"
+    },
+    {
+        "name":  "detail_baduuid",
+        "method":  "GET",
+        "path":  "/conversations/not-a-uuid",
+        "status":  400,
+        "file":  "detail_baduuid.bin"
+    },
+    {
+        "name":  "search_blank",
+        "method":  "GET",
+        "path":  "/conversations/search?query=%20%20",
+        "status":  200,
+        "file":  "search_blank.bin"
+    },
+    {
+        "name":  "search_hit",
+        "method":  "GET",
+        "path":  "/conversations/search?query=%E6%90%9C%E7%B4%A2",
+        "status":  200,
+        "file":  "search_hit.bin"
+    },
+    {
+        "name":  "send_badbody_500",
+        "method":  "POST",
+        "path":  "/conversations/0dfc0e35-c133-4f17-ac17-85e32abe310f/messages",
+        "status":  500,
+        "file":  "send_badbody_500.bin"
+    },
+    {
+        "name":  "title_blank_400",
+        "method":  "POST",
+        "path":  "/conversations/0dfc0e35-c133-4f17-ac17-85e32abe310f/title",
+        "status":  400,
+        "file":  "title_blank_400.bin"
+    },
+    {
+        "name":  "title_missing_404",
+        "method":  "POST",
+        "path":  "/conversations/bbbbbbbb-0000-0000-0000-000000000002/title",
+        "status":  404,
+        "file":  "title_missing_404.bin"
+    },
+    {
+        "name":  "move_badassistant",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/move",
+        "status":  400,
+        "file":  "move_badassistant.bin"
+    },
+    {
+        "name":  "folder_badid",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/folder",
+        "status":  404,
+        "file":  "folder_badid.bin"
+    },
+    {
+        "name":  "regenerate_badmsg",
+        "method":  "POST",
+        "path":  "/conversations/0dfc0e35-c133-4f17-ac17-85e32abe310f/regenerate",
+        "status":  404,
+        "file":  "regenerate_badmsg.bin"
+    },
+    {
+        "name":  "delete_notfound",
+        "method":  "DELETE",
+        "path":  "/conversations/bbbbbbbb-0000-0000-0000-000000000002",
+        "status":  404,
+        "file":  "delete_notfound.bin"
+    },
+    {
+        "name":  "config_badmodel_404",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/config",
+        "status":  404,
+        "file":  "config_badmodel_404.bin"
+    },
+    {
+        "name":  "config_unknown_mcp_400",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/config",
+        "status":  400,
+        "file":  "config_unknown_mcp_400.bin"
+    },
+    {
+        "name":  "injections_unknown_400",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/injections",
+        "status":  400,
+        "file":  "injections_unknown_400.bin"
+    },
+    {
+        "name":  "select_badnode_404",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/nodes/00000000-0000-0000-0000-000000000000/select",
+        "status":  404,
+        "file":  "select_badnode_404.bin"
+    },
+    {
+        "name":  "pin_ok",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/pin",
+        "status":  200,
+        "file":  "pin_ok.bin"
+    },
+    {
+        "name":  "title_ok",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/title",
+        "status":  200,
+        "file":  "title_ok.bin"
+    },
+    {
+        "name":  "stop_ok",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/stop",
+        "status":  200,
+        "file":  "stop_ok.bin"
+    },
+    {
+        "name":  "tool_approval_ok",
+        "method":  "POST",
+        "path":  "/conversations/66f3e3ab-024d-4976-aa37-f5764d5b431e/tool-approval",
+        "status":  202,
+        "file":  "tool_approval_ok.bin"
+    },
+    {
+        "name":  "stream_head",
+        "method":  "GET",
+        "path":  "/conversations/0dfc0e35-c133-4f17-ac17-85e32abe310f/stream",
+        "status":  200,
+        "file":  "stream_head.bin"
+    }
+]

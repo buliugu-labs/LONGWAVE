@@ -32,7 +32,10 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
     let stats = import_legacy_db(&legacy, &target).unwrap();
     assert_eq!(stats.conversations, 17, "legacy ConversationEntity 行数");
     assert_eq!(stats.message_nodes, 312, "legacy message_node 行数");
-    assert_eq!(stats.folders, 0, "legacy 无文件夹（与 folders.json=[] 一致）");
+    assert_eq!(
+        stats.folders, 0,
+        "legacy 无文件夹（与 folders.json=[] 一致）"
+    );
 
     // 幂等保护：再导一次必须跳过且不清库
     let again = import_legacy_db(&legacy, &target).unwrap();
@@ -40,12 +43,15 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
     assert_eq!(target.conversation_count().unwrap(), 17);
 
     // --- 分页语义对拍 conversations_paged.json（OfAssistant, offset=0, limit=5）---
-    let fixture: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(fx.join("conversations_paged.json")).unwrap())
-            .unwrap();
+    let fixture: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fx.join("conversations_paged.json")).unwrap(),
+    )
+    .unwrap();
     let rows = target
         .list_conversations(
-            &ListFilter::OfAssistant { assistant_id: "0950e2dc-9bd5-4801-afa3-aa887aa36b4e" },
+            &ListFilter::OfAssistant {
+                assistant_id: "0950e2dc-9bd5-4801-afa3-aa887aa36b4e",
+            },
             false,
             0,
             5,
@@ -54,11 +60,27 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
     assert_eq!(rows.len(), 5);
     for (i, item) in fixture["items"].as_array().unwrap().iter().enumerate() {
         let r = &rows[i];
-        assert_eq!(r.id, item["id"].as_str().unwrap(), "第 {i} 条 id（排序=update_at DESC）");
+        assert_eq!(
+            r.id,
+            item["id"].as_str().unwrap(),
+            "第 {i} 条 id（排序=update_at DESC）"
+        );
         assert_eq!(r.title, item["title"].as_str().unwrap(), "第 {i} 条 title");
-        assert_eq!(r.updated_at, item["updateAt"].as_i64().unwrap(), "第 {i} 条 updateAt");
-        assert_eq!(r.created_at, item["createAt"].as_i64().unwrap(), "第 {i} 条 createAt");
-        assert_eq!(r.is_pinned, item["isPinned"].as_bool().unwrap(), "第 {i} 条 isPinned");
+        assert_eq!(
+            r.updated_at,
+            item["updateAt"].as_i64().unwrap(),
+            "第 {i} 条 updateAt"
+        );
+        assert_eq!(
+            r.created_at,
+            item["createAt"].as_i64().unwrap(),
+            "第 {i} 条 createAt"
+        );
+        assert_eq!(
+            r.is_pinned,
+            item["isPinned"].as_bool().unwrap(),
+            "第 {i} 条 isPinned"
+        );
         assert_eq!(
             r.folder_id.as_deref().map(|s| s.to_string()),
             item["folderId"].as_str().map(|s| s.to_string()),
@@ -97,10 +119,20 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
         .collect::<rusqlite::Result<_>>()
         .unwrap();
     assert!(!configs.is_empty(), "fixture 库里应有会话");
-    let array_default = |s: &str| serde_json::from_str::<Vec<serde_json::Value>>(s).unwrap_or_default().is_empty();
+    let array_default = |s: &str| {
+        serde_json::from_str::<Vec<serde_json::Value>>(s)
+            .unwrap_or_default()
+            .is_empty()
+    };
     for (id, legacy_cfg, suggestions, custom, mode_ids, lorebook_ids, workspace_cwd) in &configs {
         let new_cfg: String = target
-            .with_conn(|c| Ok(c.query_row("SELECT config FROM conversation WHERE id = ?1", [id], |r| r.get::<_, String>(0))?))
+            .with_conn(|c| {
+                Ok(
+                    c.query_row("SELECT config FROM conversation WHERE id = ?1", [id], |r| {
+                        r.get::<_, String>(0)
+                    })?,
+                )
+            })
             .unwrap();
         let has_extra = !array_default(suggestions)
             || !custom.is_empty()
@@ -108,19 +140,34 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
             || !array_default(lorebook_ids)
             || !workspace_cwd.is_empty();
         if !has_extra {
-            let expected = if legacy_cfg.trim().is_empty() { "{}" } else { legacy_cfg.as_str() };
+            let expected = if legacy_cfg.trim().is_empty() {
+                "{}"
+            } else {
+                legacy_cfg.as_str()
+            };
             assert_eq!(new_cfg, expected, "config 透传必须字节级一致 ({id})");
         } else {
             // 独立列折进了 ConversationExtra 信封：内容逐 key 语义对拍
             let envelope: serde_json::Value = serde_json::from_str(&new_cfg)
                 .unwrap_or_else(|e| panic!("({id}) 信封不是合法 JSON: {e}"));
             let want: serde_json::Value = serde_json::from_str(suggestions).unwrap();
-            assert_eq!(envelope["chatSuggestions"], want, "({id}) chatSuggestions 丢了独立列数据");
+            assert_eq!(
+                envelope["chatSuggestions"], want,
+                "({id}) chatSuggestions 丢了独立列数据"
+            );
             if !custom.is_empty() {
-                assert_eq!(envelope["customSystemPrompt"], serde_json::Value::String(custom.clone()), "({id}) customSystemPrompt");
+                assert_eq!(
+                    envelope["customSystemPrompt"],
+                    serde_json::Value::String(custom.clone()),
+                    "({id}) customSystemPrompt"
+                );
             }
             if !workspace_cwd.is_empty() {
-                assert_eq!(envelope["workspaceCwd"], serde_json::Value::String(workspace_cwd.clone()), "({id}) workspaceCwd");
+                assert_eq!(
+                    envelope["workspaceCwd"],
+                    serde_json::Value::String(workspace_cwd.clone()),
+                    "({id}) workspaceCwd"
+                );
             }
             if !legacy_cfg.trim().is_empty() {
                 assert_eq!(
@@ -141,9 +188,18 @@ fn import_legacy_db_roundtrip_and_paged_fixture() {
         .unwrap();
     for (id, legacy_msgs) in &nodes {
         let new_msgs: String = target
-            .with_conn(|c| Ok(c.query_row("SELECT messages FROM message_node WHERE id = ?1", [id], |r| r.get::<_, String>(0))?))
+            .with_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT messages FROM message_node WHERE id = ?1",
+                    [id],
+                    |r| r.get::<_, String>(0),
+                )?)
+            })
             .unwrap();
-        assert_eq!(&new_msgs, legacy_msgs, "UIMessage 树透传必须字节级一致 ({id})");
+        assert_eq!(
+            &new_msgs, legacy_msgs,
+            "UIMessage 树透传必须字节级一致 ({id})"
+        );
     }
 
     let _ = std::fs::remove_file(&target_path);
@@ -171,14 +227,21 @@ fn imported_rows_load_as_typed_domain_model() {
         let full = target.get_conversation(id).unwrap().expect("row exists");
         let conversation = Conversation::from_db(full, target.load_nodes(id).unwrap())
             .unwrap_or_else(|e| panic!("会话 {id} 域模型加载失败: {e}"));
-        total_messages += conversation.message_nodes.iter().map(|n| n.messages.len()).sum::<usize>();
+        total_messages += conversation
+            .message_nodes
+            .iter()
+            .map(|n| n.messages.len())
+            .sum::<usize>();
         // 节点 messages 非空 + 当前消息可选（域模型自洽性）
         for node in &conversation.message_nodes {
             assert!(!node.messages.is_empty());
             let _ = node.current_message();
         }
     }
-    assert!(total_messages >= 329, "金样库应有 ≥329 条消息，实得 {total_messages}");
+    assert!(
+        total_messages >= 329,
+        "金样库应有 ≥329 条消息，实得 {total_messages}"
+    );
 
     // 独立列不再丢：探针库里带 suggestions 的会话（dbprobe 2026-11-30 实测）
     let full = target
@@ -188,11 +251,19 @@ fn imported_rows_load_as_typed_domain_model() {
     let conversation = Conversation::from_db(full, vec![]).unwrap();
     assert_eq!(
         conversation.chat_suggestions,
-        vec!["别在这儿感慨了", "以后怎么跟你交流", "确实挺讽刺的", "就是这种荒诞感"]
+        vec![
+            "别在这儿感慨了",
+            "以后怎么跟你交流",
+            "确实挺讽刺的",
+            "就是这种荒诞感"
+        ]
     );
     // config 内层 ConversationConfig 也读得到
     assert_eq!(
-        conversation.config.as_ref().and_then(|v| v["chatModelId"].as_str()),
+        conversation
+            .config
+            .as_ref()
+            .and_then(|v| v["chatModelId"].as_str()),
         Some("3da3c6b9-5f51-49e5-8cf0-8d7c73756aef")
     );
 
@@ -209,7 +280,10 @@ fn migrated_settings_tree_equals_kotlin_snapshot_fixture() {
     let snapshot: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(fx.join("settings_snapshot.json")).unwrap())
             .unwrap();
-    assert_eq!(migrated, snapshot, "迁移树与现网快照存在差异，先跑 settings_diff 看差距");
+    assert_eq!(
+        migrated, snapshot,
+        "迁移树与现网快照存在差异，先跑 settings_diff 看差距"
+    );
 }
 
 #[test]
@@ -218,13 +292,29 @@ fn parse_legacy_settings_pb_shape() {
     let tree = parse_legacy_settings(&pb).unwrap();
     let obj = tree.as_object().expect("root must be object");
     // 真机用户数据：theme_id=sakura、桌面关窗行为字段（snake→camel）
-    assert_eq!(obj.get("themeId").and_then(|v| v.as_str()), Some("sakura"), "theme_id → themeId");
-    assert!(obj.get("desktopCloseBehavior").is_some(), "desktop_close_behavior → desktopCloseBehavior");
-    assert_eq!(obj.get("selectAssistant").and_then(|v| v.as_str()), Some("0950e2dc-9bd5-4801-afa3-aa887aa36b4e"),
-        "select_assistant → selectAssistant（迁移时映射为 assistantId）");
+    assert_eq!(
+        obj.get("themeId").and_then(|v| v.as_str()),
+        Some("sakura"),
+        "theme_id → themeId"
+    );
+    assert!(
+        obj.get("desktopCloseBehavior").is_some(),
+        "desktop_close_behavior → desktopCloseBehavior"
+    );
+    assert_eq!(
+        obj.get("selectAssistant").and_then(|v| v.as_str()),
+        Some("0950e2dc-9bd5-4801-afa3-aa887aa36b4e"),
+        "select_assistant → selectAssistant（迁移时映射为 assistantId）"
+    );
     // providers 是 str 里塞 JSON 的 key，应被还原为数组
-    assert!(obj.get("providers").map(|v| v.is_array()).unwrap_or(false), "providers 应还原为数组");
-    assert!(obj.get("assistants").map(|v| v.is_array()).unwrap_or(false), "assistants 应还原为数组");
+    assert!(
+        obj.get("providers").map(|v| v.is_array()).unwrap_or(false),
+        "providers 应还原为数组"
+    );
+    assert!(
+        obj.get("assistants").map(|v| v.is_array()).unwrap_or(false),
+        "assistants 应还原为数组"
+    );
     // 总量级：Settings 树 ~百字段级，不该解析失败丢到只剩几个 key
     assert!(obj.len() > 40, "解析出的顶层 key 数量异常: {}", obj.len());
 }

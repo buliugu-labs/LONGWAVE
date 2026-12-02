@@ -25,13 +25,22 @@ pub struct UpdateError {
 
 impl UpdateError {
     pub fn bad_request(msg: impl Into<String>) -> Self {
-        Self { status: 400, message: msg.into() }
+        Self {
+            status: 400,
+            message: msg.into(),
+        }
     }
     pub fn not_found(msg: impl Into<String>) -> Self {
-        Self { status: 404, message: msg.into() }
+        Self {
+            status: 404,
+            message: msg.into(),
+        }
     }
     pub fn internal_error(msg: impl Into<String>) -> Self {
-        Self { status: 500, message: msg.into() }
+        Self {
+            status: 500,
+            message: msg.into(),
+        }
     }
 }
 
@@ -66,7 +75,10 @@ impl SettingsStore {
         };
         if !path.exists() {
             // seed 必须立即可见地落盘，崩溃重启不丢初始配置
-            store.persist(&value).await.map_err(|e| anyhow::anyhow!(e))?;
+            store
+                .persist(&value)
+                .await
+                .map_err(|e| anyhow::anyhow!(e))?;
         }
         Ok(store)
     }
@@ -100,7 +112,9 @@ impl SettingsStore {
             *guard = next.clone();
             next
         };
-        self.persist(&merged).await.map_err(UpdateError::internal_error)?;
+        self.persist(&merged)
+            .await
+            .map_err(UpdateError::internal_error)?;
         let _ = self.notify.send(());
         Ok(())
     }
@@ -132,7 +146,9 @@ impl SettingsStore {
             crate::normalize::normalize(&mut guard);
             guard.clone()
         };
-        self.persist(&merged).await.map_err(UpdateError::internal_error)?;
+        self.persist(&merged)
+            .await
+            .map_err(UpdateError::internal_error)?;
         let _ = self.notify.send(());
         Ok(())
     }
@@ -141,8 +157,12 @@ impl SettingsStore {
         let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
         // 先写临时文件再 rename，避免写一半崩溃损坏配置
         let tmp = self.path.with_extension("json.tmp");
-        tokio::fs::write(&tmp, text).await.map_err(|e| e.to_string())?;
-        tokio::fs::rename(&tmp, self.path.as_path()).await.map_err(|e| e.to_string())?;
+        tokio::fs::write(&tmp, text)
+            .await
+            .map_err(|e| e.to_string())?;
+        tokio::fs::rename(&tmp, self.path.as_path())
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 

@@ -11,10 +11,19 @@ use crate::ui::usage::TokenUsage;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StreamChunk {
     #[serde(rename_all = "camelCase")]
-    TextStart { id: String, metadata: Option<Value> },
+    TextStart {
+        id: String,
+        metadata: Option<Value>,
+    },
     #[serde(rename_all = "camelCase")]
-    TextDelta { id: String, text: String, metadata: Option<Value> },
-    TextEnd { id: String },
+    TextDelta {
+        id: String,
+        text: String,
+        metadata: Option<Value>,
+    },
+    TextEnd {
+        id: String,
+    },
 
     #[serde(rename_all = "camelCase")]
     ReasoningStart {
@@ -32,7 +41,10 @@ pub enum StreamChunk {
         reasoning_type: ReasoningType,
     },
     #[serde(rename_all = "camelCase")]
-    ReasoningEnd { id: String, metadata: Option<Value> },
+    ReasoningEnd {
+        id: String,
+        metadata: Option<Value>,
+    },
 
     #[serde(rename_all = "camelCase")]
     ToolCallStart {
@@ -50,10 +62,15 @@ pub enum StreamChunk {
         input_delta: String,
         metadata: Option<Value>,
     },
-    ToolCallEnd { id: String },
+    ToolCallEnd {
+        id: String,
+    },
     /// Provider 已在服务端执行完毕的工具结果，客户端不得再执行
     #[serde(rename_all = "camelCase")]
-    ToolCallOutput { id: String, output: String },
+    ToolCallOutput {
+        id: String,
+        output: String,
+    },
 
     #[serde(rename_all = "camelCase")]
     ServerToolStart {
@@ -64,8 +81,14 @@ pub enum StreamChunk {
         metadata: Option<Value>,
     },
     #[serde(rename_all = "camelCase")]
-    ServerToolInputDelta { id: String, input_delta: String, metadata: Option<Value> },
-    ServerToolInputEnd { id: String },
+    ServerToolInputDelta {
+        id: String,
+        input_delta: String,
+        metadata: Option<Value>,
+    },
+    ServerToolInputEnd {
+        id: String,
+    },
     #[serde(rename_all = "camelCase")]
     ServerToolEnd {
         id: String,
@@ -85,14 +108,28 @@ pub enum StreamChunk {
         metadata: Option<Value>,
     },
     #[serde(rename_all = "camelCase")]
-    ImageDelta { id: String, data: String, metadata: Option<Value> },
+    ImageDelta {
+        id: String,
+        data: String,
+        metadata: Option<Value>,
+    },
     /// 同一 id 的完整可渲染图片快照，替换此前收到的增量数据
     #[serde(rename_all = "camelCase")]
-    ImageSnapshot { id: String, data: String, metadata: Option<Value> },
-    ImageEnd { id: String },
+    ImageSnapshot {
+        id: String,
+        data: String,
+        metadata: Option<Value>,
+    },
+    ImageEnd {
+        id: String,
+    },
 
-    Annotations { annotations: Vec<UIMessageAnnotation> },
-    Usage { usage: TokenUsage },
+    Annotations {
+        annotations: Vec<UIMessageAnnotation>,
+    },
+    Usage {
+        usage: TokenUsage,
+    },
     #[serde(rename_all = "camelCase")]
     Finish {
         finish_reason: Option<String>,

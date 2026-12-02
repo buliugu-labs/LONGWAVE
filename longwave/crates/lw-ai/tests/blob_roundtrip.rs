@@ -10,7 +10,10 @@ use lw_ai::ui::UIMessage;
 fn fixture_path() -> std::path::PathBuf {
     // crates/lw-ai/tests -> longwave/tests/fixtures/kotlin
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    manifest.join("../../tests/fixtures/kotlin/message_blobs.jsonl").canonicalize().expect("fixture missing; regenerate with extract_blobs2.js")
+    manifest
+        .join("../../tests/fixtures/kotlin/message_blobs.jsonl")
+        .canonicalize()
+        .expect("fixture missing; regenerate with extract_blobs2.js")
 }
 
 #[test]
@@ -31,11 +34,15 @@ fn all_blobs_roundtrip_byte_identical() {
             .unwrap_or_else(|e| panic!("line {}: encode failed: {e}", lineno + 1));
         if reencoded != line {
             // 打印第一个差异点方便定位
-            let diff = reencoded.bytes().zip(line.bytes()).position(|(a, b)| a != b);
+            let diff = reencoded
+                .bytes()
+                .zip(line.bytes())
+                .position(|(a, b)| a != b);
             panic!(
                 "line {}: bytes differ at {diff:?}\n got: {}\nwant: {}",
                 lineno + 1,
-                &reencoded[diff.unwrap_or(0)..diff.unwrap_or(0).saturating_add(120).min(reencoded.len())],
+                &reencoded
+                    [diff.unwrap_or(0)..diff.unwrap_or(0).saturating_add(120).min(reencoded.len())],
                 &line[diff.unwrap_or(0)..diff.unwrap_or(0).saturating_add(120).min(line.len())],
             );
         }
@@ -44,7 +51,13 @@ fn all_blobs_roundtrip_byte_identical() {
             messages += 1;
             *roles.entry(format!("{:?}", m.role)).or_insert(0) += 1;
             for p in &m.parts {
-                let tag = serde_json::to_value(p).unwrap().get("type").unwrap().as_str().unwrap().to_string();
+                let tag = serde_json::to_value(p)
+                    .unwrap()
+                    .get("type")
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_string();
                 *tags.entry(tag).or_insert(0) += 1;
             }
         }

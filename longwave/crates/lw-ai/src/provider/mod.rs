@@ -4,6 +4,6 @@ pub mod registry;
 pub mod types;
 
 pub use types::{
-    AiTool, CustomBody, CustomHeader, GenerationParams, ModelAbility, ModelInfo, Modality,
+    AiTool, CustomBody, CustomHeader, GenerationParams, Modality, ModelAbility, ModelInfo,
     OpenAiConfig, ProviderError, ReasoningLevel, TextGenerationResult, UIMessageParts,
 };

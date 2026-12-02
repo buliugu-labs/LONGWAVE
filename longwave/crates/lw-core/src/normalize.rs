@@ -29,7 +29,11 @@ fn parse_asset(text: &str) -> Vec<Value> {
 fn distinct_by_id(arr: &mut Vec<Value>) {
     let mut seen: HashSet<String> = HashSet::new();
     arr.retain(|v| {
-        let key = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
+        let key = v
+            .get("id")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_lowercase();
         // 无 id 的元素全保留？Kotlin Uuid 必有值；Value 树里缺 id 视为脏数据也去重（空 key 只留一个）
         seen.insert(key)
     });
@@ -60,17 +64,23 @@ fn id_set(values: &[Value]) -> HashSet<String> {
 /// 助手引用列表：过滤不存在的 id + 去重 + 保序（Kotlin `.filter{..}.toSet()`，
 /// List.toSet() 是 LinkedHashSet 保插入序）
 fn filter_id_refs(assistant: &mut Value, field: &str, valid: &HashSet<String>) {
-    let Some(arr) = assistant.get_mut(field).and_then(|v| v.as_array_mut()) else { return };
+    let Some(arr) = assistant.get_mut(field).and_then(|v| v.as_array_mut()) else {
+        return;
+    };
     let mut seen: HashSet<String> = HashSet::new();
     arr.retain(|v| {
-        let Some(s) = v.as_str().map(|s| s.to_lowercase()) else { return false };
+        let Some(s) = v.as_str().map(|s| s.to_lowercase()) else {
+            return false;
+        };
         valid.contains(&s) && seen.insert(s)
     });
 }
 
 /// 入口：对应 Kotlin `Settings.normalized()`
 pub fn normalize(tree: &mut Value) {
-    let Some(root) = tree.as_object_mut() else { return };
+    let Some(root) = tree.as_object_mut() else {
+        return;
+    };
     with_built_in_defaults(root);
     without_invalid_references(root);
     with_values_in_range(root);
@@ -100,8 +110,14 @@ fn with_built_in_defaults(root: &mut Map<String, Value>) {
 }
 
 fn id_eq(a: &Value, b: &Value) -> bool {
-    let ka = a.get("id").and_then(|x| x.as_str()).map(|s| s.to_lowercase());
-    let kb = b.get("id").and_then(|x| x.as_str()).map(|s| s.to_lowercase());
+    let ka = a
+        .get("id")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_lowercase());
+    let kb = b
+        .get("id")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_lowercase());
     ka.is_some() && ka == kb
 }
 
@@ -187,7 +203,9 @@ fn without_invalid_references(root: &mut Map<String, Value>) {
         let fav = arr(root, "favoriteModels");
         let mut seen: HashSet<String> = HashSet::new();
         fav.retain(|v| {
-            let Some(s) = v.as_str().map(|s| s.to_lowercase()) else { return false };
+            let Some(s) = v.as_str().map(|s| s.to_lowercase()) else {
+                return false;
+            };
             valid_model_ids.contains(&s) && seen.insert(s)
         });
     }
@@ -200,7 +218,10 @@ fn without_invalid_references(root: &mut Map<String, Value>) {
 fn with_values_in_range(root: &mut Map<String, Value>) {
     // 删掉搜索服务后选中下标可能越界（kt:87-88）
     let services_len = arr_ref(root, "searchServices").len() as i64;
-    if let Some(v) = root.get_mut("searchServiceSelected").and_then(|v| v.as_i64()) {
+    if let Some(v) = root
+        .get_mut("searchServiceSelected")
+        .and_then(|v| v.as_i64())
+    {
         let clamped = v.min((services_len - 1).max(0)).max(0);
         root.insert("searchServiceSelected".into(), Value::from(clamped));
     }
@@ -212,7 +233,12 @@ fn clamp_number(root: &mut Map<String, Value>, key: &str, lo: f64, hi: f64) {
     if let Some(v) = root.get_mut(key).and_then(|v| v.as_f64()) {
         if v.is_finite() {
             let clamped = v.clamp(lo, hi);
-            root.insert(key.to_string(), serde_json::Number::from_f64(clamped).map(Value::Number).unwrap_or(Value::Number(serde_json::Number::from_f64(lo).unwrap())));
+            root.insert(
+                key.to_string(),
+                serde_json::Number::from_f64(clamped)
+                    .map(Value::Number)
+                    .unwrap_or(Value::Number(serde_json::Number::from_f64(lo).unwrap())),
+            );
         }
     }
 }
@@ -255,7 +281,10 @@ mod tests {
             "assistants": [{ "id": "11111111-1111-1111-1111-111111111111" }],
         });
         normalize(&mut tree);
-        assert_eq!(tree["assistantId"], json!("11111111-1111-1111-1111-111111111111"));
+        assert_eq!(
+            tree["assistantId"],
+            json!("11111111-1111-1111-1111-111111111111")
+        );
     }
 
     #[test]

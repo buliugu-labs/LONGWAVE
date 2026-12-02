@@ -43,11 +43,15 @@ pub async fn conversations_paged(
     Query(params): Query<HashMap<String, String>>,
 ) -> ApiResponse<Json<PagedResult>> {
     let offset = match params.get("offset") {
-        Some(s) => s.parse::<i64>().map_err(|_| ApiError::bad_request("offset must be >= 0"))?,
+        Some(s) => s
+            .parse::<i64>()
+            .map_err(|_| ApiError::bad_request("offset must be >= 0"))?,
         None => 0,
     };
     let limit = match params.get("limit") {
-        Some(s) => s.parse::<usize>().map_err(|_| ApiError::bad_request("limit must be in 1..100"))?,
+        Some(s) => s
+            .parse::<usize>()
+            .map_err(|_| ApiError::bad_request("limit must be in 1..100"))?,
         None => 20,
     };
     if offset < 0 {
@@ -75,10 +79,17 @@ pub async fn conversations_paged(
     let rows = tokio::task::spawn_blocking(move || {
         let (kind, assistant, arg) = filter_spec;
         let filter = match kind {
-            "search" => ListFilter::SearchTitle { assistant_id: &assistant, keyword: &arg },
-            "unfiled" => ListFilter::Unfiled { assistant_id: &assistant },
+            "search" => ListFilter::SearchTitle {
+                assistant_id: &assistant,
+                keyword: &arg,
+            },
+            "unfiled" => ListFilter::Unfiled {
+                assistant_id: &assistant,
+            },
             "folder" => ListFilter::OfFolder { folder_id: &arg },
-            _ => ListFilter::OfAssistant { assistant_id: &assistant },
+            _ => ListFilter::OfAssistant {
+                assistant_id: &assistant,
+            },
         };
         db.list_conversations(&filter, sort_by_create, offset as usize, limit)
             .map_err(|e| e.to_string())
@@ -100,7 +111,11 @@ pub async fn conversations_paged(
             is_generating: false,
         })
         .collect::<Vec<_>>();
-    let next_offset = if items.len() < limit { None } else { Some(offset as usize + limit) };
+    let next_offset = if items.len() < limit {
+        None
+    } else {
+        Some(offset as usize + limit)
+    };
     Ok(Json(PagedResult {
         items,
         has_more: next_offset.is_some(),

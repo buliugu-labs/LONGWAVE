@@ -12,15 +12,15 @@ pub fn parse_error_detail(element: &Value) -> ProviderError {
             const ERROR_FIELDS: [&str; 4] = ["error", "detail", "message", "description"];
             match ERROR_FIELDS.iter().find(|f| obj.contains_key(**f)) {
                 Some(field) => parse_error_detail(&obj[*field]),
-                None => ProviderError::http(serde_json::to_string(obj).unwrap_or_else(|_| "Unknown error".into())),
+                None => ProviderError::http(
+                    serde_json::to_string(obj).unwrap_or_else(|_| "Unknown error".into()),
+                ),
             }
         }
-        Value::Array(arr) => {
-            match arr.first() {
-                None => ProviderError::http("Unknown error: Empty JSON array"),
-                Some(first) => parse_error_detail(first),
-            }
-        }
+        Value::Array(arr) => match arr.first() {
+            None => ProviderError::http("Unknown error: Empty JSON array"),
+            Some(first) => parse_error_detail(first),
+        },
         Value::String(s) => ProviderError::http(s.clone()),
         other => ProviderError::http(other.to_string()),
     }
@@ -55,8 +55,15 @@ mod tests {
         let v = serde_json::json!([{"detail": "bad request"}]);
         assert_eq!(parse_error_detail(&v).to_string(), "bad request");
         let v = serde_json::json!({"foo": "bar", "baz": 1});
-        assert_eq!(parse_error_detail(&v).to_string(), r#"{"baz":1,"foo":"bar"}"#);
+        // preserve_order：未知 JSON 回退按输入序输出（对齐 Kotlin JsonObject 保序）
+        assert_eq!(
+            parse_error_detail(&v).to_string(),
+            r#"{"foo":"bar","baz":1}"#
+        );
         let v = serde_json::json!([]);
-        assert_eq!(parse_error_detail(&v).to_string(), "Unknown error: Empty JSON array");
+        assert_eq!(
+            parse_error_detail(&v).to_string(),
+            "Unknown error: Empty JSON array"
+        );
     }
 }

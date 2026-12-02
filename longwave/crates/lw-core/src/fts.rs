@@ -132,18 +132,27 @@ pub(crate) fn index_messages_tx(
     }
     for rowid in &stale {
         tx.execute("DELETE FROM message_fts WHERE rowid = ?1", [rowid])?;
-        tx.execute("DELETE FROM message_fts_rowid WHERE fts_rowid = ?1", [rowid])?;
+        tx.execute(
+            "DELETE FROM message_fts_rowid WHERE fts_rowid = ?1",
+            [rowid],
+        )?;
     }
     Ok(())
 }
 
 /// `MessageFtsManager.deleteConversation`
-pub(crate) fn delete_conversation_fts_tx(tx: &Transaction<'_>, conversation_id: &str) -> Result<()> {
+pub(crate) fn delete_conversation_fts_tx(
+    tx: &Transaction<'_>,
+    conversation_id: &str,
+) -> Result<()> {
     tx.execute(
         "DELETE FROM message_fts WHERE rowid IN (SELECT fts_rowid FROM message_fts_rowid WHERE conversation_id = ?1)",
         [conversation_id],
     )?;
-    tx.execute("DELETE FROM message_fts_rowid WHERE conversation_id = ?1", [conversation_id])?;
+    tx.execute(
+        "DELETE FROM message_fts_rowid WHERE conversation_id = ?1",
+        [conversation_id],
+    )?;
     Ok(())
 }
 
@@ -170,7 +179,11 @@ pub(crate) fn build_fts_query(keyword: &str) -> Option<FtsQuery> {
         return None;
     }
     Some(FtsQuery {
-        match_expr: if match_parts.is_empty() { None } else { Some(match_parts.join(" AND ")) },
+        match_expr: if match_parts.is_empty() {
+            None
+        } else {
+            Some(match_parts.join(" AND "))
+        },
         like_terms,
     })
 }
@@ -202,7 +215,9 @@ pub(crate) fn search_messages_conn(
         where_.push(format!("message_fts.text LIKE ?{ph} ESCAPE '\\'"));
         args.push(format!(
             "%{}%",
-            term.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+            term.replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
         ));
     }
     let assistant_filter = match assistant_ids {
@@ -321,7 +336,8 @@ mod tests {
     }
 
     fn search(db: &Db, keyword: &str, assistants: Option<&[String]>) -> Vec<MessageSearchResult> {
-        db.with_conn(|c| search_messages_conn(c, keyword, assistants)).unwrap()
+        db.with_conn(|c| search_messages_conn(c, keyword, assistants))
+            .unwrap()
     }
 
     #[test]
@@ -339,7 +355,13 @@ mod tests {
         assert_eq!(q.match_expr.as_deref(), None);
         assert_eq!(
             q.like_terms,
-            vec!["a".to_string(), "\"".into(), "b".into(), "\"".into(), "cd".into()]
+            vec![
+                "a".to_string(),
+                "\"".into(),
+                "b".into(),
+                "\"".into(),
+                "cd".into()
+            ]
         );
         // 3 连引号才是 MATCH 片段（转义成 ""）
         let q = build_fts_query("a\"\"\"b").unwrap();
@@ -351,8 +373,11 @@ mod tests {
     #[test]
     fn index_search_delete_roundtrip() {
         let db = Db::in_memory().unwrap();
-        db.save_conversation(&conv_row_full("c1"), &[node("c1", "n1", "m1", "量子计算 quantum computing")])
-            .unwrap();
+        db.save_conversation(
+            &conv_row_full("c1"),
+            &[node("c1", "n1", "m1", "量子计算 quantum computing")],
+        )
+        .unwrap();
 
         let hits = search(&db, "quantum", None);
         assert_eq!(hits.len(), 1);
@@ -360,12 +385,19 @@ mod tests {
         assert_eq!(hits[0].message_id, "m1");
         assert_eq!(hits[0].conversation_id, "c1");
         // snippet 高亮：匹配段被 [] 包住
-        assert!(hits[0].snippet.contains("[quantum]"), "snippet: {}", hits[0].snippet);
+        assert!(
+            hits[0].snippet.contains("[quantum]"),
+            "snippet: {}",
+            hits[0].snippet
+        );
 
         // 中文子串（≥3 code unit）走 MATCH
         db.save_conversation(
             &conv_row_full("c2"),
-            &[node("c2", "n2", "m2", "机器学习很有用"), node("c2", "n3", "m3", "无关内容")],
+            &[
+                node("c2", "n2", "m2", "机器学习很有用"),
+                node("c2", "n3", "m3", "无关内容"),
+            ],
         )
         .unwrap();
         let hits = search(&db, "机器人", None); // 不存在的词
@@ -376,12 +408,19 @@ mod tests {
         assert!(hits.is_empty());
 
         // 增量索引：内容没变再保存，命中不翻倍
-        db.save_conversation(&conv_row_full("c1"), &[node("c1", "n1", "m1", "量子计算 quantum computing")])
-            .unwrap();
+        db.save_conversation(
+            &conv_row_full("c1"),
+            &[node("c1", "n1", "m1", "量子计算 quantum computing")],
+        )
+        .unwrap();
         assert_eq!(search(&db, "quantum", None).len(), 1);
 
         // 改内容：旧行清掉
-        db.save_conversation(&conv_row_full("c1"), &[node("c1", "n1", "m1", "改过 biônica")]).unwrap();
+        db.save_conversation(
+            &conv_row_full("c1"),
+            &[node("c1", "n1", "m1", "改过 biônica")],
+        )
+        .unwrap();
         assert!(search(&db, "quantum", None).is_empty());
         assert_eq!(search(&db, "biônica", None).len(), 1);
 
@@ -390,7 +429,8 @@ mod tests {
         assert!(search(&db, "biônica", None).is_empty());
 
         // 空白 text 不建索引
-        db.save_conversation(&conv_row_full("c3"), &[node("c3", "n4", "m4", "   ")]).unwrap();
+        db.save_conversation(&conv_row_full("c3"), &[node("c3", "n4", "m4", "   ")])
+            .unwrap();
         let n: i64 = db
             .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM message_fts", [], |r| r.get(0))?))
             .unwrap();
@@ -404,13 +444,15 @@ mod tests {
     #[test]
     fn short_term_falls_back_to_like() {
         let db = Db::in_memory().unwrap();
-        db.save_conversation(&conv_row_full("c1"), &[node("c1", "n1", "m1", "abc 12")]).unwrap();
+        db.save_conversation(&conv_row_full("c1"), &[node("c1", "n1", "m1", "abc 12")])
+            .unwrap();
         // "12" 只有 2 个 code unit → LIKE 路径（snippet 用 substr 截断）
         let hits = search(&db, "12", None);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].snippet, "abc 12");
         // LIKE 通配符注入被转义："a%" 不会匹配全部
-        db.save_conversation(&conv_row_full("c2"), &[node("c2", "n2", "m2", "xyz")]).unwrap();
+        db.save_conversation(&conv_row_full("c2"), &[node("c2", "n2", "m2", "xyz")])
+            .unwrap();
         assert!(search(&db, "a%", None).is_empty());
     }
 
@@ -424,7 +466,13 @@ mod tests {
         assert_eq!(fts_text_of(&msg), "one\ntwo");
         // 截断按 UTF-16 code unit：一个代理对算 2
         let big = "😀".repeat(5001); // 10002 code units
-        assert_eq!(fts_text_of(&UIMessage::user(big)).chars().map(|c| c.len_utf16()).sum::<usize>(), 10_000);
+        assert_eq!(
+            fts_text_of(&UIMessage::user(big))
+                .chars()
+                .map(|c| c.len_utf16())
+                .sum::<usize>(),
+            10_000
+        );
     }
 
     fn conv_row_full(id: &str) -> ConversationFull {

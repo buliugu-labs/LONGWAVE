@@ -69,36 +69,69 @@ mod tests {
     #[test]
     fn microsecond_keeps_6_digits() {
         // fixture 实测形态: "2026-11-18T20:03:48.709925" 与 instant "…T12:03:49.017509Z"
-        assert_eq!(format_inner(&naive("2026-11-18T20:03:48"), 709_925_000, false), "2026-11-18T20:03:48.709925");
-        assert_eq!(format_inner(&naive("2026-11-18T12:03:49"), 17_509_000, true), "2026-11-18T12:03:49.017509Z");
+        assert_eq!(
+            format_inner(&naive("2026-11-18T20:03:48"), 709_925_000, false),
+            "2026-11-18T20:03:48.709925"
+        );
+        assert_eq!(
+            format_inner(&naive("2026-11-18T12:03:49"), 17_509_000, true),
+            "2026-11-18T12:03:49.017509Z"
+        );
     }
 
     #[test]
     fn nanosecond_keeps_9_digits() {
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:00"), 123_456_789, false), "1970-01-01T00:00:00.123456789");
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:00"), 123_456_789, false),
+            "1970-01-01T00:00:00.123456789"
+        );
     }
 
     #[test]
     fn trailing_zero_groups_are_trimmed_to_3_digit_groups() {
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:00"), 100_000_000, false), "1970-01-01T00:00:00.100");
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:00"), 120_000_000, false), "1970-01-01T00:00:00.120");
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:00"), 123_000_000, false), "1970-01-01T00:00:00.123");
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:00"), 123_400_000, false), "1970-01-01T00:00:00.123400");
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:00"), 100_000_000, false),
+            "1970-01-01T00:00:00.100"
+        );
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:00"), 120_000_000, false),
+            "1970-01-01T00:00:00.120"
+        );
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:00"), 123_000_000, false),
+            "1970-01-01T00:00:00.123"
+        );
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:00"), 123_400_000, false),
+            "1970-01-01T00:00:00.123400"
+        );
     }
 
     #[test]
     fn whole_second_has_no_fraction() {
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:30"), 0, false), "1970-01-01T00:00:30");
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:30"), 0, false),
+            "1970-01-01T00:00:30"
+        );
     }
 
     #[test]
     fn zero_second_zero_nano_omits_seconds() {
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:00"), 0, false), "1970-01-01T00:00");
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:00"), 0, false),
+            "1970-01-01T00:00"
+        );
     }
 
     #[test]
     fn instant_appends_zulu_and_micro_padding() {
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:30"), 1_000, false), "1970-01-01T00:00:30.000001");
-        assert_eq!(format_inner(&naive("1970-01-01T00:00:30"), 0, true), "1970-01-01T00:00:30Z");
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:30"), 1_000, false),
+            "1970-01-01T00:00:30.000001"
+        );
+        assert_eq!(
+            format_inner(&naive("1970-01-01T00:00:30"), 0, true),
+            "1970-01-01T00:00:30Z"
+        );
     }
 }

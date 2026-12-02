@@ -6,9 +6,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::agent::AiProvider;
-use crate::provider::openai::decoder::{
-    self, ChatCompletionsStreamDecoder,
-};
+use crate::provider::openai::decoder::{self, ChatCompletionsStreamDecoder};
 use crate::provider::openai::error;
 use crate::provider::openai::request::build_chat_completion_request;
 use crate::provider::types::{
@@ -44,7 +42,11 @@ pub fn pick_api_key(api_key: &str) -> String {
 fn getrandom_index() -> usize {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()).hash(&mut hasher);
+    (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos())
+    .hash(&mut hasher);
     std::thread::current().name().hash(&mut hasher);
     (hasher.finish() as usize) % 1_000_000
 }
@@ -53,7 +55,9 @@ fn getrandom_index() -> usize {
 fn apply_refer_headers(builder: reqwest::RequestBuilder, host: &str) -> reqwest::RequestBuilder {
     match host {
         "aihubmix.com" => builder.header("APP-Code", "DKHA9468"),
-        "openrouter.ai" => builder.header("X-Title", "RikkaHub").header("HTTP-Referer", "https://rikka-ai.com"),
+        "openrouter.ai" => builder
+            .header("X-Title", "RikkaHub")
+            .header("HTTP-Referer", "https://rikka-ai.com"),
         _ => builder,
     }
 }
@@ -70,7 +74,9 @@ impl Default for OpenAiChatClient {
 
 impl OpenAiChatClient {
     pub fn new() -> Self {
-        Self { http: reqwest::Client::new() }
+        Self {
+            http: reqwest::Client::new(),
+        }
     }
 
     /// 组装带全部 header 的 POST 请求（流式与非流式共用）
@@ -89,7 +95,11 @@ impl OpenAiChatClient {
             if h.name.trim().is_empty() {
                 continue;
             }
-            if !params.custom_headers.iter().any(|rh| rh.name.eq_ignore_ascii_case(&h.name)) {
+            if !params
+                .custom_headers
+                .iter()
+                .any(|rh| rh.name.eq_ignore_ascii_case(&h.name))
+            {
                 headers.push((h.name.clone(), h.value.clone()));
             }
         }
@@ -104,7 +114,10 @@ impl OpenAiChatClient {
             .http
             .post(&url)
             .header("Content-Type", "application/json")
-            .header("Authorization", format!("Bearer {}", pick_api_key(&config.api_key)))
+            .header(
+                "Authorization",
+                format!("Bearer {}", pick_api_key(&config.api_key)),
+            )
             .json(body);
         for (name, value) in headers {
             request = request.header(name, value);
@@ -120,12 +133,17 @@ impl OpenAiChatClient {
     }
 
     /// 建连后的 HTTP 错误统一转 ProviderError（与 stream_chat 一致）
-    async fn check_response(response: reqwest::Response) -> Result<reqwest::Response, ProviderError> {
+    async fn check_response(
+        response: reqwest::Response,
+    ) -> Result<reqwest::Response, ProviderError> {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
             return Err(if body.trim().is_empty() {
-                ProviderError::RequestFailed { status: status.as_u16(), body }
+                ProviderError::RequestFailed {
+                    status: status.as_u16(),
+                    body,
+                }
             } else {
                 let mut err = error::parse_error_body(&body);
                 if let ProviderError::Http { status: s, .. } = &mut err {
@@ -148,7 +166,10 @@ impl OpenAiChatClient {
         let body = build_chat_completion_request(config, params, messages, true);
         let request = self.post_json(config, params, &body);
 
-        let response = request.send().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|e| ProviderError::Transport(e.to_string()))?;
         let response = Self::check_response(response).await?;
 
         let (tx, rx) = mpsc::unbounded_channel();
@@ -217,9 +238,15 @@ impl OpenAiChatClient {
         let body = build_chat_completion_request(config, params, messages, false);
         let request = self.post_json(config, params, &body);
 
-        let response = request.send().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|e| ProviderError::Transport(e.to_string()))?;
         let response = Self::check_response(response).await?;
-        let body_str = response.text().await.map_err(|e| ProviderError::Transport(e.to_string()))?;
+        let body_str = response
+            .text()
+            .await
+            .map_err(|e| ProviderError::Transport(e.to_string()))?;
 
         let value: Value = serde_json::from_str(&body_str)
             .map_err(|e| ProviderError::InvalidResponse(format!("invalid json response: {e}")))?;
@@ -227,8 +254,16 @@ impl OpenAiChatClient {
             .as_object()
             .ok_or_else(|| ProviderError::InvalidResponse("choices is null".into()))?;
 
-        let id = obj.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        let model = obj.get("model").and_then(Value::as_str).unwrap_or("").to_string();
+        let id = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let model = obj
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let choice = obj
             .get("choices")
             .and_then(Value::as_array)
@@ -244,7 +279,10 @@ impl OpenAiChatClient {
             .and_then(Value::as_str)
             .unwrap_or("unknown")
             .to_string();
-        let usage = obj.get("usage").and_then(Value::as_object).and_then(decoder::parse_usage);
+        let usage = obj
+            .get("usage")
+            .and_then(Value::as_object)
+            .and_then(decoder::parse_usage);
 
         Ok(TextGenerationResult {
             id,
@@ -267,9 +305,10 @@ fn parse_message(obj: &serde_json::Map<String, Value>) -> Result<UIMessageParts,
         .and_then(Value::as_str)
         .or_else(|| obj.get("reasoning").and_then(Value::as_str))
         .or(content_reasoning.as_deref());
-    let reasoning_metadata = obj.get("reasoning_details").and_then(Value::as_array).map(|details| {
-        serde_json::json!({ "openrouter_reasoning_details": details.clone() })
-    });
+    let reasoning_metadata = obj
+        .get("reasoning_details")
+        .and_then(Value::as_array)
+        .map(|details| serde_json::json!({ "openrouter_reasoning_details": details.clone() }));
 
     let mut parts: Vec<UIMessagePart> = Vec::new();
     let has_reasoning = reasoning.is_some_and(|s| !s.is_empty());
@@ -288,14 +327,28 @@ fn parse_message(obj: &serde_json::Map<String, Value>) -> Result<UIMessageParts,
             let type_ = call.get("type").and_then(Value::as_str);
             if let Some(t) = type_.filter(|t| !t.is_empty()) {
                 if t != "function" {
-                    return Err(ProviderError::InvalidResponse(format!("tool call type not supported: {t}")));
+                    return Err(ProviderError::InvalidResponse(format!(
+                        "tool call type not supported: {t}"
+                    )));
                 }
             }
             let function = call.get("function").and_then(Value::as_object);
             parts.push(UIMessagePart::Tool {
-                tool_call_id: call.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
-                tool_name: function.and_then(|f| f.get("name")).and_then(Value::as_str).unwrap_or("").to_string(),
-                input: function.and_then(|f| f.get("arguments")).and_then(Value::as_str).unwrap_or("").to_string(),
+                tool_call_id: call
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                tool_name: function
+                    .and_then(|f| f.get("name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                input: function
+                    .and_then(|f| f.get("arguments"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
                 output: Vec::new(),
                 approval_state: Default::default(),
                 metadata: None,
@@ -305,11 +358,16 @@ fn parse_message(obj: &serde_json::Map<String, Value>) -> Result<UIMessageParts,
         }
     }
     if !content.is_empty() {
-        parts.push(UIMessagePart::Text { text: content, metadata: None });
+        parts.push(UIMessagePart::Text {
+            text: content,
+            metadata: None,
+        });
     }
     if let Some(images) = obj.get("images").and_then(Value::as_array) {
         for image in images {
-            let Some(image_obj) = image.as_object() else { continue };
+            let Some(image_obj) = image.as_object() else {
+                continue;
+            };
             if image_obj.get("type").and_then(Value::as_str) != Some("image_url") {
                 continue;
             }
@@ -322,10 +380,15 @@ fn parse_message(obj: &serde_json::Map<String, Value>) -> Result<UIMessageParts,
                 continue;
             };
             if !url.starts_with("data:image") {
-                return Err(ProviderError::InvalidResponse("Only data uri is supported".into()));
+                return Err(ProviderError::InvalidResponse(
+                    "Only data uri is supported".into(),
+                ));
             }
             // 非流式保留完整 data URL（与流式剥前缀不同，对齐 Kotlin）
-            parts.push(UIMessagePart::Image { url: url.to_string(), metadata: None });
+            parts.push(UIMessagePart::Image {
+                url: url.to_string(),
+                metadata: None,
+            });
         }
     }
 
@@ -338,7 +401,11 @@ fn parse_message(obj: &serde_json::Map<String, Value>) -> Result<UIMessageParts,
         None => Vec::new(),
     };
 
-    Ok(UIMessageParts { role, parts, annotations })
+    Ok(UIMessageParts {
+        role,
+        parts,
+        annotations,
+    })
 }
 
 /// 从缓冲取出一行（消费行尾符）。None = 还没有完整行。

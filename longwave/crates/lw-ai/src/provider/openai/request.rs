@@ -2,13 +2,13 @@
 //!
 //! 方言按 **host** 分发（reasoning 参数、replay 格式）；字段存在性与顺序对齐 Kotlin，
 //! 但 key 顺序对 provider 语义无影响（serde_json Map 默认 BTreeMap 排序）。
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
-use crate::provider::ModelAbility;
-use crate::provider::Modality;
-use crate::provider::ReasoningLevel;
 use crate::provider::registry;
 use crate::provider::types::{CustomBody, GenerationParams, OpenAiConfig};
+use crate::provider::Modality;
+use crate::provider::ModelAbility;
+use crate::provider::ReasoningLevel;
 use crate::ui::part::UIMessagePart;
 use crate::ui::usage::TokenUsage;
 use crate::ui::{MessageRole, UIMessage};
@@ -41,7 +41,11 @@ pub fn host_of(base_url: &str) -> String {
     let host = rest.split('/').next().unwrap_or(rest);
     // 去端口
     let host = if let Some((h, p)) = host.rsplit_once(':') {
-        if p.bytes().all(|b| b.is_ascii_digit()) && !p.is_empty() { h } else { host }
+        if p.bytes().all(|b| b.is_ascii_digit()) && !p.is_empty() {
+            h
+        } else {
+            host
+        }
     } else {
         host
     };
@@ -131,7 +135,12 @@ pub fn build_chat_completion_request(
 }
 
 /// reasoning 参数按 host 方言（对齐 ChatCompletionsAPI:282-427）
-fn insert_reasoning_params(host: &str, level: ReasoningLevel, model_id: &str, body: &mut Map<String, Value>) {
+fn insert_reasoning_params(
+    host: &str,
+    level: ReasoningLevel,
+    model_id: &str,
+    body: &mut Map<String, Value>,
+) {
     let effort = level.effort();
     match host {
         "openrouter.ai" => {
@@ -147,8 +156,12 @@ fn insert_reasoning_params(host: &str, level: ReasoningLevel, model_id: &str, bo
                 body.insert("reasoning_effort".into(), Value::String(effort.into()));
             }
         }
-        "ark.cn-beijing.volces.com" | "open.bigmodel.cn" | "api.moonshot.cn" | "api.deepseek.com"
-        | "api.xiaomimimo.com" | "token-plan-cn.xiaomimimo.com" => {
+        "ark.cn-beijing.volces.com"
+        | "open.bigmodel.cn"
+        | "api.moonshot.cn"
+        | "api.deepseek.com"
+        | "api.xiaomimimo.com"
+        | "token-plan-cn.xiaomimimo.com" => {
             body.insert(
                 "thinking".into(),
                 json!({"type": if level.is_enabled() { "enabled" } else { "disabled" }}),
@@ -165,7 +178,10 @@ fn insert_reasoning_params(host: &str, level: ReasoningLevel, model_id: &str, bo
                     ReasoningLevel::Max => "max",
                     _ => effort,
                 };
-                body.insert("reasoning_effort".into(), Value::String(deepseek_effort.into()));
+                body.insert(
+                    "reasoning_effort".into(),
+                    Value::String(deepseek_effort.into()),
+                );
             }
         }
         "api.mistral.ai" => {
@@ -193,7 +209,14 @@ fn insert_reasoning_params(host: &str, level: ReasoningLevel, model_id: &str, bo
                     body.insert("reasoning_effort".into(), Value::String(effort.into()));
                 }
             } else if level != ReasoningLevel::Auto {
-                body.insert("reasoning_effort".into(), Value::String(if effort == "none" { "low".into() } else { effort.into() }));
+                body.insert(
+                    "reasoning_effort".into(),
+                    Value::String(if effort == "none" {
+                        "low".into()
+                    } else {
+                        effort.into()
+                    }),
+                );
             }
         }
         "opencode.ai" => {
@@ -242,7 +265,9 @@ fn merge_custom_body(base: Value, bodies: &[CustomBody]) -> Value {
     if bodies.is_empty() {
         return base;
     }
-    let Value::Object(mut content) = base else { return base };
+    let Value::Object(mut content) = base else {
+        return base;
+    };
     for body in bodies {
         if body.key.trim().is_empty() {
             continue;
@@ -282,7 +307,13 @@ pub fn build_messages(
     let mut out = Vec::new();
     for message in messages.iter().filter(|m| m.is_valid_to_upload()) {
         if message.role == MessageRole::Assistant {
-            add_assistant_messages(&mut out, message, include_history_reasoning, replay_format, input_modalities);
+            add_assistant_messages(
+                &mut out,
+                message,
+                include_history_reasoning,
+                replay_format,
+                input_modalities,
+            );
         } else {
             out.push(build_non_assistant_message(message));
         }
@@ -342,14 +373,24 @@ fn add_assistant_messages(
             PartGroup::Content(parts) => {
                 // 从当前 group 中提取 reasoning（保持顺序）
                 if include_reasoning {
-                    if let Some(r) = parts.iter().find(|p| matches!(p, UIMessagePart::Reasoning { .. })) {
+                    if let Some(r) = parts
+                        .iter()
+                        .find(|p| matches!(p, UIMessagePart::Reasoning { .. }))
+                    {
                         reasoning_part = Some(r);
                     }
                 }
-                content_buffer.extend(parts.into_iter().filter(|p| matches!(p, UIMessagePart::Text { .. } | UIMessagePart::Image { .. })));
+                content_buffer.extend(parts.into_iter().filter(|p| {
+                    matches!(p, UIMessagePart::Text { .. } | UIMessagePart::Image { .. })
+                }));
             }
             PartGroup::Tools(tools) => {
-                if let Some(assistant_message) = build_assistant_message_json(&content_buffer, &tools, reasoning_part, replay_format) {
+                if let Some(assistant_message) = build_assistant_message_json(
+                    &content_buffer,
+                    &tools,
+                    reasoning_part,
+                    replay_format,
+                ) {
                     out.push(assistant_message);
                 }
                 content_buffer.clear();
@@ -357,7 +398,12 @@ fn add_assistant_messages(
 
                 // 紧跟 tool 结果消息
                 for tool in tools {
-                    if let UIMessagePart::Tool { tool_call_id, output, .. } = tool {
+                    if let UIMessagePart::Tool {
+                        tool_call_id,
+                        output,
+                        ..
+                    } = tool
+                    {
                         out.push(json!({
                             "role": "tool",
                             "tool_call_id": tool_call_id,
@@ -371,7 +417,9 @@ fn add_assistant_messages(
 
     // 输出剩余内容
     if !content_buffer.is_empty() || reasoning_part.is_some() {
-        if let Some(assistant_message) = build_assistant_message_json(&content_buffer, &[], reasoning_part, replay_format) {
+        if let Some(assistant_message) =
+            build_assistant_message_json(&content_buffer, &[], reasoning_part, replay_format)
+        {
             out.push(assistant_message);
         }
     }
@@ -392,7 +440,10 @@ fn build_assistant_message_json(
     // OpenRouter：优先回传 reasoning_details 原始数组
     let reasoning_details = match replay_format {
         ReasoningReplayFormat::OpenrouterDetails => reasoning_part.and_then(|p| match p {
-            UIMessagePart::Reasoning { metadata: Some(Value::Object(m)), .. } => m.get("openrouter_reasoning_details").cloned(),
+            UIMessagePart::Reasoning {
+                metadata: Some(Value::Object(m)),
+                ..
+            } => m.get("openrouter_reasoning_details").cloned(),
             _ => None,
         }),
         _ => None,
@@ -402,7 +453,10 @@ fn build_assistant_message_json(
         _ => None,
     });
     let has_reasoning = !reasoning_text.unwrap_or("").is_empty()
-        || reasoning_details.as_ref().map(|v| v.as_array().is_some_and(|a| !a.is_empty())).unwrap_or(false);
+        || reasoning_details
+            .as_ref()
+            .map(|v| v.as_array().is_some_and(|a| !a.is_empty()))
+            .unwrap_or(false);
     if !has_usable_content && !has_reasoning && tools.is_empty() {
         return None;
     }
@@ -411,11 +465,12 @@ fn build_assistant_message_json(
     obj.insert("role".into(), Value::String("assistant".into()));
 
     // Mistral 不接受 reasoning_content，思考内容要作为 content 里的 thinking 块回传
-    let mistral_thinking = if has_reasoning && replay_format == ReasoningReplayFormat::MistralThinkingChunk {
-        Some(reasoning_text.unwrap_or("").to_string())
-    } else {
-        None
-    };
+    let mistral_thinking =
+        if has_reasoning && replay_format == ReasoningReplayFormat::MistralThinkingChunk {
+            Some(reasoning_text.unwrap_or("").to_string())
+        } else {
+            None
+        };
 
     if has_reasoning && mistral_thinking.is_none() {
         match reasoning_details {
@@ -423,7 +478,10 @@ fn build_assistant_message_json(
                 obj.insert("reasoning_details".into(), details);
             }
             _ => {
-                obj.insert("reasoning_content".into(), Value::String(reasoning_text.unwrap_or("").to_string()));
+                obj.insert(
+                    "reasoning_content".into(),
+                    Value::String(reasoning_text.unwrap_or("").to_string()),
+                );
             }
         }
     }
@@ -432,18 +490,31 @@ fn build_assistant_message_json(
         obj.insert("content".into(), Value::String(String::new()));
     } else if mistral_thinking.is_none() && content_parts.len() == 1 {
         match content_parts[0] {
-            UIMessagePart::Text { text, .. } => obj.insert("content".into(), Value::String(text.clone())),
+            UIMessagePart::Text { text, .. } => {
+                obj.insert("content".into(), Value::String(text.clone()))
+            }
             _ => obj.insert("content".into(), content_blocks(content_parts, None)),
         };
     } else {
-        obj.insert("content".into(), content_blocks(content_parts, mistral_thinking.as_deref()));
+        obj.insert(
+            "content".into(),
+            content_blocks(content_parts, mistral_thinking.as_deref()),
+        );
     }
 
     if !tools.is_empty() {
         let tool_calls: Vec<Value> = tools
             .iter()
             .map(|part| {
-                let UIMessagePart::Tool { tool_call_id, tool_name, input, .. } = part else { unreachable!() };
+                let UIMessagePart::Tool {
+                    tool_call_id,
+                    tool_name,
+                    input,
+                    ..
+                } = part
+                else {
+                    unreachable!()
+                };
                 json!({
                     "id": tool_call_id,
                     "type": "function",
@@ -473,7 +544,9 @@ fn content_blocks(content_parts: &[&UIMessagePart], mistral_thinking: Option<&st
         match part {
             UIMessagePart::Text { text, .. } => blocks.push(json!({"type": "text", "text": text})),
             UIMessagePart::Image { url, .. } => match encode_image_url(url) {
-                Some(encoded) => blocks.push(json!({"type": "image_url", "image_url": {"url": encoded}})),
+                Some(encoded) => {
+                    blocks.push(json!({"type": "image_url", "image_url": {"url": encoded}}))
+                }
                 None => blocks.push(json!({"type": "text", "text": ""})),
             },
             _ => {}
@@ -490,8 +563,16 @@ fn build_non_assistant_message(message: &UIMessage) -> Value {
         MessageRole::Tool => "tool",
     };
     // isOnlyTextPart：可发送部分（text+image）恰好为一条纯文本时，content 用字符串形态
-    let sendable = message.parts.iter().filter(|p| matches!(p, UIMessagePart::Text { .. } | UIMessagePart::Image { .. })).count();
-    let texts = message.parts.iter().filter(|p| matches!(p, UIMessagePart::Text { .. })).count();
+    let sendable = message
+        .parts
+        .iter()
+        .filter(|p| matches!(p, UIMessagePart::Text { .. } | UIMessagePart::Image { .. }))
+        .count();
+    let texts = message
+        .parts
+        .iter()
+        .filter(|p| matches!(p, UIMessagePart::Text { .. }))
+        .count();
     if sendable == 1 && texts == 1 {
         let text = message.parts.iter().find_map(|p| match p {
             UIMessagePart::Text { text, .. } => Some(text.clone()),
@@ -500,7 +581,11 @@ fn build_non_assistant_message(message: &UIMessage) -> Value {
         return json!({"role": role, "content": text});
     }
     let content = content_blocks(
-        &message.parts.iter().filter(|p| matches!(p, UIMessagePart::Text { .. } | UIMessagePart::Image { .. })).collect::<Vec<_>>(),
+        &message
+            .parts
+            .iter()
+            .filter(|p| matches!(p, UIMessagePart::Text { .. } | UIMessagePart::Image { .. }))
+            .collect::<Vec<_>>(),
         None,
     );
     json!({"role": role, "content": content})
@@ -508,13 +593,17 @@ fn build_non_assistant_message(message: &UIMessage) -> Value {
 
 /// `toToolResultContent`：无图片（或模型不支持图片输入）时拼成字符串，否则多模态数组
 fn tool_result_content(output: &[UIMessagePart], supports_image_input: bool) -> Value {
-    let has_image_to_send = output.iter().any(|p| matches!(p, UIMessagePart::Image { .. }) && supports_image_input);
+    let has_image_to_send = output
+        .iter()
+        .any(|p| matches!(p, UIMessagePart::Image { .. }) && supports_image_input);
     if !has_image_to_send {
         let joined = output
             .iter()
             .filter_map(|part| match part {
                 UIMessagePart::Text { text, .. } => Some(text.clone()),
-                UIMessagePart::Image { .. } => Some("[Image output omitted: current model does not support image input]".into()),
+                UIMessagePart::Image { .. } => Some(
+                    "[Image output omitted: current model does not support image input]".into(),
+                ),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -530,8 +619,12 @@ fn tool_result_content(output: &[UIMessagePart], supports_image_input: bool) -> 
                 }
             }
             UIMessagePart::Image { url, .. } => match encode_image_url(url) {
-                Some(encoded) => blocks.push(json!({"type": "image_url", "image_url": {"url": encoded}})),
-                None => blocks.push(json!({"type": "text", "text": "Error: Failed to encode image to base64"})),
+                Some(encoded) => {
+                    blocks.push(json!({"type": "image_url", "image_url": {"url": encoded}}))
+                }
+                None => blocks.push(
+                    json!({"type": "text", "text": "Error: Failed to encode image to base64"}),
+                ),
             },
             _ => {}
         }
@@ -635,8 +728,14 @@ mod tests {
 
     #[test]
     fn url_join() {
-        assert_eq!(config("https://a.b/v1").chat_completions_url(), "https://a.b/v1/chat/completions");
-        assert_eq!(config("https://a.b/v1/").chat_completions_url(), "https://a.b/v1/chat/completions");
+        assert_eq!(
+            config("https://a.b/v1").chat_completions_url(),
+            "https://a.b/v1/chat/completions"
+        );
+        assert_eq!(
+            config("https://a.b/v1/").chat_completions_url(),
+            "https://a.b/v1/chat/completions"
+        );
         assert_eq!(
             config("https://a.b").chat_completions_url(),
             "https://a.b/chat/completions"
@@ -650,7 +749,11 @@ mod tests {
         assert!(b.get("top_p").is_none());
         let b = body("https://api.openai.com/v1", "o3-mini", ReasoningLevel::Auto);
         assert!(b.get("temperature").is_none());
-        let b = body("https://api.deepseek.com/v1", "deepseek-chat", ReasoningLevel::Auto);
+        let b = body(
+            "https://api.deepseek.com/v1",
+            "deepseek-chat",
+            ReasoningLevel::Auto,
+        );
         assert_eq!(b["temperature"], json!(0.7));
     }
 
@@ -658,42 +761,90 @@ mod tests {
     fn stream_options_mistral_exception() {
         let b = body("https://api.openai.com/v1", "gpt-4o", ReasoningLevel::Auto);
         assert_eq!(b["stream_options"], json!({"include_usage": true}));
-        let b = body("https://api.mistral.ai/v1", "mistral-large", ReasoningLevel::Auto);
+        let b = body(
+            "https://api.mistral.ai/v1",
+            "mistral-large",
+            ReasoningLevel::Auto,
+        );
         assert!(b.get("stream_options").is_none());
     }
 
     #[test]
     fn reasoning_dialects() {
         // openrouter
-        let b = body("https://openrouter.ai/api/v1", "deepseek-r1", ReasoningLevel::Low);
+        let b = body(
+            "https://openrouter.ai/api/v1",
+            "deepseek-r1",
+            ReasoningLevel::Low,
+        );
         assert_eq!(b["reasoning"], json!({"effort": "low"}));
-        let b = body("https://openrouter.ai/api/v1", "deepseek-r1", ReasoningLevel::Off);
+        let b = body(
+            "https://openrouter.ai/api/v1",
+            "deepseek-r1",
+            ReasoningLevel::Off,
+        );
         assert_eq!(b["reasoning"], json!({"effort": "none"}));
-        let b = body("https://openrouter.ai/api/v1", "deepseek-r1", ReasoningLevel::Auto);
+        let b = body(
+            "https://openrouter.ai/api/v1",
+            "deepseek-r1",
+            ReasoningLevel::Auto,
+        );
         assert_eq!(b["reasoning"], json!({"enabled": true}));
         // deepseek：thinking + reasoning_effort（medium→high）
-        let b = body("https://api.deepseek.com/v1", "deepseek-reasoner", ReasoningLevel::Medium);
+        let b = body(
+            "https://api.deepseek.com/v1",
+            "deepseek-reasoner",
+            ReasoningLevel::Medium,
+        );
         assert_eq!(b["thinking"], json!({"type": "enabled"}));
         assert_eq!(b["reasoning_effort"], json!("high"));
-        let b = body("https://api.deepseek.com/v1", "deepseek-reasoner", ReasoningLevel::Auto);
+        let b = body(
+            "https://api.deepseek.com/v1",
+            "deepseek-reasoner",
+            ReasoningLevel::Auto,
+        );
         assert_eq!(b["thinking"], json!({"type": "enabled"}));
         assert!(b.get("reasoning_effort").is_none());
         // moonshot K2.6 keep:all
-        let b = body("https://api.moonshot.cn/v1", "moonshotai/kimi-k2.6", ReasoningLevel::High);
+        let b = body(
+            "https://api.moonshot.cn/v1",
+            "moonshotai/kimi-k2.6",
+            ReasoningLevel::High,
+        );
         assert_eq!(b["thinking"], json!({"type": "enabled", "keep": "all"}));
         // K2.5 不带 keep
-        let b = body("https://api.moonshot.cn/v1", "kimi-k2.5", ReasoningLevel::High);
+        let b = body(
+            "https://api.moonshot.cn/v1",
+            "kimi-k2.5",
+            ReasoningLevel::High,
+        );
         assert_eq!(b["thinking"], json!({"type": "enabled"}));
         // siliconflow 白名单模型 → enable_thinking
-        let b = body("https://api.siliconflow.cn/v1", "Qwen/Qwen3-32B", ReasoningLevel::High);
+        let b = body(
+            "https://api.siliconflow.cn/v1",
+            "Qwen/Qwen3-32B",
+            ReasoningLevel::High,
+        );
         assert_eq!(b["enable_thinking"], json!(true));
         assert!(b.get("reasoning_effort").is_none());
         // 默认方言
-        let b = body("https://api.together.xyz/v1", "some-model", ReasoningLevel::High);
+        let b = body(
+            "https://api.together.xyz/v1",
+            "some-model",
+            ReasoningLevel::High,
+        );
         assert_eq!(b["reasoning_effort"], json!("high"));
         // mistral 不支持
-        let b = body("https://api.mistral.ai/v1", "mistral-large", ReasoningLevel::High);
-        assert!(b.get("reasoning").is_none() && b.get("reasoning_effort").is_none() && b.get("thinking").is_none());
+        let b = body(
+            "https://api.mistral.ai/v1",
+            "mistral-large",
+            ReasoningLevel::High,
+        );
+        assert!(
+            b.get("reasoning").is_none()
+                && b.get("reasoning_effort").is_none()
+                && b.get("thinking").is_none()
+        );
     }
 
     #[test]
@@ -707,7 +858,10 @@ mod tests {
         }];
         let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
         assert_eq!(b["tools"][0]["function"]["name"], json!("get_weather"));
-        assert_eq!(b["tools"][0]["function"]["parameters"], json!({"type": "object", "properties": {}}));
+        assert_eq!(
+            b["tools"][0]["function"]["parameters"],
+            json!({"type": "object", "properties": {}})
+        );
         // 无 tool ability → 不发 tools
         p.model.abilities = Vec::new();
         let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
@@ -744,7 +898,12 @@ mod tests {
     #[test]
     fn simple_messages() {
         let messages = vec![UIMessage::system("sys"), UIMessage::user("hello")];
-        let out = build_messages(&messages, true, ReasoningReplayFormat::ReasoningContent, &[Modality::Text]);
+        let out = build_messages(
+            &messages,
+            true,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text],
+        );
         assert_eq!(out[0], json!({"role": "system", "content": "sys"}));
         assert_eq!(out[1], json!({"role": "user", "content": "hello"}));
     }
@@ -752,8 +911,16 @@ mod tests {
     #[test]
     fn user_with_image_uses_blocks() {
         let mut m = UIMessage::builder(MessageRole::User);
-        m = m.part(text("see this")).part(UIMessagePart::Image { url: "data:image/png;base64,AAA".into(), metadata: None });
-        let out = build_messages(&[m.build()], true, ReasoningReplayFormat::ReasoningContent, &[Modality::Text]);
+        m = m.part(text("see this")).part(UIMessagePart::Image {
+            url: "data:image/png;base64,AAA".into(),
+            metadata: None,
+        });
+        let out = build_messages(
+            &[m.build()],
+            true,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text],
+        );
         assert_eq!(
             out[0]["content"],
             json!([
@@ -769,9 +936,19 @@ mod tests {
         m = m
             .part(reasoning("deep thought"))
             .part(text("let me check"))
-            .part(tool("c1", "get_weather", "{\"city\":\"BJ\"}", vec![text("sunny")]))
+            .part(tool(
+                "c1",
+                "get_weather",
+                "{\"city\":\"BJ\"}",
+                vec![text("sunny")],
+            ))
             .part(text("done"));
-        let out = build_messages(&[m.build()], true, ReasoningReplayFormat::ReasoningContent, &[Modality::Text]);
+        let out = build_messages(
+            &[m.build()],
+            true,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text],
+        );
         // 首 group content → 与 tool_calls 合成一条 assistant；紧跟 tool result；再尾 content
         assert_eq!(out.len(), 3);
         assert_eq!(
@@ -781,7 +958,10 @@ mod tests {
                 "function": {"name": "get_weather", "arguments": "{\"city\":\"BJ\"}"}
             }]})
         );
-        assert_eq!(out[1], json!({"role": "tool", "tool_call_id": "c1", "content": "sunny"}));
+        assert_eq!(
+            out[1],
+            json!({"role": "tool", "tool_call_id": "c1", "content": "sunny"})
+        );
         assert_eq!(out[2], json!({"role": "assistant", "content": "done"}));
     }
 
@@ -789,7 +969,12 @@ mod tests {
     fn history_reasoning_disabled() {
         let mut m = UIMessage::builder(MessageRole::Assistant);
         m = m.part(reasoning("hidden")).part(text("answer"));
-        let out = build_messages(&[m.build()], false, ReasoningReplayFormat::ReasoningContent, &[Modality::Text]);
+        let out = build_messages(
+            &[m.build()],
+            false,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text],
+        );
         assert_eq!(out[0], json!({"role": "assistant", "content": "answer"}));
         assert!(out[0].get("reasoning_content").is_none());
     }
@@ -798,7 +983,12 @@ mod tests {
     fn mistral_thinking_replay() {
         let mut m = UIMessage::builder(MessageRole::Assistant);
         m = m.part(reasoning("think")).part(text("answer"));
-        let out = build_messages(&[m.build()], true, ReasoningReplayFormat::MistralThinkingChunk, &[Modality::Text]);
+        let out = build_messages(
+            &[m.build()],
+            true,
+            ReasoningReplayFormat::MistralThinkingChunk,
+            &[Modality::Text],
+        );
         assert_eq!(
             out[0]["content"],
             json!([
@@ -821,8 +1011,16 @@ mod tests {
                 reasoning_type: ReasoningType::ReasoningText,
             })
             .part(text("answer"));
-        let out = build_messages(&[m.build()], true, ReasoningReplayFormat::OpenrouterDetails, &[Modality::Text]);
-        assert_eq!(out[0]["reasoning_details"], json!([{"type": "reasoning.text", "text": "r"}]));
+        let out = build_messages(
+            &[m.build()],
+            true,
+            ReasoningReplayFormat::OpenrouterDetails,
+            &[Modality::Text],
+        );
+        assert_eq!(
+            out[0]["reasoning_details"],
+            json!([{"type": "reasoning.text", "text": "r"}])
+        );
         assert!(out[0].get("reasoning_content").is_none());
     }
 
@@ -830,20 +1028,52 @@ mod tests {
     fn broken_tool_input_normalized() {
         let mut m = UIMessage::builder(MessageRole::Assistant);
         m = m.part(tool("c1", "f", "{\"city\":", vec![text("ok")]));
-        let out = build_messages(&[m.build()], true, ReasoningReplayFormat::ReasoningContent, &[Modality::Text]);
-        assert_eq!(out[0]["tool_calls"][0]["function"]["arguments"], json!("{}"));
+        let out = build_messages(
+            &[m.build()],
+            true,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text],
+        );
+        assert_eq!(
+            out[0]["tool_calls"][0]["function"]["arguments"],
+            json!("{}")
+        );
     }
 
     #[test]
     fn tool_result_with_image_when_unsupported() {
         let mut m = UIMessage::builder(MessageRole::Assistant);
-        m = m.part(tool("c1", "f", "{}", vec![text("a"), UIMessagePart::Image { url: "data:image/png;base64,B".into(), metadata: None }]));
+        m = m.part(tool(
+            "c1",
+            "f",
+            "{}",
+            vec![
+                text("a"),
+                UIMessagePart::Image {
+                    url: "data:image/png;base64,B".into(),
+                    metadata: None,
+                },
+            ],
+        ));
         let msg = m.build();
         // 模型不支持图片输入 → 字符串形态，图片降级为占位文本
-        let out = build_messages(std::slice::from_ref(&msg), true, ReasoningReplayFormat::ReasoningContent, &[Modality::Text]);
-        assert_eq!(out[1]["content"], json!("a\n[Image output omitted: current model does not support image input]"));
+        let out = build_messages(
+            std::slice::from_ref(&msg),
+            true,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text],
+        );
+        assert_eq!(
+            out[1]["content"],
+            json!("a\n[Image output omitted: current model does not support image input]")
+        );
         // 支持图片输入 → 多模态数组
-        let out = build_messages(std::slice::from_ref(&msg), true, ReasoningReplayFormat::ReasoningContent, &[Modality::Text, Modality::Image]);
+        let out = build_messages(
+            std::slice::from_ref(&msg),
+            true,
+            ReasoningReplayFormat::ReasoningContent,
+            &[Modality::Text, Modality::Image],
+        );
         assert_eq!(out[1]["content"][0], json!({"type": "text", "text": "a"}));
         assert_eq!(out[1]["content"][1]["type"], json!("image_url"));
     }
@@ -852,13 +1082,21 @@ mod tests {
     fn custom_body_merge() {
         let mut p = params("gpt-4o", ReasoningLevel::Off);
         p.custom_body = vec![
-            CustomBody { key: "thinking".into(), value: json!({"budget": 100}) },
-            CustomBody { key: "thinking".into(), value: json!({"type": "enabled"}) },
-            CustomBody { key: "flag".into(), value: json!(true) },
+            CustomBody {
+                key: "thinking".into(),
+                value: json!({"budget": 100}),
+            },
+            CustomBody {
+                key: "thinking".into(),
+                value: json!({"type": "enabled"}),
+            },
+            CustomBody {
+                key: "flag".into(),
+                value: json!(true),
+            },
         ];
         let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
         assert_eq!(b["thinking"], json!({"budget": 100, "type": "enabled"}));
         assert_eq!(b["flag"], json!(true));
     }
 }
-

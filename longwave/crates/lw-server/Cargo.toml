@@ -9,6 +9,7 @@ name = "longwave-server"
 path = "src/main.rs"
 
 [dependencies]
+lw-ai = { workspace = true }
 lw-core = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true }
@@ -25,4 +26,6 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+async-trait = { workspace = true }
+http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }

@@ -14,7 +14,10 @@ use crate::ui::part::UIMessagePart;
 pub enum ProviderError {
     /// Kotlin HttpException：上游返回体里解析出的错误详情
     #[error("{message}")]
-    Http { message: String, status: Option<u16> },
+    Http {
+        message: String,
+        status: Option<u16>,
+    },
     #[error("HTTP {status}: {body}")]
     RequestFailed { status: u16, body: String },
     #[error("transport error: {0}")]
@@ -25,7 +28,10 @@ pub enum ProviderError {
 
 impl ProviderError {
     pub fn http(message: impl Into<String>) -> Self {
-        Self::Http { message: message.into(), status: None }
+        Self::Http {
+            message: message.into(),
+            status: None,
+        }
     }
 }
 
@@ -78,10 +84,18 @@ impl ReasoningLevel {
     /// `fromBudgetTokens`：按预算就近归档
     pub fn from_budget_tokens(budget: Option<i32>) -> Self {
         let target = budget.unwrap_or(Self::Auto.budget_tokens());
-        [Self::Off, Self::Auto, Self::Low, Self::Medium, Self::High, Self::XHigh, Self::Max]
-            .into_iter()
-            .min_by_key(|l| (l.budget_tokens() - target).abs())
-            .unwrap_or(Self::Auto)
+        [
+            Self::Off,
+            Self::Auto,
+            Self::Low,
+            Self::Medium,
+            Self::High,
+            Self::XHigh,
+            Self::Max,
+        ]
+        .into_iter()
+        .min_by_key(|l| (l.budget_tokens() - target).abs())
+        .unwrap_or(Self::Auto)
     }
 }
 

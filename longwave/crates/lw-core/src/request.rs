@@ -16,10 +16,11 @@ use chrono::Datelike;
 use lw_ai::agent::retry::RetryPolicy;
 use lw_ai::agent::{expand_notices, AiProvider};
 use lw_ai::provider::types::{
-    CustomBody, CustomHeader, GenerationParams, ModelAbility, ModelInfo, Modality, OpenAiConfig, ReasoningLevel,
+    CustomBody, CustomHeader, GenerationParams, Modality, ModelAbility, ModelInfo, OpenAiConfig,
+    ReasoningLevel,
 };
-use lw_ai::ui::{limit_context, MessageRole, UIMessage};
 use lw_ai::ui::part::UIMessagePart;
+use lw_ai::ui::{limit_context, MessageRole, UIMessage};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -41,7 +42,12 @@ fn parse_custom_headers(v: Option<&Value>) -> Vec<CustomHeader> {
     v.and_then(|x| x.as_array())
         .into_iter()
         .flatten()
-        .filter_map(|h| Some(CustomHeader { name: h.get("name")?.as_str()?.to_string(), value: h.get("value")?.as_str()?.to_string() }))
+        .filter_map(|h| {
+            Some(CustomHeader {
+                name: h.get("name")?.as_str()?.to_string(),
+                value: h.get("value")?.as_str()?.to_string(),
+            })
+        })
         .collect()
 }
 
@@ -49,7 +55,12 @@ fn parse_custom_bodies(v: Option<&Value>) -> Vec<CustomBody> {
     v.and_then(|x| x.as_array())
         .into_iter()
         .flatten()
-        .filter_map(|b| Some(CustomBody { key: b.get("key")?.as_str()?.to_string(), value: b.get("value")?.clone() }))
+        .filter_map(|b| {
+            Some(CustomBody {
+                key: b.get("key")?.as_str()?.to_string(),
+                value: b.get("value")?.clone(),
+            })
+        })
         .collect()
 }
 
@@ -67,7 +78,12 @@ pub fn find_model<'a>(settings: &'a Value, id: Option<&str>) -> Option<ResolvedM
     let id = id?;
     let providers = settings.get("providers")?.as_array()?;
     for provider in providers {
-        for model in provider.get("models").and_then(|m| m.as_array()).into_iter().flatten() {
+        for model in provider
+            .get("models")
+            .and_then(|m| m.as_array())
+            .into_iter()
+            .flatten()
+        {
             if str_field(model, "id") == Some(id) {
                 return Some(ResolvedModel { model, provider });
             }
@@ -79,7 +95,10 @@ pub fn find_model<'a>(settings: &'a Value, id: Option<&str>) -> Option<ResolvedM
 /// `Model.findProvider(providers, checkOverwrite = true)`：
 /// 模型带 providerOverwrite 时用覆盖配置（不带模型列表）
 pub fn effective_provider<'a>(model: &'a Value, provider: &'a Value) -> &'a Value {
-    model.get("providerOverwrite").filter(|v| !v.is_null()).unwrap_or(provider)
+    model
+        .get("providerOverwrite")
+        .filter(|v| !v.is_null())
+        .unwrap_or(provider)
 }
 
 /// beta 只支持 OpenAI 兼容提供商；其它 type 返回 None 由调用方报错
@@ -89,9 +108,15 @@ pub fn openai_config(provider: &Value) -> Option<OpenAiConfig> {
     }
     Some(OpenAiConfig {
         id: str_field(provider, "id").unwrap_or_default().to_string(),
-        api_key: str_field(provider, "apiKey").unwrap_or_default().to_string(),
-        base_url: str_field(provider, "baseUrl").unwrap_or_default().to_string(),
-        chat_completions_path: str_field(provider, "chatCompletionsPath").unwrap_or("/chat/completions").to_string(),
+        api_key: str_field(provider, "apiKey")
+            .unwrap_or_default()
+            .to_string(),
+        base_url: str_field(provider, "baseUrl")
+            .unwrap_or_default()
+            .to_string(),
+        chat_completions_path: str_field(provider, "chatCompletionsPath")
+            .unwrap_or("/chat/completions")
+            .to_string(),
         include_history_reasoning: bool_field(provider, "includeHistoryReasoning", true),
         custom_headers: parse_custom_headers(provider.get("customHeaders")),
     })
@@ -104,7 +129,16 @@ pub fn model_info(model: &Value) -> ModelInfo {
             Some(arr) => arr.iter().filter_map(|m| m.as_str()).collect(),
             None => vec!["TEXT"],
         };
-        names.into_iter().map(|m| if m == "IMAGE" { Modality::Image } else { Modality::Text }).collect()
+        names
+            .into_iter()
+            .map(|m| {
+                if m == "IMAGE" {
+                    Modality::Image
+                } else {
+                    Modality::Text
+                }
+            })
+            .collect()
     };
     let abilities = model
         .get("abilities")
@@ -120,7 +154,9 @@ pub fn model_info(model: &Value) -> ModelInfo {
     ModelInfo {
         id: str_field(model, "id").unwrap_or_default().to_string(),
         model_id: str_field(model, "modelId").unwrap_or_default().to_string(),
-        display_name: str_field(model, "displayName").unwrap_or_default().to_string(),
+        display_name: str_field(model, "displayName")
+            .unwrap_or_default()
+            .to_string(),
         input_modalities: modalities("inputModalities"),
         output_modalities: modalities("outputModalities"),
         abilities,
@@ -196,12 +232,23 @@ pub fn assistant_view(raw: &Value) -> AssistantView {
     AssistantView {
         id: str_field(raw, "id").unwrap_or_default().to_string(),
         name: str_field(raw, "name").unwrap_or_default().to_string(),
-        system_prompt: str_field(raw, "systemPrompt").unwrap_or_default().to_string(),
+        system_prompt: str_field(raw, "systemPrompt")
+            .unwrap_or_default()
+            .to_string(),
         chat_model_id: str_field(raw, "chatModelId").map(|s| s.to_string()),
-        temperature: raw.get("temperature").and_then(|x| x.as_f64()).map(|x| x as f32),
+        temperature: raw
+            .get("temperature")
+            .and_then(|x| x.as_f64())
+            .map(|x| x as f32),
         top_p: raw.get("topP").and_then(|x| x.as_f64()).map(|x| x as f32),
-        max_tokens: raw.get("maxTokens").and_then(|x| x.as_i64()).map(|x| x as i32),
-        context_message_limit: raw.get("contextMessageLimit").and_then(|x| x.as_u64()).unwrap_or(0) as usize,
+        max_tokens: raw
+            .get("maxTokens")
+            .and_then(|x| x.as_i64())
+            .map(|x| x as i32),
+        context_message_limit: raw
+            .get("contextMessageLimit")
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0) as usize,
         stream_output: bool_field(raw, "streamOutput", true),
         reasoning_level: parse_reasoning(raw.get("reasoningLevel")),
         custom_headers: parse_custom_headers(raw.get("customHeaders")),
@@ -225,7 +272,9 @@ pub fn assistant_view(raw: &Value) -> AssistantView {
             .map(|r| AssistantRegex {
                 enabled: bool_field(r, "enabled", true),
                 find_regex: str_field(r, "findRegex").unwrap_or_default().to_string(),
-                replace_string: str_field(r, "replaceString").unwrap_or_default().to_string(),
+                replace_string: str_field(r, "replaceString")
+                    .unwrap_or_default()
+                    .to_string(),
                 affecting_scope: string_list(r.get("affectingScope")),
                 visual_only: bool_field(r, "visualOnly", false),
             })
@@ -274,7 +323,10 @@ pub struct ConversationConfigView {
 }
 
 pub fn conversation_config(conversation: &Conversation) -> Option<ConversationConfigView> {
-    conversation.config.as_ref().and_then(|v| serde_json::from_value(v.clone()).ok())
+    conversation
+        .config
+        .as_ref()
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
 }
 
 /// `Assistant.withConversation(conversation)` 的请求相关部分：
@@ -295,9 +347,13 @@ pub fn get_assistant_view(settings: &Value, conversation: &Conversation) -> Assi
 }
 
 /// `Settings.getChatModelOf(conversation)`：会话固定的模型被删后退回助手当前模型
-pub fn get_chat_model<'a>(settings: &'a Value, conversation: &Conversation) -> Option<ResolvedModel<'a>> {
+pub fn get_chat_model<'a>(
+    settings: &'a Value,
+    conversation: &Conversation,
+) -> Option<ResolvedModel<'a>> {
     let assistant_raw = stored_assistant_raw(settings, conversation);
-    let assistant_chat_model = str_field(assistant_raw, "chatModelId").or_else(|| str_field(settings, "chatModelId"));
+    let assistant_chat_model =
+        str_field(assistant_raw, "chatModelId").or_else(|| str_field(settings, "chatModelId"));
     let assistant_model = find_model(settings, assistant_chat_model);
     let Some(config) = conversation_config(conversation) else {
         return assistant_model;
@@ -318,8 +374,14 @@ fn with_config_chat_model(raw: &Value, model_id: &str, built_in_search: bool) ->
 /// `Conversation.bindConfig(settings)`：落库前把模型固定到会话上；已固定的只在模型换掉/被删时改绑
 pub fn bind_config(settings: &Value, conversation: &Conversation) -> Conversation {
     let resolved = get_chat_model(settings, conversation);
-    let model_id = resolved.as_ref().and_then(|r| str_field(r.model, "id")).map(|s| s.to_string());
-    let built_in_search = resolved.as_ref().map(|r| model_has_builtin_search(r.model)).unwrap_or(false);
+    let model_id = resolved
+        .as_ref()
+        .and_then(|r| str_field(r.model, "id"))
+        .map(|s| s.to_string());
+    let built_in_search = resolved
+        .as_ref()
+        .map(|r| model_has_builtin_search(r.model))
+        .unwrap_or(false);
     let mut next = conversation.clone();
 
     if let Some(raw) = &conversation.config {
@@ -391,8 +453,18 @@ fn medium_date() -> String {
         format!("{year}年{month}月{day}日")
     } else {
         let month_name = match month {
-            1 => "January", 2 => "February", 3 => "March", 4 => "April", 5 => "May", 6 => "June",
-            7 => "July", 8 => "August", 9 => "September", 10 => "October", 11 => "November", _ => "December",
+            1 => "January",
+            2 => "February",
+            3 => "March",
+            4 => "April",
+            5 => "May",
+            6 => "June",
+            7 => "July",
+            8 => "August",
+            9 => "September",
+            10 => "October",
+            11 => "November",
+            _ => "December",
         };
         format!("{month_name} {day}, {year}")
     }
@@ -421,7 +493,13 @@ fn replace_ignore_case(haystack: &str, needle: &str, value: &str) -> String {
 }
 
 /// `PlaceholderTransformer.replacePlaceholders`：按 Kotlin map 插入序，先 `{{key}}` 再 `{key}`，大小写不敏感
-pub fn apply_placeholders(text: &str, model_id: &str, model_name: &str, nickname: &str, char_name: &str) -> String {
+pub fn apply_placeholders(
+    text: &str,
+    model_id: &str,
+    model_name: &str,
+    nickname: &str,
+    char_name: &str,
+) -> String {
     let env = placeholder_env();
     let cur_date = medium_date();
     let pairs: [(&str, &str); 10] = [
@@ -445,7 +523,13 @@ pub fn apply_placeholders(text: &str, model_id: &str, model_name: &str, nickname
 }
 
 /// 输入占位符替换：只动 Text part（对齐 PlaceholderTransformer.transform）
-fn transform_placeholders(messages: &[UIMessage], model_id: &str, model_name: &str, nickname: &str, char_name: &str) -> Vec<UIMessage> {
+fn transform_placeholders(
+    messages: &[UIMessage],
+    model_id: &str,
+    model_name: &str,
+    nickname: &str,
+    char_name: &str,
+) -> Vec<UIMessage> {
     messages
         .iter()
         .map(|m| {
@@ -453,9 +537,10 @@ fn transform_placeholders(messages: &[UIMessage], model_id: &str, model_name: &s
                 .parts
                 .iter()
                 .map(|p| match p {
-                    UIMessagePart::Text { text, metadata } => {
-                        UIMessagePart::Text { text: apply_placeholders(text, model_id, model_name, nickname, char_name), metadata: metadata.clone() }
-                    }
+                    UIMessagePart::Text { text, metadata } => UIMessagePart::Text {
+                        text: apply_placeholders(text, model_id, model_name, nickname, char_name),
+                        metadata: metadata.clone(),
+                    },
                     other => other.clone(),
                 })
                 .collect();
@@ -480,13 +565,19 @@ fn apply_named_placeholders(text: &str, pairs: &[(&str, &str)]) -> String {
 /// 对用户输入的 Text part 应用助手作用于用户消息（非 visualOnly）的正则替换。
 /// 编译失败跳过该条；替换字符串引用不存在的分组时保持原文（对齐 Kotlin 的 runCatching）。
 /// 替换语法用 `$1`/`$0`，与 kotlinx Regex.replace 一致。
-pub fn replace_user_regexes(parts: &[UIMessagePart], assistant: &AssistantView) -> Vec<UIMessagePart> {
+pub fn replace_user_regexes(
+    parts: &[UIMessagePart],
+    assistant: &AssistantView,
+) -> Vec<UIMessagePart> {
     parts
         .iter()
         .map(|part| match part {
             UIMessagePart::Text { text, metadata } => {
                 let replaced = apply_regexes(text, &assistant.regexes);
-                UIMessagePart::Text { text: replaced, metadata: metadata.clone() }
+                UIMessagePart::Text {
+                    text: replaced,
+                    metadata: metadata.clone(),
+                }
             }
             other => other.clone(),
         })
@@ -529,10 +620,15 @@ pub struct ChatTurn {
 /// `ChatRequestFactory.createContext`
 pub fn create_turn(settings: &Value, conversation: &Conversation) -> Result<ChatTurn> {
     let assistant = get_assistant_view(settings, conversation);
-    let resolved = get_chat_model(settings, conversation).ok_or_else(|| anyhow!("No chat model selected"))?;
+    let resolved =
+        get_chat_model(settings, conversation).ok_or_else(|| anyhow!("No chat model selected"))?;
     let provider = effective_provider(resolved.model, resolved.provider);
-    let openai = openai_config(provider)
-        .ok_or_else(|| anyhow!("Provider type not supported (OpenAI-compatible only): {}", str_field(provider, "type").unwrap_or("unknown")))?;
+    let openai = openai_config(provider).ok_or_else(|| {
+        anyhow!(
+            "Provider type not supported (OpenAI-compatible only): {}",
+            str_field(provider, "type").unwrap_or("unknown")
+        )
+    })?;
     let stream_output = assistant.stream_output;
     Ok(ChatTurn {
         assistant,
@@ -548,7 +644,11 @@ pub fn create_turn(settings: &Value, conversation: &Conversation) -> Result<Chat
 
 /// `Settings.retryPolicy()`
 pub fn retry_policy(settings: &Value) -> RetryPolicy {
-    if bool_field(settings.get("networkSetting").unwrap_or(&Value::Null), "enableAutoRetry", true) {
+    if bool_field(
+        settings.get("networkSetting").unwrap_or(&Value::Null),
+        "enableAutoRetry",
+        true,
+    ) {
         RetryPolicy::network()
     } else {
         RetryPolicy::NONE
@@ -569,10 +669,15 @@ fn with_continuation_hint(mut messages: Vec<UIMessage>) -> Vec<UIMessage> {
     let Some(index) = messages.iter().rposition(|m| m.is_context_checkpoint) else {
         return messages;
     };
-    if messages.get(index + 1).is_some_and(|m| m.role == MessageRole::User) {
+    if messages
+        .get(index + 1)
+        .is_some_and(|m| m.role == MessageRole::User)
+    {
         return messages;
     }
-    messages[index].parts.push(UIMessagePart::text(CONTINUATION_HINT));
+    messages[index]
+        .parts
+        .push(UIMessagePart::text(CONTINUATION_HINT));
     messages
 }
 
@@ -582,9 +687,14 @@ pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> 
 
     // 系统提示词：会话自定义优先（需助手允许），beta 无 memory/工具 prompt
     let effective = if assistant.allow_conversation_system_prompt
-        && turn.conversation_system_prompt.as_ref().is_some_and(|s| !s.trim().is_empty())
+        && turn
+            .conversation_system_prompt
+            .as_ref()
+            .is_some_and(|s| !s.trim().is_empty())
     {
-        turn.conversation_system_prompt.as_deref().unwrap_or_default()
+        turn.conversation_system_prompt
+            .as_deref()
+            .unwrap_or_default()
     } else {
         &assistant.system_prompt
     };
@@ -592,15 +702,28 @@ pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> 
     if !effective.trim().is_empty() {
         request_messages.push(UIMessage::system(effective));
     }
-    request_messages.extend(with_continuation_hint(limit_context(messages, assistant.context_message_limit)));
+    request_messages.extend(with_continuation_hint(limit_context(
+        messages,
+        assistant.context_message_limit,
+    )));
 
     let nickname = settings
         .get("displaySetting")
         .and_then(|d| str_field(d, "userNickname"))
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("user");
-    let char_name = if assistant.name.trim().is_empty() { "assistant" } else { &assistant.name };
-    let mut request_messages = transform_placeholders(&request_messages, &turn.model.model_id, &turn.model.display_name, nickname, char_name);
+    let char_name = if assistant.name.trim().is_empty() {
+        "assistant"
+    } else {
+        &assistant.name
+    };
+    let mut request_messages = transform_placeholders(
+        &request_messages,
+        &turn.model.model_id,
+        &turn.model.display_name,
+        nickname,
+        char_name,
+    );
     request_messages = expand_notices(&request_messages);
 
     let mut custom_headers = assistant.custom_headers.clone();
@@ -619,14 +742,18 @@ pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> 
         custom_body,
         session_id: Some(turn.conversation_id.clone()),
     };
-    StepRequest { messages: request_messages, params }
+    StepRequest {
+        messages: request_messages,
+        params,
+    }
 }
 
 // ---------------------------------------------------------------------------
 // 标题 / 建议生成（ConversationMetaGenerator.kt）
 // ---------------------------------------------------------------------------
 
-pub const DEFAULT_TITLE_PROMPT: &str = "I will give you some dialogue content in the `<content>` block.\n\
+pub const DEFAULT_TITLE_PROMPT: &str =
+    "I will give you some dialogue content in the `<content>` block.\n\
 You need to summarize the conversation between user and assistant into a short title.\n\
 1. The title language should be consistent with the user's primary language\n\
 2. Do not use punctuation or other special symbols\n\
@@ -690,43 +817,78 @@ fn resolve_meta_model<'a>(settings: &'a Value) -> Result<Option<MetaModel<'a>>> 
     let Some(openai) = openai_config(provider) else {
         return Err(anyhow!("Provider of the fast model not found"));
     };
-    Ok(Some(MetaModel { model: found.model, openai }))
+    Ok(Some(MetaModel {
+        model: found.model,
+        openai,
+    }))
 }
 
 /// `ConversationMetaGenerator.generateTitle`：失败抛异常（fast model 缺失/提供商不支持）
-pub async fn generate_title(settings: &Value, provider: &dyn AiProvider, conversation: &Conversation) -> Result<String> {
+pub async fn generate_title(
+    settings: &Value,
+    provider: &dyn AiProvider,
+    conversation: &Conversation,
+) -> Result<String> {
     let meta = resolve_meta_model(settings)?
         .ok_or_else(|| anyhow!("Fast model not found. Please select one in settings."))?;
-    let prompt = settings.get("titlePrompt").and_then(|v| v.as_str()).unwrap_or(DEFAULT_TITLE_PROMPT);
+    let prompt = settings
+        .get("titlePrompt")
+        .and_then(|v| v.as_str())
+        .unwrap_or(DEFAULT_TITLE_PROMPT);
     let content = meta_content(conversation, 4);
-    let text = apply_named_placeholders(prompt, &[("locale", &placeholder_env().locale), ("content", &content)]);
+    let text = apply_named_placeholders(
+        prompt,
+        &[("locale", &placeholder_env().locale), ("content", &content)],
+    );
     let params = background_params(settings, meta.model, &conversation.id);
-    let result = provider.generate_text(&meta.openai, &[UIMessage::user(text)], &params).await.map_err(|e| anyhow!(e))?;
+    let result = provider
+        .generate_text(&meta.openai, &[UIMessage::user(text)], &params)
+        .await
+        .map_err(|e| anyhow!(e))?;
     let text = result
         .message
         .parts
         .iter()
-        .map(|p| match p { UIMessagePart::Text { text, .. } => text.as_str(), _ => "" })
+        .map(|p| match p {
+            UIMessagePart::Text { text, .. } => text.as_str(),
+            _ => "",
+        })
         .collect::<Vec<_>>()
         .join("\n");
     Ok(text.trim().to_string())
 }
 
 /// `ConversationMetaGenerator.generateSuggestions`：没配快模型/提供商时返回 None
-pub async fn generate_suggestions(settings: &Value, provider: &dyn AiProvider, conversation: &Conversation) -> Result<Option<Vec<String>>> {
+pub async fn generate_suggestions(
+    settings: &Value,
+    provider: &dyn AiProvider,
+    conversation: &Conversation,
+) -> Result<Option<Vec<String>>> {
     let Ok(Some(meta)) = resolve_meta_model(settings) else {
         return Ok(None);
     };
-    let prompt = settings.get("suggestionPrompt").and_then(|v| v.as_str()).unwrap_or(DEFAULT_SUGGESTION_PROMPT);
+    let prompt = settings
+        .get("suggestionPrompt")
+        .and_then(|v| v.as_str())
+        .unwrap_or(DEFAULT_SUGGESTION_PROMPT);
     let content = meta_content(conversation, 8);
-    let text = apply_named_placeholders(prompt, &[("locale", &placeholder_env().locale), ("content", &content)]);
+    let text = apply_named_placeholders(
+        prompt,
+        &[("locale", &placeholder_env().locale), ("content", &content)],
+    );
     let params = background_params(settings, meta.model, &conversation.id);
-    let result = provider.generate_text(&meta.openai, &[UIMessage::user(text)], &params).await.map_err(|e| anyhow!(e))?;
+    let result = provider
+        .generate_text(&meta.openai, &[UIMessage::user(text)], &params)
+        .await
+        .map_err(|e| anyhow!(e))?;
     let text = result
         .message
         .parts
         .iter()
-        .map(|p| match p { UIMessagePart::Text { text, .. } => text.as_str(), _ => "" })
+        .map(|p| match p {
+            UIMessagePart::Text { text, .. } => text.as_str(),
+            _ => "",
+        })
         .collect::<Vec<_>>()
         .join("\n");
     Ok(Some(
@@ -777,7 +939,9 @@ mod tests {
     }
 
     fn user_msg(text: &str) -> UIMessage {
-        UIMessage::builder(MessageRole::User).part(UIMessagePart::text(text)).build()
+        UIMessage::builder(MessageRole::User)
+            .part(UIMessagePart::text(text))
+            .build()
     }
 
     #[test]
@@ -792,7 +956,10 @@ mod tests {
         // 悬空 chatModelId 退回助手/全局模型
         let mut conv2 = Conversation::new("c2", "a1");
         conv2.config = Some(json!({ "chatModelId": "dangling" }));
-        assert_eq!(str_field(get_chat_model(&settings, &conv2).unwrap().model, "id"), Some("m1"));
+        assert_eq!(
+            str_field(get_chat_model(&settings, &conv2).unwrap().model, "id"),
+            Some("m1")
+        );
     }
 
     #[test]
@@ -830,7 +997,13 @@ mod tests {
 
     #[test]
     fn placeholders_case_insensitive_double_then_single() {
-        let out = apply_placeholders("Hi {{NICKNAME}}, meet {model_name} at {{Cur_Date}}", "gpt", "GPT", "小明", "小助手");
+        let out = apply_placeholders(
+            "Hi {{NICKNAME}}, meet {model_name} at {{Cur_Date}}",
+            "gpt",
+            "GPT",
+            "小明",
+            "小助手",
+        );
         assert!(out.starts_with("Hi 小明"), "{out}");
         assert!(out.contains("meet GPT"), "{out}");
         // {{key}} 必须整体替换，不能出现 {值} 嵌套残留

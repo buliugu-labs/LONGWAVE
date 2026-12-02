@@ -4,13 +4,29 @@
 pub mod api;
 pub mod error;
 
-use lw_core::{Db, SettingsStore};
+use std::sync::Arc;
+
+use lw_core::{ChatServiceRef, Db, SettingsStore};
 
 pub use error::{ApiError, ApiResponse};
 
 pub struct AppState {
     pub settings: SettingsStore,
     pub db: Db,
+}
+
+/// 会话端点层 state：AppState + ChatService（会话状态权威在内存 session）。
+/// 单独一层是为了不破坏既有 AppState 字面量构造的测试装配。
+pub struct ChatState {
+    pub app: Arc<AppState>,
+    pub chat: ChatServiceRef,
+}
+
+impl std::ops::Deref for ChatState {
+    type Target = AppState;
+    fn deref(&self) -> &AppState {
+        &self.app
+    }
 }
 
 impl AppState {

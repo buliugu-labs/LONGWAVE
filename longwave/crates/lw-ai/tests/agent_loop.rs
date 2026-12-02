@@ -56,16 +56,31 @@ impl MockProvider {
 
 fn text_step(text: &str) -> Vec<StreamChunk> {
     vec![
-        StreamChunk::TextStart { id: "t1".into(), metadata: None },
-        StreamChunk::TextDelta { id: "t1".into(), text: text.into(), metadata: None },
+        StreamChunk::TextStart {
+            id: "t1".into(),
+            metadata: None,
+        },
+        StreamChunk::TextDelta {
+            id: "t1".into(),
+            text: text.into(),
+            metadata: None,
+        },
         StreamChunk::TextEnd { id: "t1".into() },
-        StreamChunk::Finish { finish_reason: Some("stop".into()), response_id: None, model: None },
+        StreamChunk::Finish {
+            finish_reason: Some("stop".into()),
+            response_id: None,
+            model: None,
+        },
     ]
 }
 
 fn tool_step(call_id: &str, tool_name: &str, input: &str) -> Vec<StreamChunk> {
     vec![
-        StreamChunk::ToolCallStart { id: call_id.into(), tool_name: tool_name.into(), metadata: None },
+        StreamChunk::ToolCallStart {
+            id: call_id.into(),
+            tool_name: tool_name.into(),
+            metadata: None,
+        },
         StreamChunk::ToolCallDelta {
             id: call_id.into(),
             tool_name_delta: String::new(),
@@ -113,7 +128,11 @@ impl AiProvider for MockProvider {
         _params: &GenerationParams,
     ) -> Result<TextGenerationResult, ProviderError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        self.non_stream.lock().unwrap().clone().ok_or_else(|| ProviderError::http("no script"))
+        self.non_stream
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| ProviderError::http("no script"))
     }
 }
 
@@ -126,7 +145,12 @@ struct MockTool {
 
 impl MockTool {
     fn auto(name: &'static str) -> Arc<Self> {
-        Arc::new(Self { name, needs_approval: false, empty_output: false, runs: AtomicUsize::new(0) })
+        Arc::new(Self {
+            name,
+            needs_approval: false,
+            empty_output: false,
+            runs: AtomicUsize::new(0),
+        })
     }
 }
 
@@ -154,8 +178,14 @@ struct NoopHooks;
 
 #[async_trait]
 impl AgentHooks for NoopHooks {
-    async fn prepare_step(&self, messages: Vec<UIMessage>) -> Result<StepRequest, lw_ai::agent::AgentError> {
-        Ok(StepRequest { messages, params: GenerationParams::new(ModelInfo::default()) })
+    async fn prepare_step(
+        &self,
+        messages: Vec<UIMessage>,
+    ) -> Result<StepRequest, lw_ai::agent::AgentError> {
+        Ok(StepRequest {
+            messages,
+            params: GenerationParams::new(ModelInfo::default()),
+        })
     }
 }
 
@@ -163,7 +193,9 @@ fn request(provider: Arc<dyn AiProvider>, tools: Vec<Arc<dyn AgentTool>>) -> Age
     AgentRequest {
         provider,
         config: OpenAiConfig::default(),
-        messages: vec![UIMessage::builder(MessageRole::User).part(UIMessagePart::text("hi")).build()],
+        messages: vec![UIMessage::builder(MessageRole::User)
+            .part(UIMessagePart::text("hi"))
+            .build()],
         tools,
         stream: true,
         max_steps: 256,
@@ -192,7 +224,9 @@ fn finished(events: &[AgentEvent]) -> (UIMessage, AgentFinishReason) {
 async fn simple_completion() {
     let provider = MockProvider::new(vec![text_step("hello")]);
     let (tx, rx) = mpsc::unbounded_channel();
-    run_agent(request(provider.clone(), vec![]), Arc::new(NoopHooks), tx).await.unwrap();
+    run_agent(request(provider.clone(), vec![]), Arc::new(NoopHooks), tx)
+        .await
+        .unwrap();
     let events = collect(rx).await;
     let (msg, reason) = finished(&events);
     assert_eq!(reason, AgentFinishReason::Completed);
@@ -205,15 +239,26 @@ async fn simple_completion() {
     assert!(msg.generation_time_ms.is_some());
     assert!(msg.usage.is_none());
     // 中途有增量事件（首个 chunk 合并后至少一条 MessageUpdated）
-    assert!(events.iter().any(|e| matches!(e, AgentEvent::MessageUpdated(_))));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, AgentEvent::MessageUpdated(_))));
 }
 
 #[tokio::test]
 async fn tool_call_then_reply() {
-    let provider = MockProvider::new(vec![tool_step("c1", "mock_tool", "{\"a\":1}"), text_step("done")]);
+    let provider = MockProvider::new(vec![
+        tool_step("c1", "mock_tool", "{\"a\":1}"),
+        text_step("done"),
+    ]);
     let tool = MockTool::auto("mock_tool");
     let (tx, rx) = mpsc::unbounded_channel();
-    run_agent(request(provider.clone(), vec![tool.clone()]), Arc::new(NoopHooks), tx).await.unwrap();
+    run_agent(
+        request(provider.clone(), vec![tool.clone()]),
+        Arc::new(NoopHooks),
+        tx,
+    )
+    .await
+    .unwrap();
     let events = collect(rx).await;
     let (msg, reason) = finished(&events);
     assert_eq!(reason, AgentFinishReason::Completed);
@@ -221,7 +266,15 @@ async fn tool_call_then_reply() {
     assert_eq!(tool.runs.load(Ordering::SeqCst), 1);
     // 同一条助手消息：tool part 带输出 + 第二段文本
     assert_eq!(msg.parts.len(), 2);
-    let UIMessagePart::Tool { tool_call_id, tool_name, output, started_at, finished_at, .. } = &msg.parts[0] else {
+    let UIMessagePart::Tool {
+        tool_call_id,
+        tool_name,
+        output,
+        started_at,
+        finished_at,
+        ..
+    } = &msg.parts[0]
+    else {
         panic!("expected tool part, got {:?}", msg.parts[0]);
     };
     assert_eq!(tool_call_id, "c1");
@@ -234,7 +287,10 @@ async fn tool_call_then_reply() {
 
 #[tokio::test]
 async fn approval_pauses_and_resumes() {
-    let provider = MockProvider::new(vec![tool_step("c1", "dangerous", "{}"), text_step("ok after approval")]);
+    let provider = MockProvider::new(vec![
+        tool_step("c1", "dangerous", "{}"),
+        text_step("ok after approval"),
+    ]);
     let tool = Arc::new(MockTool {
         name: "dangerous",
         needs_approval: true,
@@ -242,14 +298,30 @@ async fn approval_pauses_and_resumes() {
         runs: AtomicUsize::new(0),
     });
     let (tx, rx) = mpsc::unbounded_channel();
-    run_agent(request(provider.clone(), vec![tool.clone()]), Arc::new(NoopHooks), tx).await.unwrap();
+    run_agent(
+        request(provider.clone(), vec![tool.clone()]),
+        Arc::new(NoopHooks),
+        tx,
+    )
+    .await
+    .unwrap();
     let events = collect(rx).await;
     let (msg, reason) = finished(&events);
     // 停在等审批，工具没执行
-    assert_eq!(reason, AgentFinishReason::AwaitingApproval(vec!["c1".into()]));
+    assert_eq!(
+        reason,
+        AgentFinishReason::AwaitingApproval(vec!["c1".into()])
+    );
     assert_eq!(provider.calls(), 1);
     assert_eq!(tool.runs.load(Ordering::SeqCst), 0);
-    let UIMessagePart::Tool { approval_state, output, .. } = &msg.parts[0] else { panic!("tool expected") };
+    let UIMessagePart::Tool {
+        approval_state,
+        output,
+        ..
+    } = &msg.parts[0]
+    else {
+        panic!("tool expected")
+    };
     assert_eq!(*approval_state, ToolApprovalState::Pending);
     assert!(output.is_empty());
 
@@ -266,19 +338,34 @@ async fn approval_pauses_and_resumes() {
     let (msg2, reason2) = finished(&events2);
     assert_eq!(reason2, AgentFinishReason::Completed);
     assert_eq!(tool.runs.load(Ordering::SeqCst), 1);
-    assert!(matches!(&msg2.parts[1], UIMessagePart::Text { text, .. } if text == "ok after approval"));
+    assert!(
+        matches!(&msg2.parts[1], UIMessagePart::Text { text, .. } if text == "ok after approval")
+    );
 }
 
 #[tokio::test]
 async fn denied_tool_gets_error_output() {
     let provider = MockProvider::new(vec![tool_step("c1", "dangerous", "{}"), text_step("fine")]);
-    let tool = Arc::new(MockTool { name: "dangerous", needs_approval: true, empty_output: false, runs: AtomicUsize::new(0) });
+    let tool = Arc::new(MockTool {
+        name: "dangerous",
+        needs_approval: true,
+        empty_output: false,
+        runs: AtomicUsize::new(0),
+    });
     let (tx, rx) = mpsc::unbounded_channel();
-    run_agent(request(provider.clone(), vec![tool.clone()]), Arc::new(NoopHooks), tx).await.unwrap();
+    run_agent(
+        request(provider.clone(), vec![tool.clone()]),
+        Arc::new(NoopHooks),
+        tx,
+    )
+    .await
+    .unwrap();
     let (msg, _) = finished(&collect(rx).await);
     let mut denied = msg.clone();
     if let UIMessagePart::Tool { approval_state, .. } = &mut denied.parts[0] {
-        *approval_state = ToolApprovalState::Denied { reason: "too risky".into() };
+        *approval_state = ToolApprovalState::Denied {
+            reason: "too risky".into(),
+        };
     }
     let mut req = request(provider.clone(), vec![tool.clone()]);
     req.messages.push(denied);
@@ -288,31 +375,60 @@ async fn denied_tool_gets_error_output() {
     assert_eq!(reason2, AgentFinishReason::Completed);
     assert_eq!(tool.runs.load(Ordering::SeqCst), 0);
     // 拒绝输出是 {"error":...} JSON 文本，且不带执行计时
-    let UIMessagePart::Tool { output, started_at, finished_at, .. } = &msg2.parts[0] else { panic!("tool expected") };
+    let UIMessagePart::Tool {
+        output,
+        started_at,
+        finished_at,
+        ..
+    } = &msg2.parts[0]
+    else {
+        panic!("tool expected")
+    };
     assert_eq!(output.len(), 1);
-    let UIMessagePart::Text { text, .. } = &output[0] else { panic!("text output expected") };
+    let UIMessagePart::Text { text, .. } = &output[0] else {
+        panic!("text output expected")
+    };
     let v: serde_json::Value = serde_json::from_str(text).unwrap();
-    assert_eq!(v["error"].as_str().unwrap(), "Tool execution denied by user. Reason: too risky");
+    assert_eq!(
+        v["error"].as_str().unwrap(),
+        "Tool execution denied by user. Reason: too risky"
+    );
     assert!(started_at.is_none() && finished_at.is_none());
 }
 
 #[tokio::test]
 async fn empty_tool_output_placeholder() {
     let provider = MockProvider::new(vec![tool_step("c1", "quiet", "{}"), text_step("end")]);
-    let tool = Arc::new(MockTool { name: "quiet", needs_approval: false, empty_output: true, runs: AtomicUsize::new(0) });
+    let tool = Arc::new(MockTool {
+        name: "quiet",
+        needs_approval: false,
+        empty_output: true,
+        runs: AtomicUsize::new(0),
+    });
     let (tx, rx) = mpsc::unbounded_channel();
-    run_agent(request(provider.clone(), vec![tool.clone()]), Arc::new(NoopHooks), tx).await.unwrap();
+    run_agent(
+        request(provider.clone(), vec![tool.clone()]),
+        Arc::new(NoopHooks),
+        tx,
+    )
+    .await
+    .unwrap();
     let (msg, reason) = finished(&collect(rx).await);
     assert_eq!(reason, AgentFinishReason::Completed);
     // 空输出换成占位文本，否则会被当成没执行过而每步重跑
-    let UIMessagePart::Tool { output, .. } = &msg.parts[0] else { panic!("tool expected") };
+    let UIMessagePart::Tool { output, .. } = &msg.parts[0] else {
+        panic!("tool expected")
+    };
     assert!(matches!(&output[0], UIMessagePart::Text { text, .. } if text == "(no output)"));
     assert_eq!(tool.runs.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn step_limit_reached() {
-    let provider = MockProvider::new(vec![tool_step("c1", "loop", "{}"), tool_step("c2", "loop", "{}")]);
+    let provider = MockProvider::new(vec![
+        tool_step("c1", "loop", "{}"),
+        tool_step("c2", "loop", "{}"),
+    ]);
     let tool = MockTool::auto("loop");
     let mut req = request(provider.clone(), vec![tool.clone()]);
     req.max_steps = 2;
@@ -338,7 +454,10 @@ async fn transport_error_retries() {
     let (msg, reason) = finished(&events);
     assert_eq!(reason, AgentFinishReason::Completed);
     assert_eq!(provider.calls(), 3);
-    let retrying = events.iter().filter(|e| matches!(e, AgentEvent::Retrying(_))).count();
+    let retrying = events
+        .iter()
+        .filter(|e| matches!(e, AgentEvent::Retrying(_)))
+        .count();
     assert_eq!(retrying, 2);
     assert!(matches!(&msg.parts[0], UIMessagePart::Text { text, .. } if text == "eventually"));
 }
@@ -353,7 +472,8 @@ async fn http_error_not_retried() {
             _c: &OpenAiConfig,
             _m: &[UIMessage],
             _p: &GenerationParams,
-        ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
+        ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError>
+        {
             Err(ProviderError::http("429 rate limited"))
         }
         async fn generate_text(
@@ -369,19 +489,36 @@ async fn http_error_not_retried() {
     req.retry = RetryPolicy::network().with_initial_delay(std::time::Duration::from_millis(1));
     let (tx, _rx) = mpsc::unbounded_channel();
     let err = run_agent(req, Arc::new(NoopHooks), tx).await.unwrap_err();
-    assert!(matches!(err, lw_ai::agent::AgentError::Provider(ProviderError::Http { .. })));
+    assert!(matches!(
+        err,
+        lw_ai::agent::AgentError::Provider(ProviderError::Http { .. })
+    ));
 }
 
 #[tokio::test]
 async fn usage_accumulates_across_steps() {
     let mut step1 = tool_step("c1", "mock_tool", "{}");
-    step1.push(StreamChunk::Usage { usage: TokenUsage { prompt_tokens: 10, completion_tokens: 5, ..Default::default() } });
+    step1.push(StreamChunk::Usage {
+        usage: TokenUsage {
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            ..Default::default()
+        },
+    });
     let mut step2 = text_step("final");
-    step2.push(StreamChunk::Usage { usage: TokenUsage { prompt_tokens: 20, completion_tokens: 7, ..Default::default() } });
+    step2.push(StreamChunk::Usage {
+        usage: TokenUsage {
+            prompt_tokens: 20,
+            completion_tokens: 7,
+            ..Default::default()
+        },
+    });
     let provider = MockProvider::new(vec![step1, step2]);
     let tool = MockTool::auto("mock_tool");
     let (tx, rx) = mpsc::unbounded_channel();
-    run_agent(request(provider, vec![tool]), Arc::new(NoopHooks), tx).await.unwrap();
+    run_agent(request(provider, vec![tool]), Arc::new(NoopHooks), tx)
+        .await
+        .unwrap();
     let (msg, _) = finished(&collect(rx).await);
     // usage 多步累计；last_usage 只带最后一次请求（本步有值时覆盖）
     let usage = msg.usage.clone().unwrap();
@@ -402,7 +539,11 @@ async fn non_streaming_path() {
             annotations: Vec::new(),
         },
         finish_reason: "stop".into(),
-        usage: Some(TokenUsage { prompt_tokens: 3, completion_tokens: 4, ..Default::default() }),
+        usage: Some(TokenUsage {
+            prompt_tokens: 3,
+            completion_tokens: 4,
+            ..Default::default()
+        }),
     });
     let mut req = request(provider.clone(), vec![]);
     req.stream = false;

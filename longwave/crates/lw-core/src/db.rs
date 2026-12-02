@@ -55,7 +55,10 @@ pub struct Db {
 /// `/conversations/paged` 的过滤形态，语义逐分支对齐 ConversationDAO.kt:25-52
 pub enum ListFilter<'a> {
     /// query 非空：当前助手内标题 LIKE（忽略 folder 过滤）
-    SearchTitle { assistant_id: &'a str, keyword: &'a str },
+    SearchTitle {
+        assistant_id: &'a str,
+        keyword: &'a str,
+    },
     /// 无 folderId：当前助手全部
     OfAssistant { assistant_id: &'a str },
     /// folderId = "none"/""：当前助手未归档
@@ -130,13 +133,22 @@ impl Db {
             crate::fts::rebuild_fts(&mut conn)?;
             conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
-        Ok(Self { conn: Arc::new(Mutex::new(conn)) })
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
     }
 
     pub fn conversation_count(&self) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM conversation", [], |r| r.get(0))?;
         Ok(n)
+    }
+
+    /// FTS 全量回填：批量裸插（如 import_legacy_db）后必须调用；
+    /// 日常写路径走 save_conversation 的增量索引，不经过这里。
+    pub fn rebuild_fts(&self) -> Result<()> {
+        let mut guard = self.conn.lock().unwrap();
+        crate::fts::rebuild_fts(&mut guard)
     }
 
     /// 在单事务内执行一组写操作（beta 阶段粗粒度全局锁，够用）
@@ -163,7 +175,11 @@ impl Db {
     ) -> Result<Vec<ConversationRow>> {
         // 排序语义逐分支对齐 ConversationDAO.kt:25-57 的原 SQL：
         // OfAssistant / SearchTitle 恒按 update_at；Unfiled / OfFolder 支持 create_at 切换
-        let sort_expr = if sort_by_create { "created_at" } else { "updated_at" };
+        let sort_expr = if sort_by_create {
+            "created_at"
+        } else {
+            "updated_at"
+        };
         let const_sort = "ORDER BY is_pinned DESC, updated_at DESC";
         let dyn_sort = &format!("ORDER BY is_pinned DESC, {sort_expr} DESC");
         let (sql, base_params): (String, Vec<String>) = match filter {
@@ -197,7 +213,10 @@ impl Db {
             ),
         };
         let params: Vec<&dyn rusqlite::types::ToSql> = {
-            let mut v: Vec<&dyn rusqlite::types::ToSql> = base_params.iter().map(|s| s as &dyn rusqlite::types::ToSql).collect();
+            let mut v: Vec<&dyn rusqlite::types::ToSql> = base_params
+                .iter()
+                .map(|s| s as &dyn rusqlite::types::ToSql)
+                .collect();
             v.push(&limit);
             v.push(&offset);
             v
@@ -348,7 +367,11 @@ impl Db {
 
     pub fn exists_conversation(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
-        let exists: i64 = conn.query_row("SELECT EXISTS(SELECT 1 FROM conversation WHERE id = ?1)", [id], |r| r.get(0))?;
+        let exists: i64 = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM conversation WHERE id = ?1)",
+            [id],
+            |r| r.get(0),
+        )?;
         Ok(exists != 0)
     }
 
@@ -375,21 +398,30 @@ impl Db {
 
     pub fn update_title(&self, id: &str, title: &str) -> Result<()> {
         self.in_tx(|tx| {
-            tx.execute("UPDATE conversation SET title = ?1 WHERE id = ?2", params![title, id])?;
+            tx.execute(
+                "UPDATE conversation SET title = ?1 WHERE id = ?2",
+                params![title, id],
+            )?;
             Ok(())
         })
     }
 
     pub fn update_pin_status(&self, id: &str, is_pinned: bool) -> Result<()> {
         self.in_tx(|tx| {
-            tx.execute("UPDATE conversation SET is_pinned = ?1 WHERE id = ?2", params![is_pinned as i64, id])?;
+            tx.execute(
+                "UPDATE conversation SET is_pinned = ?1 WHERE id = ?2",
+                params![is_pinned as i64, id],
+            )?;
             Ok(())
         })
     }
 
     pub fn update_folder_id(&self, id: &str, folder_id: Option<&str>) -> Result<()> {
         self.in_tx(|tx| {
-            tx.execute("UPDATE conversation SET folder_id = ?1 WHERE id = ?2", params![folder_id, id])?;
+            tx.execute(
+                "UPDATE conversation SET folder_id = ?1 WHERE id = ?2",
+                params![folder_id, id],
+            )?;
             Ok(())
         })
     }
@@ -397,14 +429,20 @@ impl Db {
     /// 移动助手：同 DAO 语义，顺带清文件夹（文件夹属于助手）
     pub fn update_assistant_id(&self, id: &str, assistant_id: &str) -> Result<()> {
         self.in_tx(|tx| {
-            tx.execute("UPDATE conversation SET assistant_id = ?1, folder_id = NULL WHERE id = ?2", params![assistant_id, id])?;
+            tx.execute(
+                "UPDATE conversation SET assistant_id = ?1, folder_id = NULL WHERE id = ?2",
+                params![assistant_id, id],
+            )?;
             Ok(())
         })
     }
 
     pub fn update_conversation_config(&self, id: &str, config: &str) -> Result<()> {
         self.in_tx(|tx| {
-            tx.execute("UPDATE conversation SET config = ?1 WHERE id = ?2", params![config, id])?;
+            tx.execute(
+                "UPDATE conversation SET config = ?1 WHERE id = ?2",
+                params![config, id],
+            )?;
             Ok(())
         })
     }
@@ -475,7 +513,10 @@ impl Db {
     pub fn delete_folder(&self, id: &str) -> Result<()> {
         self.in_tx(|tx| {
             // Kotlin：删文件夹只把里面的会话置回未归档，不删会话
-            tx.execute("UPDATE conversation SET folder_id = NULL WHERE folder_id = ?1", [id])?;
+            tx.execute(
+                "UPDATE conversation SET folder_id = NULL WHERE folder_id = ?1",
+                [id],
+            )?;
             tx.execute("DELETE FROM folder WHERE id = ?1", [id])?;
             Ok(())
         })
