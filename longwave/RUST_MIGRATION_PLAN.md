@@ -131,6 +131,31 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - 新层大概率独立 crate（身份/发现/路由代理/设备同步），不塞 lw-core；M6 原 LiveSync(WebDAV) 定义按上表重写。
 - settings 树整包快照+广播、conversation blob 存盘——这两个 M1~M4 的决定正好是同步的 source of truth，不用返工。
 
+### 2026-12-03 定盘（形态终版，覆盖此前所有形态猜测）
+
+**电台 = 可续传 AI 网关（durable-stream gateway），Do one thing**：
+- 职责只有：①对话+联网搜索的路由代理（持 key、调上游）②持久流：按
+  `conversationId+messageId` 级 key 缓冲**合并后的完整 UIMessage 快照序列（带 seq）**，
+  可断线续传（resume from seq）、可多订阅者广播（B 设备可实时看 A 设备发起的生成）。
+- **不做**：不跑 ChatService/Session/Inbox/Job，不理解对话树，不做任何合并。
+  会话智能 100% 在终端引擎。
+- 治愈的旧病：网络抖动/移动后台被杀 → 不再重新生成白烧 token（电台侧生成不死）。
+- 多设备并发发送 = 各设备并行拿流 → 落地兄弟分支（分支模型，无需电台仲裁）。
+- T2 关闭（纯代理）。**T1 升为 M6 核心题**：会话真源在终端多份 → 必须做
+  按 node id 的会话结构 merge（兄弟分支并集），LWW 仅用于 merge 后的整包对象。
+- 电台技术栈**定 Rust**：独立仓库 `D:\dev\longwave_station`（2026-12-02 建），
+  计划见该仓 `STATION_PLAN.md`（S0-S5 里程碑 + 拍板点）。仓库现状含 Kotlin 版
+  RikkaSync（WebDAV 子集 + LiveSync v1 + 多用户/管理台，参照实现移植后可退役）。
+  复用决策：**station 直接编译 lw-ai**（三套方言/ChunkHandler 白送，AI 代理 =
+  无头 lw-ai 执行器 + 账号 key 库），lw 侧绝不反向依赖。
+  longwave 侧对应物 = lw-ai `StationProxyProvider`（impl AiProvider，消费侧与
+  本地 /stream 的快照+seq 形状同构）。"登录即切形态" = 切 Provider 数据源，
+  引擎/端点面完全不变。
+- 协议资产：`longwave_station/LIVE_SYNC_PROTOCOL.md`（LiveSync v1，对象布局/manifest/
+  三方合并/LWW 冲突）= M6 终端侧客户端的权威规范；station 服务器端只做它要求的
+  WebDAV 子集。注意：会话整包对象 LWW 会吞并发兄弟分支 → M6 客户端必须做
+  按 node id 的结构级 merge（§2026-12-02 深夜 T1 结论），LWW 仅管 merge 后的整包。
+
 ### 2026-12-02 深夜二轮（读完 D:\dev\longwave_station 实况后）
 
 **station 现状**（与前述讨论有出入，以本节为准存档）：
