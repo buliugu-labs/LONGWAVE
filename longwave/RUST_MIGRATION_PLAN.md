@@ -116,6 +116,46 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 6. `delete_conversations_of_assistant`：`list_conversations` 返回 `Vec<ConversationRow>`（无 .base 包装，`.base.id` → `.id`）；`for id in ids` 的 `ids: Vec<String>` 报错说明上面 map 返回类型被推坏，先修 .base。
 7. `update_chat_config`：`next.config.insert()` 可变借用与随后 `&next` 不可变借用冲突 → config 先 clone 出 `mut config`，apply 完 `next.config = Some(config)`，builtInSearch 重算用 clone 前的 next。
 
+## M4 step7 进度（2026-12-03 深夜存档，下次开工直接照此续）
+
+### part1 已完成（commit `cfa867c`）：lw-core FTS5 全文检索
+- 新文件 `crates/lw-core/src/fts.rs` = MessageFtsManager.kt（core 版）逐条移植：trigram 虚表 +
+  `message_fts_rowid` 辅助表 + 增量 diff 索引（粒度 conversation_id+message_id）+ buildFtsQuery +
+  search（MATCH/LIKE 退化、snippet 高亮、LIMIT 50）。schema v1→**v2** 迁移在 `from_conn`（幂等
+  DDL + `rebuild_fts` 回填）。钩子：`save_conversation` 同事务索引、`delete_conversation` 同事务清索引。
+- 移植时钉死的坑（下次别再踩）：
+  1. 我们 schema 的列名是 `updated_at`，Kotlin Room 是 `update_at` —— ORDER BY/SELECT 必须用我们的；
+  2. Kotlin 正则 `[A-Za-z0-9]+|[^\sA-Za-z0-9]+` 是"连串"匹配：`a"b"cd` 切成 `a " b " cd` 五段（全短段
+     → 纯 LIKE AND），空白根本不产生片段；片段长度按 UTF-16 code unit（`世界`=2 → LIKE）；
+  3. bundled rusqlite 0.32 有 FTS5+trigram（实测过），不用加 feature；
+  4. `text` 恒不填 title/update_at 两列（Kotlin 就只 INSERT 4 列），别"顺手补全"。
+- 待办接线：lw-server 的 GET /conversations/search 直接调 `Db::search_messages`（已完成）。
+
+### part2 未开工（lw-server 端点 + SSE），但事实已核完，直接照抄：
+- **DTO**（WebDto.kt）：ConversationDto{id,assistantId,title,messages[],chatSuggestions,isPinned,
+  customSystemPrompt,modeInjectionIds[],lorebookIds[],config(原样 Value),workspaceCwd,folderId,
+  createAt,updateAt,isGenerating}；MessageNodeDto{id,messages[],selectIndex}；MessageDto **role 大写**
+  （role.name()）；Fork 响应 {conversationId}；Search 结果 {nodeId,messageId,conversationId,title,updateAt(ms),snippet}。
+- JsonInstant = ignoreUnknownKeys+encodeDefaults+explicitNulls(默认 true) → Kotlin 全 null 输出，serde 天然对齐。
+- **单节点 diff**（ConversationDiff.kt:11）：id/assistantId/createAt 任一不同 → snapshot；title/suggestions/
+  pinned/systemPrompt/injections/config/workspaceCwd/folderId 任一不同 → snapshot；节点数变多 → snapshot；
+  逐节点比对**恰好一个**不同 → node_update(nodeIndex+node+updateAt+isGenerating)，否则 snapshot。
+- **SSE 真实帧**（events_raw.sse 实测字节）：`event: <name>\r\ndata: <json>\r\n\r\n`（冒号后有空格！），
+  心跳注释 `: heartbeat\r\n\r\n`。⚠️ events.rs 现实现是 `\n` + `:heartbeat`，要改。/stream 心跳 1s，/events 15s。
+- **/stream 时序**：坏 uuid → 200 空流（不 initialize）；包裹 add/removeConversationReference；initialize；
+  seq 从 1 起，首帧恒 snapshot；knownErrorIds 连接时 seed（旧错误不再推）；error 事件 data 只有
+  {type:"error",message}，message = error.message?.takeIf{isNotBlank} ?: error.toString()；无 id 行；
+  snapshot/node_update 都带 serverTime（now epoch ms）。Rust 驱动：subscribe_state + subscribe_generating +
+  subscribe_errors 三路 watch select!，dto 与上一帧全等则跳过（模拟 StateFlow 合流）。
+- **lw-server 装配**：AppState 加 `chat: ChatServiceRef`；main.rs `ChatService::new(db, settings_store,
+  Arc::new(OpenAiChatClient::new()))`（provider 无状态，OpenAiConfig 每次调用传）。
+  GET /conversations(不分页) 和 /paged 的 isGenerating = `chat.generating_ids()` 成员判断。
+- **lw-core 小缺口**：`update_chat_config` 的 ChatConfigChanges.mode_injection_ids/lorebook_ids 没落到
+  Conversation **域字段**（/injections 端点写的是 modeInjectionIds/lorebookIds 列，不是 config blob）；
+  /config 端点要校验 chatModelId 存在且 CHAT 类型（不存在 404 "Model not found"，类型错 400）。
+- 测试规矩（用户指令）：电台线仓（longwave_station）与其测试只读；本项目既有测试文件只读，
+  新对拍测试开新文件，新 fixture 只增不改。靶子起法：`java -cp "rikkahub-master\desktop\build\install\desktop\lib\*" me.rerere.rikkahub.desktop.MainKt --serve-only --port=N`。
+
 ## 去向：Longwave Station 架构决策（2026-12-02 与用户对齐，M6+ 重定义的依据）
 
 两种产品形态：**LW only**（纯本地，无账号）/ **LW 终端**（连用户自建的 Longwave Station）。
