@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 
-/// schema 版本，写入 PRAGMA user_version
-pub const SCHEMA_VERSION: i32 = 1;
+/// schema 版本，写入 PRAGMA user_version。
+/// v2：加 message_fts（FTS5 trigram）+ message_fts_rowid 辅助表（见 fts.rs）
+pub const SCHEMA_VERSION: i32 = 2;
 
 const DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS conversation (
@@ -115,7 +116,7 @@ impl Db {
         Self::from_conn(conn)
     }
 
-    fn from_conn(conn: Connection) -> Result<Self> {
+    fn from_conn(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -123,8 +124,10 @@ impl Db {
             anyhow::bail!("db schema version {version} > binary version {SCHEMA_VERSION}");
         }
         if version < SCHEMA_VERSION {
-            // M2 只有 v1；v2+ 在这里排迁移
+            // DDL 全部 IF NOT EXISTS：v1 库升级时补建 FTS 表并回填索引（库里已有数据）
             conn.execute_batch(DDL)?;
+            conn.execute_batch(crate::fts::FTS_DDL)?;
+            crate::fts::rebuild_fts(&mut conn)?;
             conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         Ok(Self { conn: Arc::new(Mutex::new(conn)) })
@@ -337,6 +340,8 @@ impl Db {
                     params![node.id, node.conversation_id, node.node_index, node.select_index, node.messages],
                 )?;
             }
+            // FTS 增量索引与会话写入同事务（见 fts.rs 顶注的口径说明）
+            crate::fts::index_messages_tx(tx, &row.base.id, &crate::fts::fts_messages_of_nodes(nodes))?;
             Ok(())
         })
     }
@@ -345,6 +350,17 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         let exists: i64 = conn.query_row("SELECT EXISTS(SELECT 1 FROM conversation WHERE id = ?1)", [id], |r| r.get(0))?;
         Ok(exists != 0)
+    }
+
+    /// GET /conversations/search —— FTS5 trigram 全文检索，语义见 fts.rs 顶注；
+    /// `assistant_ids = None` 不限助手（对齐 Kotlin searchMessages 默认）
+    pub fn search_messages(
+        &self,
+        keyword: &str,
+        assistant_ids: Option<&[String]>,
+    ) -> Result<Vec<crate::fts::MessageSearchResult>> {
+        let conn = self.conn.lock().unwrap();
+        crate::fts::search_messages_conn(&conn, keyword, assistant_ids)
     }
 
     /// fork 标题去重用（ConversationDAO.kt:20）
@@ -395,6 +411,8 @@ impl Db {
 
     pub fn delete_conversation(&self, id: &str) -> Result<()> {
         self.in_tx(|tx| {
+            // 先清 FTS 再删行（Kotlin 在事务外先删 FTS，这里同事务更原子）
+            crate::fts::delete_conversation_fts_tx(tx, id)?;
             tx.execute("DELETE FROM conversation WHERE id = ?1", [id])?;
             Ok(())
         })

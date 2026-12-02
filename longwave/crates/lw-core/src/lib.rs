@@ -7,6 +7,7 @@
 pub mod chat;
 pub mod conversation;
 pub mod db;
+pub mod fts;
 pub mod import;
 pub mod normalize;
 pub mod request;
