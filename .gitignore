@@ -1,0 +1,17 @@
+# 构建产物
+build/
+.gradle/
+*.class
+
+# 运行期数据（WebDAV 内容 / 用户哈希 / 日志）
+webdav-data/
+users.json
+*.syncsrv-tmp
+
+# IDE
+.idea/
+.kotlin/
+
+# Rust
+target/
+

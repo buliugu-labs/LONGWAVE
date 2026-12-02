@@ -1,0 +1,161 @@
+# Longwave Station 计划（Rust 电台服务端）
+
+日期：2026-12-02 ｜ 状态：提案，待用户确认拍板点后开工
+仓库：`D:\dev\longwave_station` ｜ 姊妹线：`D:\dev\rikkahub_windows\longwave`（Rust 后端，M4 进行中）
+
+## 0. 双线并行关系
+
+| | longwave（终端） | longwave_station（电台） |
+|---|---|---|
+| 角色 | lw-core 引擎 + lw-server HTTP 端点面 + web-ui | 用户自建的常驻服务器（NAS/VPS/小主机） |
+| 现在 | M4（lw-core 会话域）进行中 | 本文档 = 计划阶段 |
+| 交汇点 | M6：LiveSync 客户端 + StationProvider（lw-ai 新 transport） | S3：AI 代理协议 + S1/S2 同步面兼容 |
+| 依赖方向 | station 可依赖 lw-ai（path 依赖 ../rikkahub_windows/longwave/crates/lw-ai）；**lw 绝不依赖 station** | 单方向 |
+
+两边可以完全独立推进：station 的 S1/S2（同步面移植）不依赖 longwave 任何新代码。
+
+## 0.5 决策记录（2026-12-02 起，持续追加）
+
+| # | 决定 | 说明 |
+|---|---|---|
+| D1 | **长波与 RikkaHub 无关联，不做 drop-in 兼容承诺** | 仅按开源协议复用其部分代码，目前占长波代码 <20% 且语言不同；仓库保留 LICENSE/NOTICE 归属。协议与存储布局保留是**技术选择**（LiveSync v1 是长波自有的同步格式），不对外承诺兼容 rikkahub 客户端 |
+| D2 | **LW only 形态不提供 WebDAV** | 云同步为电台专属；接收器"数据备份"在 LW only 下只有本地 + 提醒 |
+| D3 | **provider/key 双侧可配** | 接收器内可增删改（新增 /v1/providers CRUD，key 上传后仅存电台），电台 WebUI 亦有"AI 账号"页 |
+| D4 | **账号仅管理员建号** | 无开放注册；`--admin` 引导 / WebUI 建号，与 Kotlin 版一致 |
+| D5 | **联网搜索代理进 v1（S3）** | 接收器首发即含联网搜索，与 chat 共用 key 注入与转发通道 |
+| D6 | **Kotlin 版 S1 后删除** | 黑盒测试全绿、打 tag 留档后删代码，仓库只留 Rust |
+| D7 | **AI 代理用 A 归一化 chunk 转发** | 电台持上游连接生命周期：终端掉线可继续生成并缓存 ChunkEvent，配合 S5 断点续传避免 token 白烧；ChunkEvent 成为 /v1 正式协议（版本化 + 每事件 seq） |
+| D8 | **lw-ai 依赖：开发期 path，发布切 git tag** | 开发期 `../rikkahub_windows/longwave/crates/lw-ai`；发布前在 lw-ai 打 tag，station 锁 tag 版本 |
+| D9 | **/dav 认证 = Basic + Bearer** | Basic 保留给兼容客户端/测试夹具；终端同步用可吊销 Bearer token，不必存密码（配合"备份页无账密选项"） |
+| D10 | **baseline 按"电台身份+账号"保留** | 切回 LW only 只停同步不清基线，再切回来续用；避免误判"本地删除" |
+| D11 | **术语：电台 / 终端** | 服务端 = 电台（station），客户端 App = 终端；文档与 UI 统一，不再用"接收器" |
+| D12 | **单电台、可切换** | 同一时间只连一个电台；切换时旧电台基线按 D10 保留 |
+| D13 | **备份内容默认全选** | 设置树 + 会话/消息 + 附件默认全同步，用户可取消（如只同步设置） |
+| D14 | **全新命名，不做旧名回退** | 二进制 `LongwaveStation(.exe)`、配置 `station.json`；`users.json`/数据布局沿用（迁移便利，见 D1） |
+| D15 | **默认端口保留 19080** | 现有文档/防火墙说明/测试全基于此，无常见服务冲突 |
+
+## 1. 定位与边界（已对齐，不再讨论）
+
+station 只做三件事，**不跑 lw-core**：
+
+1. **AI 路由代理**：终端把生成/搜索请求发给 station，station 持账号内 provider 配置与
+   API key 调上游并回转发**归一化 chunk 流**。终端可以不持有 key。
+2. **数据同步面**：LiveSync v1 的服务器端（WebDAV 子集 KV），同步范围 = 设置树 +
+   会话/消息 + 附件。
+3. **身份/账号**：每用户隔离存储、鉴权、（可选）管理 WebUI。
+
+红线：station 不写对话数据（无特权、数据对它不透明）、不碰会话树语义、
+不做会话冲突仲裁（那是终端 LW 模式的事）。
+
+## 2. 现有资产（本仓库里的 Kotlin 版 = 移植参照物）
+
+- `sync-server/` = RikkaSync：WebDAV 子集 + bcrypt 多用户（users.json）+ 条件写/强 ETag +
+  MOVE 原子 manifest + 管理 API/WebUI + exe/msi/Docker 打包 + 三套测试
+  （WebDavProtocolTest / AdminApiTest / UserStoreTest）。
+- `LIVE_SYNC_PROTOCOL.md` = 平台无关协议规范（对象布局/manifest/三方合并/冲突语义/
+  服务器最低要求）——Rust 版逐条照此实现；长波接收器按同协议实现客户端。
+- 决策（见 D1）：**不做 RikkaSync 的 drop-in 兼容承诺**；Kotlin 版仅作移植参照与测试来源，
+  Rust 版协议黑盒测试全绿后删除（S1 结束时打 tag 留档）。
+
+## 3. 架构（Rust workspace 在仓库根，与 gradle 文件共存到 Kotlin 退役）
+
+```
+Cargo.toml                 # workspace（station-server 一个 bin crate 起步，克制拆箱）
+crates/station-server/
+  main.rs                  # axum + tokio；CLI 参数沿用（--host --port --root --mount
+                           #   --admin-mount --users-file --log-file --admin --user）；
+                           #   配置文件 station.json（D14，全新命名不做旧名回退）
+  dav.rs                   # WebDAV 子集：OPTIONS/GET/HEAD/PUT/DELETE/MKCOL/PROPFIND/MOVE
+                           #   语义细节对齐 Kotlin：流式读写、tmp+rename、If-Match/If-None-Match→412、
+                           #   自动建父目录、缺目录 404 幂等、单 Range、getetag
+  users.rs                 # bcrypt + users.json（同格式读写）+ 开放模式（无用户=无鉴权）
+  admin.rs                 # 管理 API + 静态 WebUI（可先原样搬 webui/index.html）+ 数据搬迁
+  ai.rs                    # S3：AI 代理（依赖 lw-ai）
+  auth.rs                  # Basic + Bearer token（终端登录态）
+tests/                     # 黑盒协议测试集（见 S1）
+```
+
+**核心复用决策**：Rust 化的最大红利 = station 直接编译 `lw-ai`。
+OpenAI/Google/Claude 三套方言、SSE 解码、StreamChunkHandler、重试轮转全在 lw-ai 里，
+station 的 AI 代理 = "无头 lw-ai 执行器 + 账号 key 存储"，**不需要在 station 重写任何
+provider 协议代码**，也不需要把上游流量降级成 OpenAI 兼容中转。
+
+## 4. AI 代理协议（草案，S3 冻结）
+
+终端 ↔ 电台（每用户鉴权，前缀 `/v1`）：
+
+```
+POST /v1/chat/stream
+  body: { assistantId?|providerRef, messages(UIMessage[]), options... }   ← 对齐 ChatRequest 语义
+  resp: SSE，事件 = lw-ai 的归一化 chunk 流（ChunkEvent 原样 serde 转发）
+GET  /v1/providers                      # 账号内 provider 列表（终端下拉用，不含 key）
+POST /v1/providers                      # 新增（含 key，key 落盘仅电台）
+PUT  /v1/providers/{id}                 # 修改（key 字段缺省 = 保留旧 key）
+DELETE /v1/providers/{id}               # 删除
+POST /v1/search                         # 联网搜索代理（providerRef + query；D5：v1 范围）
+```
+
+- **归一化在 station 发生（D7）**：station 用 lw-ai 消费上游 raw SSE → 产出 ChunkEvent →
+  转发。终端侧 StationProvider = lw-ai 新增一个 transport impl（读 station SSE 喂
+  StreamChunkHandler 的同一管道），agent loop/合并逻辑恒在终端。
+  - 选 A 的理由：终端掉线时 station 可**继续生成并缓存** ChunkEvent，配合 S5 断点续传，
+    避免上游 token 白烧；ChunkEvent 同时成为 /v1 的正式协议（需版本化，事件带 seq）。
+  - 代价：station 与 lw-ai 版本强耦合，发布需同步（依赖方式见 §8）。
+- provider 配置存 station 侧（账号内），终端登录后可见可用 provider 列表但不含 key；
+  接收器内可增删改（D3），key 上传后仅存电台；兼容模式：终端直连 provider 配置照常保留
+  （LW only 形态不受影响）。
+- 断线语义 v1 = 简单失败重试（agent loop 的 withRetry 兜底）；
+  "续传已生成部分"列入 S5 增强（chunk 序号化后终端可断点续合并）——**seq 从 v1 起就带**，S5 直接可用。
+- **依赖方式（D8）**：开发期 path 依赖 lw-ai，发布前切 git tag 并锁版本。
+
+## 5. 同步面（对齐 LIVE_SYNC_PROTOCOL.md，longwave 侧接口）
+
+- station = 协议里的"服务器"角色（最低要求见协议 §6）；合并引擎在**客户端**（终端 LW 模式）。
+- longwave M6 客户端要点：
+  - `conversations/<id>.json` 对象 = lw-core blob 透传（Room config blob 本就是 kotlinx
+    Conversation JSON，**格式兼容是白送的**），保持与 LiveSync v1 同 schema（D1：不对
+    rikkahub 客户端做兼容承诺，但格式本身沿用，避免协议分叉）。
+  - manifest/baseline/三方合并/conflicts/ 全套照协议实现（Rust）。
+  - station 身份（URL/用户/token）**不进同步的 settings 树**（防凭据跨设备泄漏），存本地。
+  - baseline 按 `stationId + account` 存本地；切回 LW only 只停同步、不清基线（D10）。
+- 同步面认证：`/dav` 同时接受 Basic（兼容/测试夹具）与 Bearer（终端，可吊销），见 D9。
+- 单电台、可切换（D12）；备份内容默认全选、可取消（D13）——过滤只在终端 push/pull 侧生效，
+  manifest 仍是账号级全集，电台不感知"这台设备只同步了什么"。
+  - "电台不可达 → 自动降级 LW 模式"、"登录即切形态"：在 lw-core 的 SettingsStore/Store
+    接缝处做（M4 已刻意保持干净）。
+
+## 6. 安全红线（公网暴露场景）
+
+- 仅 Basic 密码：bcrypt 已够，但**公网必须强制走反代 TLS**（README 已有 Caddy 方案，照抄）。
+- API key 恒不下发终端；key 只存 station（users.json 旁的独立 secrets 文件，0600）。
+- 终端登录 token = 可吊销（区别于 Basic 密码改动影响面）；`/dav` 与 `/v1` 同 token（D9）。
+- 速率限制（每用户）；管理端点与用户端点权限严格分离（Kotlin 版已有分层，照搬）。
+- 开放模式（users 空=无鉴权）在 station 形态下**警告级禁用**（README 已有措辞，保留）。
+
+## 7. 里程碑
+
+| 阶段 | 内容 | 验收 | 依赖 |
+|---|---|---|---|
+| **S0** ✅ | 立仓库：git init + 现状提交 + Cargo workspace + CI(cargo test) + .gitignore | 骨架编译过（2026-12-02 完成：fmt/clippy/test 全绿，v4/v6 冒烟通过） | 无 |
+| **S1** | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
+| **S2** | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动 | S1 |
+| **S3** | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用 | S0（可与 S1/S2 并行，longwave M6 前置） |
+| **S4** | 部署文档（NAS/VPS/frp 场景）+ 管理界面"AI 账号"页 | 新手照文档 30 分钟自建电台 | S1-S3 |
+| **S5** | 增强：流断点续传、（可选）WebPush 通知下行 | 按需 | longwave M6 |
+
+工期感觉：S1 最重（WebDAV 语义边角多，但有 Kotlin 参照+测试可抄）；S3 最轻（lw-ai 现成）。
+双线节奏建议：longwave M4→M5 推进期间，station 只能推 S1/S2（纯移植不碰 longwave 代码）；
+S3 等 longwave M6 开工时一起冻协议（终端侧 StationProvider 是它的一半）。
+
+进度：**S0 已完成（2026-12-02）**；S1 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
+接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（共享给终端线）。
+
+## 8. 决策状态
+
+拍板点已全部确认，见 §0.5 决策记录（D1–D15）。后续新决策继续追加到该表。
+
+## 9. 随开工落实的细节（已定，无需再议）
+
+- 主题配色：默认本地、可选同步（统一表格两处口径）。
+- 表格《Longwave全平台功能.xlsx》待修正：「关于」行的"账号内全设备同步"是填充笔误；
+  「LW终端」页与主表对主题配色的口径统一为"本地，可选同步"；术语统一为"电台/终端"。

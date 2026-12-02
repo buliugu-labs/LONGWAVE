@@ -1,0 +1,12 @@
+# 给 rikkahub_sync 的 docker compose 参考（生产部署时去掉注释项）
+services:
+  rikka-sync:
+    build: .
+    image: rikka-sync:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:19080:19080"   # 只绑本机，公网入口交给 Caddy/nginx 反代 + HTTPS
+    volumes:
+      - ./sync-data:/data
+    # 首次启动前在 ./sync-data/sync-server.json 写：
+    # { "adminUser": "your-name", "adminPassword": "strong-pass" }
