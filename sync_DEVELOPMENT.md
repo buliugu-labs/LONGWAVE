@@ -1,5 +1,9 @@
-# RikkaSync 开发文档
+# RikkaSync 开发文档（历史参照）
 
+> **状态（2026-12-02）**：Kotlin 参照实现已在 S1 黑盒对拍全绿后打 tag `kotlin-reference-s1`
+> 留档并移除（D6）。本文保留为 **WebDAV 语义与安卓接入的历史参照**；
+> 现行实现见 `crates/station-server/`，行为以 Rust 版测试与 `LIVE_SYNC_PROTOCOL.md` 为准。
+>
 > 面向对象：① 维护本后端的人 ② **正在做 RikkaHub Android fork、需要客户端完美适配本后端的人**。
 > 数据面协议规范以 [`LIVE_SYNC_PROTOCOL.md`](LIVE_SYNC_PROTOCOL.md) 为准（本文第 4 节不重复其内容），
 > 本文侧重：**后端实现细节、WebDAV 语义的逐方法约定、安卓端接入指南**。

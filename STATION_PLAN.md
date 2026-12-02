@@ -156,7 +156,7 @@ S1 实现备注（2026-12-02）：
 - 测试：Rust 30 项（12 单元 + 16 DAV 黑盒 + 2 存量兼容）全绿；Kotlin 参照 26 项 `--rerun-tasks` 全绿。
 - 真机冒烟：Basic/Bearer、MKCOL/PUT/MOVE/PROPFIND、401、bcrypt 落盘、token 不落明文。
 - 提前落地 D9 的 Bearer 存储（`tokens.json`，`--token user:token` 引导），管理端签发/吊销留 S2。
-- 真机 e2e 等长波接收器 M6；S1 后按 D6 打 tag `kotlin-reference-s1` 留档，Kotlin 代码退场。
+- 真机 e2e 等长波接收器 M6；S1 后按 D6 打 tag `kotlin-reference-s1` 留档，Kotlin 代码已移除。
 
 ## 8. 决策状态
 
