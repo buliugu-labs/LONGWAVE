@@ -1,4 +1,13 @@
-# RikkaHub Sync Server（rikkahub-sync）
+# 长波电台（Longwave Station）
+
+> **仓库现状（2026-12-02）**：本项目已更名为「长波」，与 RikkaHub 无隶属关系（D1）。
+> - **产品实现**：Rust 版 `crates/station-server`，按 [STATION_PLAN.md](STATION_PLAN.md) S0–S5 推进；S0 已完成。
+> - **参照实现**：Kotlin 版 `sync-server/`，仅作 WebDAV 数据面移植参照与测试来源，S1 完成后删除（D6）。
+> - **共享给终端线**：开发日志 `D:\dev\LONGWAVE_STATION_LOG.md`、接口契约 `D:\dev\LONGWAVE_STATION_API.md`。
+>
+> 下文为 Kotlin 参照实现的部署文档，用于对照行为；新部署以 Rust 版为准（S1 起逐步提供）。
+
+## Kotlin 参照实现：RikkaHub Sync Server（rikkahub-sync）
 
 RikkaHub（AI 客户端）多端数据同步的**产品化后端**：为这款软件专门实现的 WebDAV 子集服务，
 文件系统即存储，零数据库、单 JVM 进程。RikkaHub 桌面/移动端按
