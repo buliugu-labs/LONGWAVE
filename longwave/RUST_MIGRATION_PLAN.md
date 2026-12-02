@@ -73,8 +73,8 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - tool part 序：toolCallId,toolName,input,output,approvalState,metadata,startedAt,finishedAt；reasoning part 序：reasoning,createdAt,finishedAt,metadata,reasoningType。
 
 ### 会话端点/SSE 契约（源码+探针钉死）
-- SSE 帧 = `event:xxx\r\ndata:<json>\r\n\r\n`（冒号后无空格、CRLF、逐帧 flush）。
-- `/api/conversations/{id}/stream`：心跳 **1s** `:heartbeat\r\n\r\n`；事件 snapshot(seq)/node_update(仅单节点 diff 时)/error(不占 seq)，**无 done 事件**；坏 uuid → **200 空流**。
+- SSE 帧 = `event: xxx\r\ndata: <json>\r\n\r\n`（⚠️ 冒号后**有**空格，conv_recordings 字节实录推翻旧断言，2026-12-03 修正）。
+- `/api/conversations/{id}/stream`：心跳 **1s** `: heartbeat\r\n\r\n` 且 **t=0 先一拍**；事件 snapshot(seq)/node_update(仅单节点 diff 时)/error(不占 seq)，**无 done 事件**；坏 uuid → **200 空流**；合法 uuid 不存在 → 合成空会话 snapshot。
 - POST /messages 等 9 个动作端点 **202** `{"status":"accepted"}`（fire-and-forget）；pin/title/move 200；fork **201** `{"conversationId"}`；DELETE /{id} **204 空**；DELETE message **200** `{"status":"deleted"}`。
 - 生命周期：内存 session 权威；DB flush = 整棵 node 列表 delete+reinsert；SSE 连接引用计数，refcount 0 后 5s idle 驱逐才 flush；每会话单生成 Job；stop = pause inbox + cancel + NonCancellable finishGeneration（已收内容保留）。
 - 流式语义：StreamChunkHandler 把 chunk 折成**完整 UIMessage 快照**推前端（非 delta）。

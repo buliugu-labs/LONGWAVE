@@ -132,6 +132,8 @@ async fn main() -> anyhow::Result<()> {
         );
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    // port=0 = 系统挑端口，Tauri 壳用这个拿随机口；实际口从 bind 结果取
+    let port = listener.local_addr()?.port();
     // 和 Kotlin sidecar 同款握手行，供未来 Tauri/系统壳解析
     println!("LONGWAVE_PORT={port}");
     tracing::info!("longwave-server on http://127.0.0.1:{port}");
