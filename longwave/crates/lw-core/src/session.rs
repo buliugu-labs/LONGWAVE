@@ -889,7 +889,7 @@ impl SessionManager {
         session.set_slot_cleared(Arc::new(move |s: &SessionRef| {
             let alive = weak
                 .upgrade()
-                .and_then(|m| m.get(&s.id).map(|g| Arc::as_ptr(&g) == s as *const Session))
+                .and_then(|m| m.get(&s.id).map(|g| Arc::ptr_eq(&g, s)))
                 .unwrap_or(false);
             if alive {
                 on_slot_cleared(s);
@@ -1119,6 +1119,7 @@ mod tests {
         });
         session.flush().await.unwrap();
 
+        let store = kit.store.clone();
         let ok = session
             .update_metadata(
                 |c| {
@@ -1126,7 +1127,7 @@ mod tests {
                     next.title = "new title".into();
                     next
                 },
-                Box::new(|updated| kit.store.update_title(&updated.id, "new title")),
+                Box::new(move |updated| store.update_title(&updated.id, "new title")),
                 None,
             )
             .await

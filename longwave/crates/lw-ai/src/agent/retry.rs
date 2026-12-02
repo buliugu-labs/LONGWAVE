@@ -74,7 +74,7 @@ pub struct RetryAttempt {
 /// block 每次重试都会重新执行（流式重试必须重建 handler 与请求）。
 pub async fn with_retry<T, F, Fut>(
     policy: &RetryPolicy,
-    on_retry: &mut dyn FnMut(RetryAttempt),
+    on_retry: &mut (dyn FnMut(RetryAttempt) + Send),
     mut block: F,
 ) -> Result<T, AgentError>
 where

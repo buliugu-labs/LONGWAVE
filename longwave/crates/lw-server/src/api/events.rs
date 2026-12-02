@@ -19,7 +19,7 @@ use crate::AppState;
 /// axum 0.8 移除了内置 sse 支持，这里按 SSE wire format 手写：
 /// `event: <name>\ndata: <json>\n\n`，心跳用注释行。
 pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
-    let settings = state.settings.snapshot().await;
+    let settings = state.settings.snapshot();
     let mut rx = state.settings.subscribe();
 
     let (tx, out) = mpsc::channel::<Result<Bytes, std::io::Error>>(16);
@@ -46,7 +46,7 @@ pub async fn events_sse(State(state): State<Arc<AppState>>) -> Response {
                         Ok(()) => {
                             // 合并窗口内多次变更只推一次快照后继续
                             while rx.try_recv().is_ok() {}
-                            let snapshot = state.settings.snapshot().await.to_string();
+                            let snapshot = state.settings.snapshot().to_string();
                             let ev = format!("event: settings\ndata: {snapshot}\n\n");
                             if tx.send(Ok(Bytes::from(ev))).await.is_err() {
                                 break;

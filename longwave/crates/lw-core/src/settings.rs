@@ -167,7 +167,7 @@ mod tests {
         let mut patch = Map::new();
         patch.insert("b".into(), json!(2));
         store.patch(patch).await.unwrap();
-        let snap = store.snapshot().await;
+        let snap = store.snapshot();
         assert_eq!(snap["a"], json!(1));
         assert_eq!(snap["b"], json!(2));
         // 写路径全部过后 normalize：seed 没有 providers 也会被内置默认补回
@@ -179,7 +179,7 @@ mod tests {
 
         // 重开验证落盘
         let reopened = SettingsStore::open(&path, json!({})).await.unwrap();
-        let rs = reopened.snapshot().await;
+        let rs = reopened.snapshot();
         assert_eq!(rs["a"], json!(1));
         assert_eq!(rs["b"], json!(2));
         let _ = std::fs::remove_dir_all(&dir);
@@ -200,7 +200,7 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.status, 404);
-        assert_eq!(store.snapshot().await["a"], json!(1));
+        assert_eq!(store.snapshot()["a"], json!(1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

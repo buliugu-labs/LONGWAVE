@@ -28,7 +28,7 @@ use crate::conversation::{fill_model_snapshots, Conversation, MessageNode};
 use crate::db::Db;
 use crate::request::{self, AssistantView, ChatTurn};
 use crate::session::{
-    InboxTurn, Job, ManagerConfig, QueuedMessage, Session, SessionManager, SessionRef, Store,
+    InboxTurn, Job, ManagerConfig, QueuedMessage, SessionManager, SessionRef, Store,
 };
 use crate::settings::SettingsStore;
 
@@ -349,7 +349,7 @@ impl ChatService {
 
     /// `mutate`：最新状态上变换 → flush → 重新分发队列；transform 可抛领域错误
     async fn mutate_result(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         transform: impl FnOnce(&Conversation) -> Result<Conversation, ServiceError>,
     ) -> Result<Arc<Conversation>, ServiceError> {
@@ -401,7 +401,7 @@ impl ChatService {
         self.manager().get(id).map(|s| s.inbox.snapshot_messages())
     }
 
-    pub fn remove_inbox_item(&self, id: &str, item_id: &str) {
+    pub fn remove_inbox_item(self: &Arc<Self>, id: &str, item_id: &str) {
         let Some(session) = self.manager().get(id) else { return };
         session.inbox.remove(item_id);
         let _g = self.dispatch_lock.lock().unwrap();
@@ -412,21 +412,21 @@ impl ChatService {
         self.manager().get(id)?.inbox.begin_edit(message_id)
     }
 
-    pub fn finish_edit_queued_message(&self, id: &str, message_id: &str, parts: Option<Vec<UIMessagePart>>) {
+    pub fn finish_edit_queued_message(self: &Arc<Self>, id: &str, message_id: &str, parts: Option<Vec<UIMessagePart>>) {
         let Some(session) = self.manager().get(id) else { return };
         session.inbox.finish_edit(message_id, parts);
         let _g = self.dispatch_lock.lock().unwrap();
         self.dispatch_inbox(&session);
     }
 
-    pub fn resume_inbox(&self, id: &str) {
+    pub fn resume_inbox(self: &Arc<Self>, id: &str) {
         let Some(session) = self.manager().get(id) else { return };
         session.inbox.resume();
         let _g = self.dispatch_lock.lock().unwrap();
         self.dispatch_inbox(&session);
     }
 
-    pub fn post_notice(&self, id: &str, key: &str, notice: UIMessagePart) {
+    pub fn post_notice(self: &Arc<Self>, id: &str, key: &str, notice: UIMessagePart) {
         let session = self.manager().get_or_create(id);
         session.inbox.post_notice(key, notice);
         let _g = self.dispatch_lock.lock().unwrap();
@@ -434,7 +434,7 @@ impl ChatService {
     }
 
     /// `sendMessage`：队里没有用户输入 → 视作用户要继续，恢复队列
-    pub fn send_message(&self, id: &str, parts: Vec<UIMessagePart>, answer: bool) {
+    pub fn send_message(self: &Arc<Self>, id: &str, parts: Vec<UIMessagePart>, answer: bool) {
         if parts.is_empty() || is_empty_input_message(&parts) {
             return;
         }
@@ -526,7 +526,7 @@ impl ChatService {
         self.spawn_job(session, &job, None, body);
     }
 
-    async fn run_send_turn(&self, session: &SessionRef, job: &Arc<Job>, queued: &QueuedMessage) -> Result<(), String> {
+    async fn run_send_turn(self: &Arc<Self>, session: &SessionRef, job: &Arc<Job>, queued: &QueuedMessage) -> Result<(), String> {
         // 新消息开始初始化前就清掉旧回复（对应 replyMessageId.value = null）
         session.set_reply_message_id(None);
         if job.is_cancelled() {
@@ -670,7 +670,7 @@ impl AgentHooks for TurnHooks {
 impl ChatService {
     /// `runTurn`：生成直到模型不再调工具 / 等审批 / 步数上限。
     /// 失败自带报告（pause + addError），取消按旗静默收口。
-    async fn run_turn(&self, session: &SessionRef, job: &Arc<Job>, regenerate_node_id: Option<String>) {
+    async fn run_turn(self: &Arc<Self>, session: &SessionRef, job: &Arc<Job>, regenerate_node_id: Option<String>) {
         let conversation_id = session.id.clone();
         session.set_reply_message_id(None);
 
@@ -716,51 +716,56 @@ impl ChatService {
                 session: session.clone(),
                 job: job.clone(),
             });
-            let run_fut = lw_ai::agent::run_agent(agent_request, hooks, events_tx);
-            tokio::pin!(run_fut);
+            // run_agent 独立任务跑（对应 Kotlin 的 deferred）：inline future 在
+            // 下面 recv 循环里没有 poll 点，事件永远发不出来 → 死锁
+            let run_task = tokio::spawn(lw_ai::agent::run_agent(agent_request, hooks, events_tx));
             let mut finished: Option<AgentFinishReason> = None;
-            let mut run_err: Option<String> = None;
+    
             loop {
-                // 取消轮询点：chunk 之间靠 tick（provider 挂死时 join_cancelled 的 abort 兜底）
+                // 取消即时唤醒（select 双支），chunk 间隙不再等 tick；
+                // provider 挂死、tx 不关时靠取消旗 + abort run 任务收口
                 if job.is_cancelled() {
+                    run_task.abort();
                     break;
                 }
-                match tokio::time::timeout(CANCEL_TICK, events_rx.recv()).await {
-                    Ok(Some(event)) => match event {
-                        AgentEvent::MessageUpdated(message) => {
-                            session.set_processing_status(None); // 新内容说明重试已成功
-                            let reply_node_id = target.node_id.clone();
-                            session.update(|c| {
-                                let mut next = c.clone();
-                                next.upsert_message(&reply_node_id, message.clone());
-                                next
-                            });
-                            session.set_reply_message_id(Some(message.id));
-                        }
-                        AgentEvent::Retrying(attempt) => {
-                            tracing::warn!(
-                                "provider retry {}/{}: {}",
-                                attempt.retry,
-                                attempt.max_retries,
-                                attempt.cause
-                            );
-                            session.set_processing_status(Some(retry_status(&attempt)));
-                        }
-                        AgentEvent::Finished(_, reason) => finished = Some(reason),
+                tokio::select! {
+                    _ = job.as_ref().await_cancelled() => continue,
+                    recv = events_rx.recv() => match recv {
+                        Some(event) => match event {
+                            AgentEvent::MessageUpdated(message) => {
+                                session.set_processing_status(None); // 新内容说明重试已成功
+                                let reply_node_id = target.node_id.clone();
+                                session.update(|c| {
+                                    let mut next = c.clone();
+                                    next.upsert_message(&reply_node_id, message.clone());
+                                    next
+                                });
+                                session.set_reply_message_id(Some(message.id));
+                            }
+                            AgentEvent::Retrying(attempt) => {
+                                tracing::warn!(
+                                    "provider retry {}/{}: {}",
+                                    attempt.retry,
+                                    attempt.max_retries,
+                                    attempt.cause
+                                );
+                                session.set_processing_status(Some(retry_status(&attempt)));
+                            }
+                            AgentEvent::Finished(_, reason) => finished = Some(reason),
+                        },
+                        None => break, // events_tx 全部 drop：run 任务已结束
                     },
-                    Ok(None) => break, // events_tx 全部关闭：run_fut 已结束
-                    Err(_) => continue,
                 }
             }
-            // 取消或 run_fut 出错都要等 future 落定，防止内部任务泄漏
-            let run_result = run_fut.await;
+            // 等 run 任务落定，防止任务泄漏；取消路径刚 abort 过，回收即可
+            let run_error = match run_task.await {
+                Ok(Ok(_)) => None,
+                Ok(Err(e)) => Some(e.to_string()),
+                Err(e) => Some(format!("agent run task: {e}")),
+            };
             if job.is_cancelled() {
                 break Err("cancelled".into());
             }
-            if let Err(e) = run_result {
-                run_err = Some(e.to_string());
-            }
-            drop(run_err);
             match finished {
                 Some(AgentFinishReason::Paused) => {
                     // beta 无压缩：检查点不会插入，直接在当前末尾重开
@@ -771,12 +776,8 @@ impl ChatService {
                     session.set_reply_message_id(target.continued_message_id.clone());
                 }
                 Some(reason) => break Ok(reason),
-                None => {
-                    break Err(run_result
-                        .err()
-                        .map(|e| e.to_string())
-                        .unwrap_or_else(|| "agent finished without finish reason".into()))
-                }
+                None => break Err(run_error
+                    .unwrap_or_else(|| "agent finished without finish reason".into())),
             }
         };
 
@@ -820,7 +821,7 @@ impl ChatService {
     }
 
     /// `launchWithSession`：acquire → 干活 → release（后台元数据生成用）
-    fn spawn_background<F, Fut>(&self, session: SessionRef, work: F)
+    fn spawn_background<F, Fut>(self: &Arc<Self>, session: SessionRef, work: F)
     where
         F: FnOnce(ChatServiceRef, SessionRef) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = ()> + Send + 'static,
@@ -878,7 +879,7 @@ impl ChatService {
     }
 
     /// `regenerateAtMessage`：重生成用户消息 → 截掉它之后的节点再回复；助手消息 → 它节点上新分支
-    pub fn regenerate_at_message(&self, id: &str, message_id: &str) {
+    pub fn regenerate_at_message(self: &Arc<Self>, id: &str, message_id: &str) {
         let session = self.manager().get_or_create(id);
         let _g = self.dispatch_lock.lock().unwrap();
         let previous = session.current_job();
@@ -887,8 +888,9 @@ impl ChatService {
         let this = self.clone();
         let (session2, job2) = (session.clone(), job.clone());
         let message_id = message_id.to_string();
+        let previous_for_body = previous.clone();
         let body = async move {
-            if let Some(previous) = &previous {
+            if let Some(previous) = &previous_for_body {
                 ChatService::after_previous(&job2, previous).await;
             }
             let result = this.run_regenerate_turn(&session2, &job2, &message_id).await;
@@ -896,10 +898,10 @@ impl ChatService {
                 this.report_failure(&session2, e, strings::ERROR_TITLE_REGENERATE_MESSAGE);
             }
         };
-        self.spawn_job(session, &job, previous, body);
+        self.spawn_job(&session, &job, previous.clone(), body);
     }
 
-    async fn run_regenerate_turn(&self, session: &SessionRef, job: &Arc<Job>, message_id: &str) -> Result<(), String> {
+    async fn run_regenerate_turn(self: &Arc<Self>, session: &SessionRef, job: &Arc<Job>, message_id: &str) -> Result<(), String> {
         session.set_reply_message_id(None);
         if job.is_cancelled() {
             return Ok(());
@@ -932,7 +934,7 @@ impl ChatService {
 
     /// `handleToolApproval`：写审批结果；当前分支全部处理完才继续生成
     pub fn handle_tool_approval(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         tool_call_id: &str,
         approved: bool,
@@ -952,8 +954,9 @@ impl ChatService {
             None if approved => ToolApprovalState::Approved,
             None => ToolApprovalState::Denied { reason: reason.clone() },
         };
+        let previous_for_body = previous.clone();
         let body = async move {
-            if let Some(previous) = &previous {
+            if let Some(previous) = &previous_for_body {
                 ChatService::after_previous(&job2, previous).await;
             }
             if job2.is_cancelled() {
@@ -981,7 +984,7 @@ impl ChatService {
                 this.report_failure(&session2, e, strings::ERROR_TITLE_TOOL_APPROVAL);
             }
         };
-        self.spawn_job(session, &job, previous, body);
+        self.spawn_job(&session, &job, previous.clone(), body);
     }
 
     /// `stopGeneration`
@@ -1005,7 +1008,7 @@ impl ChatService {
     }
 
     pub async fn edit_message(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         message_id: &str,
         parts: Vec<UIMessagePart>,
@@ -1023,7 +1026,7 @@ impl ChatService {
     }
 
     pub async fn select_message_node(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         node_id: &str,
         select_index: usize,
@@ -1049,7 +1052,7 @@ impl ChatService {
     }
 
     pub async fn delete_message(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         message_id: &str,
         fail_if_missing: bool,
@@ -1132,7 +1135,7 @@ impl ChatService {
                 next.title = title.clone();
                 next
             },
-            move |updated| db.update_title(&updated.id, &title),
+            move |updated| db.update_title(&updated.id, &updated.title),
         )
         .await
     }
@@ -1311,7 +1314,7 @@ impl ChatService {
                 usize::MAX,
             )
             .map_err(ServiceError::from_anyhow)?;
-        let mut ids: Vec<String> = rows.into_iter().map(|row| row.base.id).collect();
+        let mut ids: Vec<String> = rows.into_iter().map(|row| row.id).collect();
         for session in self.manager().snapshot() {
             if session.is_initialized()
                 && session.state().assistant_id == assistant_id
@@ -1367,15 +1370,16 @@ impl ChatService {
             .as_ref()
             .and_then(|c| c.get("chatModelId").and_then(|x| x.as_str()).map(|s| s.to_string()));
         let mut next = (*conversation).clone();
-        let config = next.config.insert(json!({}));
-        apply_changes_to_config(config, &changes);
+        let mut config = next.config.take().unwrap_or_else(|| json!({}));
+        apply_changes_to_config(&mut config, &changes);
+        next.config = Some(config);
         // 内置搜索是模型自身的能力：模型变了才跟着新模型重算开关
         if let Some(new_id) = &changes.chat_model_id {
             if new_id.as_deref() != old_chat_model_id.as_deref() {
                 let built_in = request::get_chat_model(&settings, &next)
                     .map(|resolved| model_has_search(resolved.model))
                     .unwrap_or(false);
-                config["builtInSearch"] = json!(built_in);
+                next.config.as_mut().unwrap()["builtInSearch"] = json!(built_in);
             }
         }
         let db = self.db.clone();
@@ -1834,7 +1838,7 @@ mod tests {
         assert!(session.inbox.is_paused());
         let errors = service.errors_snapshot();
         assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].title.as_deref(), Some(strings::ERROR_TITLE_SEND_MESSAGE));
+        assert_eq!(errors[0].title.as_deref(), Some(strings::ERROR_TITLE_GENERATION));
         assert!(errors[0].message.contains("upstream 400"));
     }
 
@@ -1850,12 +1854,15 @@ mod tests {
                 _p: &GenerationParams,
             ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
                 let (tx, rx) = mpsc::unbounded_channel();
-                // 先吐一段内容再永远挂着（sender 被 pending future 扣住）：靠取消旗 + abort 退出
+                // 先吐一段内容；sender 扣在一个永不返回的后台任务手里（rx 必须立刻交出去，
+                // 否则 run_agent 连 receiver 都拿不到）：靠取消旗 + abort 退出
                 let _ = tx.send(Ok(StreamChunk::TextStart { id: "t1".into(), metadata: None }));
                 let _ = tx.send(Ok(StreamChunk::TextDelta { id: "t1".into(), text: "partial".into(), metadata: None }));
                 let _ = tx.send(Ok(StreamChunk::TextEnd { id: "t1".into() }));
-                let _pending = std::future::pending::<()>().await;
-                drop(tx);
+                tokio::spawn(async move {
+                    let _tx = tx;
+                    std::future::pending::<()>().await;
+                });
                 Ok(rx)
             }
             async fn generate_text(
@@ -1868,17 +1875,28 @@ mod tests {
             }
         }
         let db = Arc::new(Db::in_memory().unwrap());
-        let settings_store = SettingsStore::from_value_for_test(test_settings());
+        // 流式：HangingProvider 只在 stream_text 里挂，必须走流路
+        let mut settings = test_settings();
+        settings["assistants"][0]["streamOutput"] = json!(true);
+        let settings_store = SettingsStore::from_value_for_test(settings);
         let service = ChatService::new(db.clone(), settings_store, Arc::new(HangingProvider));
         let id = "conv-stop";
         service.send_message(id, vec![UIMessagePart::text("hello")], true);
-        // 等生成真正开始
-        for _ in 0..50 {
-            if service.is_generating(id) {
+        // 等部分内容真正落进会话（is_generating 在任务体跑之前就置位，不能作为就绪信号）
+        let mut partial_seen = false;
+        for _ in 0..100 {
+            if service.manager().get(id).is_some_and(|s| {
+                s.state()
+                    .current_messages()
+                    .iter()
+                    .any(|m| m.to_text().contains("partial"))
+            }) {
+                partial_seen = true;
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        assert!(partial_seen, "partial 内容必须先产出，才有东西可停");
         assert!(service.is_generating(id));
         service.stop_generation(id).await.unwrap();
         assert!(!service.is_generating(id), "stop 后槽必须清空");
