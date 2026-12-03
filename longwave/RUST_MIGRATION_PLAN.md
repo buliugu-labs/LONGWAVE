@@ -224,4 +224,19 @@ PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0
 - AiProvider trait 已是正确接缝（代理形态=多一个 StationProxyProvider 实现）。
 - lw-server 端点 = 将来的电台 API 面雏形：禁止绕过 Session/SettingsStore 裸操作状态。
 
+## M5 进度（2026-12-03）
+
+排期 = files 补丁 → 模板 → 压缩 → 记忆 → MCP → StationProvider（S3 已冻结可排后段）。
+
+- **M5-1 files ✅（`b23066d`）**：4 端点 + assets 恒 404 + schema v3 `managed_files` + importer 搬行。
+  对拍 = `tests/fixtures/kotlin/files_recordings/` + `tests/files_wire_contract.rs`（5 测）。
+  新 state 层 `FilesState{db, files_root}`（ChatState 同款套路，不动 AppState 字面量装配的存量测试）。
+- **M5-2 模板 ✅（`f0aec4b`）**：lw-core `template.rs`（minijinja）。语义要点：默认模板
+  `{{ message }}` 恒等（钉死零漂移）；time/date 用消息自身 createdAt；系统提示词 synthetic 跳过；
+  模板出错打断生成（build_step → Result）。已知面：Pebble 特有语法不兼容、CLDR 只实现 zh/en。
+- **M5-3 压缩 / M5-4 记忆 / M5-5 MCP**：按需穿插，未开工。规格已在 checkpoint：
+  压缩无 HTTP 端点（仅轮中自动+Android 手动）；记忆是**文件式**（/api/memory/files…+6 工具）；
+  MCP 定义 CRUD 已在 settings blob，缺的只是 client 运行时。
+- 小尾巴：`/api/ai-icon` 未移植；`<a download>` WebView2 未实测。
+
 
