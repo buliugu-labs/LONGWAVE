@@ -1,0 +1,26 @@
+# Longwave Windows 壳（极简版）：拉起 longwave-server.exe sidecar，
+# WebView 指向 http://127.0.0.1:<LONGWAVE_PORT>/。UI/图标占位，后续按设计稿完善。
+[package]
+name = "lw-shell"
+version = "0.1.0"
+edition = "2021"
+
+# 独立 workspace：tauri 依赖树重，与 longwave 后端 workspace 隔离
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+# 侧挂 Windows Job Object：壳被强杀/崩溃时内核连坐杀 sidecar（防孤儿进程）
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

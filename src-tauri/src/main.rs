@@ -1,0 +1,323 @@
+//! Longwave Windows 壳（极简版）。
+//!
+//! 职责（对齐 RUST_MIGRATION_PLAN.md「Tauri 壳」节）：
+//! 1. 拉起 `longwave-server.exe`（`--port=0` 随机口），按 stdout 握手行 `LONGWAVE_PORT=` 拿端口；
+//! 2. WebView 窗口指 `http://127.0.0.1:<port>/`（web-ui 由 server 的 ServeDir 供给，壳零前端）；
+//!    `drag_drop_enabled(false)`：Tauri 原生 DnD 会吃掉 HTML5 拖放上传；
+//! 3. 托盘常驻（打开/退出）；关窗行为读 server 的 `GET /api/settings/desktop-state`
+//!    （ASK 弹确认 / TRAY 隐藏 / QUIT 退出）；
+//! 4. 单实例锁（二次启动聚焦已有窗口）；退出时杀 sidecar 子进程。
+//!
+//! UI/logo 是占位（System.Drawing 画的圆角 "L"），按设计稿替换不影响本文件结构。
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::Value;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, RunEvent};
+use tauri_plugin_dialog::DialogExt;
+
+/// sidecar 句柄（None = server 进程已退出，此时壳必须跟着退）
+struct Sidecar(Mutex<Option<Child>>);
+
+static PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app);
+        }))
+        .manage(Sidecar(Mutex::new(None)))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let (child, port) = start_sidecar()?;
+            if !attach_kill_on_close_job(&child) {
+                eprintln!("[lw-shell] job object attach failed, orphan-guard disabled");
+            }
+            PORT.store(port, std::sync::atomic::Ordering::Relaxed);
+            *app.state::<Sidecar>().0.lock().unwrap() = Some(child);
+
+            // sidecar 死亡看门狗：server 挂了壳没有存在意义
+            let wd = handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_millis(1000));
+                let dead = {
+                    let sidecar = wd.state::<Sidecar>();
+                    let mut guard = sidecar.0.lock().unwrap();
+                    match guard.as_mut() {
+                        Some(c) => match c.try_wait() {
+                            Ok(Some(_)) => {
+                                *guard = None;
+                                true
+                            }
+                            _ => false,
+                        },
+                        None => true,
+                    }
+                };
+                if dead {
+                    eprintln!("[lw-shell] sidecar exited, shutting down");
+                    wd.exit(0);
+                    break;
+                }
+            });
+
+            let url = format!("http://127.0.0.1:{port}/")
+                .parse()
+                .expect("valid loopback url");
+            // 窗口本体在 tauri.conf.json 声明（dragDropEnabled:false 只存在于窗口配置，
+            // builder 没有该 setter）：先 about:blank 不可见创建，握手完成再 navigate+show
+            let win = app
+                .get_webview_window("main")
+                .ok_or("main window declared in config but missing")?;
+            win.navigate(url)?;
+            win.show()?;
+
+            build_tray(&handle)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                handle_close(window.app_handle().clone());
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to build Longwave shell")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                kill_sidecar(app);
+            }
+        });
+}
+
+// ---------------------------------------------------------------------------
+// sidecar 生命周期
+// ---------------------------------------------------------------------------
+
+/// 开发期路径假设（生产打包后用 env LONGWAVE_SERVER/LONGWAVE_STATIC_ROOT 或同目录约定覆盖）：
+///   shell exe  = src-tauri/target/debug/lw-shell.exe
+///   server exe = longwave/target/debug/longwave-server.exe
+///   static     = rikkahub-master/web/src/main/resources/static（web-ui 构建产物）
+fn resolve_paths() -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")); // .../src-tauri
+    let repo = manifest.parent().ok_or("no repo dir")?.to_path_buf();
+
+    let server = if let Ok(p) = std::env::var("LONGWAVE_SERVER") {
+        PathBuf::from(p)
+    } else if cfg!(debug_assertions) {
+        repo.join("longwave/target/debug/longwave-server.exe")
+    } else {
+        std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("longwave-server.exe")
+    };
+    if !server.exists() {
+        return Err(format!("longwave-server.exe not found: {}", server.display()));
+    }
+
+    let static_root = if let Ok(p) = std::env::var("LONGWAVE_STATIC_ROOT") {
+        PathBuf::from(p)
+    } else if cfg!(debug_assertions) {
+        repo.join("rikkahub-master/web/src/main/resources/static")
+    } else {
+        std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("static")
+    };
+    if !static_root.join("index.html").exists() {
+        return Err(format!("web-ui static root invalid: {}", static_root.display()));
+    }
+
+    // 数据目录与 Kotlin 版默认对齐（%APPDATA%\Longwave），便于无缝接管既有数据
+    let data_dir = std::env::var("LONGWAVE_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("Longwave"));
+    std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+
+    Ok((
+        server,
+        static_root,
+        data_dir.join("settings.json"),
+        data_dir.join("longwave.sqlite"),
+    ))
+}
+
+fn start_sidecar() -> Result<(Child, u16), Box<dyn std::error::Error>> {
+    let (server, static_root, settings, db) = resolve_paths()?;
+
+    let mut child = {
+        let mut cmd = Command::new(&server);
+        cmd.arg("--static-root")
+            .arg(&static_root)
+            .arg("--settings")
+            .arg(&settings)
+            .arg("--db")
+            .arg(&db)
+            .arg("--port=0")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        // GUI 壳下别弹 console 黑窗
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        cmd.spawn()?
+    };
+
+    let stdout = child.stdout.take().ok_or("sidecar has no stdout")?;
+    let port = BufReader::new(stdout)
+        .lines()
+        .map_while(Result::ok)
+        .find_map(|l| l.strip_prefix("LONGWAVE_PORT=").map(|p| p.trim().to_string()))
+        .and_then(|p| p.parse::<u16>().ok())
+        .ok_or("no LONGWAVE_PORT handshake from sidecar")?;
+    Ok((child, port))
+}
+
+fn kill_sidecar(app: &AppHandle) {
+    if let Some(mut child) = app.state::<Sidecar>().0.lock().unwrap().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// Windows Job Object：sidecar 进 job（KILL_ON_JOB_CLOSE），句柄进程存续期间故意不关。
+/// 正常退出走 kill_sidecar；taskkill /F、崩溃等暴力路径下内核关进程句柄 → job 最后引用
+/// 归零 → sidecar 连坐被杀，绝不留孤儿。
+#[cfg(windows)]
+fn attach_kill_on_close_job(child: &Child) -> bool {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    static JOB: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return false;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        let raw: HANDLE = child.as_raw_handle() as HANDLE;
+        let assigned = ok != 0 && AssignProcessToJobObject(job, raw) != 0;
+        if !assigned {
+            CloseHandle(job);
+            return false;
+        }
+        JOB.store(job as isize, Ordering::Relaxed); // 故意泄漏：进程死时内核代为关闭触发连坐
+        true
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_kill_on_close_job(_child: &Child) -> bool {
+    false
+}
+
+// ---------------------------------------------------------------------------
+// 关窗行为（值从 server 读，壳不持有设置）
+// ---------------------------------------------------------------------------
+
+fn handle_close(app: AppHandle) {
+    let port = PORT.load(std::sync::atomic::Ordering::Relaxed);
+    let behavior = fetch_desktop_state(port)
+        .and_then(|v| v["desktopCloseBehavior"].as_str().map(String::from))
+        .unwrap_or_else(|| "ASK".into());
+    match behavior.as_str() {
+        "QUIT" => app.exit(0),
+        "TRAY" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+        }
+        // ASK（含未知值兜底）：原生确认框，确定 = 完全退出
+        _ => {
+            let app2 = app.clone();
+            app.dialog()
+                .message("退出 Longwave，还是留在后台（系统托盘）？")
+                .title("退出 Longwave")
+                .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                    "退出".into(),
+                    "留在后台".into(),
+                ))
+                .show(move |ok| if ok { app2.exit(0) });
+        }
+    }
+}
+
+/// 一次性裸 HTTP GET（loopback、无 TLS），不为壳引 http client 依赖
+fn fetch_desktop_state(port: u16) -> Option<Value> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream.set_read_timeout(Some(Duration::from_millis(1500))).ok()?;
+    stream
+        .write_all(b"GET /api/settings/desktop-state HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .ok()?;
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf).ok()?;
+    let body = buf
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|i| &buf[i + 4..])?;
+    serde_json::from_slice(body).ok()
+}
+
+// ---------------------------------------------------------------------------
+// 托盘 + 窗口聚焦
+// ---------------------------------------------------------------------------
+
+fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let show = MenuItem::with_id(app, "show", "打开 Longwave", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let icon = tauri::include_image!("icons/tray.png");
+    TrayIconBuilder::with_id("main")
+        .icon(icon)
+        .tooltip("Longwave")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            // 左键双击回窗口（对齐 Kotlin 壳行为）
+            if let TrayIconEvent::DoubleClick { .. } = event {
+                show_main(tray.app_handle());
+            }
+        })
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}

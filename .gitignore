@@ -3,3 +3,8 @@ e2e-*.txt
 e2e-*.json
 test-*.txt
 
+
+# longwave rust workspace + tauri shell
+longwave/target/
+src-tauri/target/
+src-tauri/gen/
