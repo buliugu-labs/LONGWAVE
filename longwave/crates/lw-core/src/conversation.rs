@@ -456,6 +456,24 @@ impl Conversation {
         }
         message.context_tokens()
     }
+
+    /// `insertContextCheckpoint`：在 after_node_id 节点之后插入压缩检查点；节点已不存在时返回 None
+    pub fn insert_context_checkpoint(
+        &self,
+        after_node_id: &str,
+        summary: String,
+    ) -> Option<Conversation> {
+        let index = self
+            .message_nodes
+            .iter()
+            .position(|n| n.id == after_node_id)?;
+        let mut checkpoint = UIMessage::user(summary);
+        checkpoint.is_context_checkpoint = true;
+        let mut next = self.clone();
+        next.message_nodes
+            .insert(index + 1, MessageNode::of(checkpoint));
+        Some(next)
+    }
 }
 
 /// `cancelToolByUser`

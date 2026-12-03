@@ -391,6 +391,8 @@ struct Inner {
     next_job_id: u64,
     processing_status: Option<String>,
     reply_message_id: Option<String>,
+    /// `autoCompressedReplyId`：已针对哪条回复自动压缩过（同一条回复不重复压）
+    auto_compressed_reply_id: Option<String>,
     generation_started_at: Option<i64>,
     /// 从队列取出到写入历史之间的引用保活（beta 无附件清理，仅占位语义）
     submitting: Option<QueuedMessage>,
@@ -442,6 +444,7 @@ impl Session {
                 next_job_id: 1,
                 processing_status: None,
                 reply_message_id: None,
+                auto_compressed_reply_id: None,
                 generation_started_at: None,
                 submitting: None,
             })),
@@ -554,6 +557,14 @@ impl Session {
 
     pub fn set_reply_message_id(&self, id: Option<String>) {
         self.sync.lock().unwrap().reply_message_id = id;
+    }
+
+    pub fn auto_compressed_reply_id(&self) -> Option<String> {
+        self.sync.lock().unwrap().auto_compressed_reply_id.clone()
+    }
+
+    pub fn set_auto_compressed_reply_id(&self, id: Option<String>) {
+        self.sync.lock().unwrap().auto_compressed_reply_id = id;
     }
 
     pub fn generation_started_at(&self) -> Option<i64> {

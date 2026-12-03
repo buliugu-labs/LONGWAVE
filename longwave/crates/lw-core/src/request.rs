@@ -614,6 +614,8 @@ fn apply_regexes(text: &str, regexes: &[AssistantRegex]) -> String {
 pub struct ChatTurn {
     pub assistant: AssistantView,
     pub model: ModelInfo,
+    /// `Model.contextLength`：自动压缩阈值判断用（ModelInfo 是请求层视图，不带这个字段）
+    pub context_length: i32,
     pub model_custom_headers: Vec<CustomHeader>,
     pub model_custom_bodies: Vec<CustomBody>,
     pub openai: OpenAiConfig,
@@ -638,6 +640,14 @@ pub fn create_turn(settings: &Value, conversation: &Conversation) -> Result<Chat
     Ok(ChatTurn {
         assistant,
         model: model_info(resolved.model),
+        // Model.kt 默认 1_000_000：settings 里缺 contextLength 键时照默认走
+        context_length: resolved
+            .model
+            .get("contextLength")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(1_000_000)
+            .try_into()
+            .unwrap_or(i32::MAX),
         model_custom_headers: parse_custom_headers(resolved.model.get("customHeaders")),
         model_custom_bodies: parse_custom_bodies(resolved.model.get("customBodies")),
         openai,
@@ -914,6 +924,207 @@ pub async fn generate_suggestions(
             .take(10)
             .collect(),
     ))
+}
+
+// ---------------------------------------------------------------------------
+// 上下文压缩（M5-3）：CompressPrompt.kt + ChatRequestFactory.generateCompressionSummary
+// ---------------------------------------------------------------------------
+
+/// `buildCompressPrompt`：作为一条 user 消息追加在压缩历史末尾，模型按固定结构总结上方历史
+pub fn build_compress_prompt(additional_prompt: &str, locale: &str, mid_turn: bool) -> String {
+    // 逐字对照 core/.../prompts/CompressPrompt.kt（{locale} 是 Kotlin 的 $locale 插值位）
+    const MAIN: &str = r#"Stop the current task and write a structured summary of the conversation so far. The summary will replace the conversation history as the context for continuing it, so anything not in the summary will be lost.
+
+Do not call any tools. Respond with the summary only, using exactly the following Markdown structure. Omit a section if there is nothing to put in it.
+
+[Summary of previous conversation]
+
+## User Goals
+What the user wants to achieve, including how their requests evolved over the conversation.
+
+## Key Context
+Facts, background, constraints, and preferences the user stated or that were established, including any earlier summary at the start of the conversation.
+
+## Decisions and Conclusions
+Choices that were made, answers that were reached, and the reasons behind them.
+
+## Tool Results and Artifacts
+Important details from tool calls and their results that are needed to continue: file paths, commands, code, data, links, and search findings. Quote exact values instead of describing them.
+
+## Errors and Resolutions
+Problems that came up and how they were resolved, or that they remain unresolved.
+
+## Open Items
+Unfinished tasks, open questions, and anything the user is waiting for.
+
+## Current State
+What was being worked on right before this summary, and the next step if one is clear.
+
+Requirements:
+- Keep the section headings as given above, but write the content in the same language as the conversation; if unclear, use {locale}
+- Be specific and concrete; prefer exact names and values over general descriptions
+- Do not add any explanation or commentary outside the summary"#;
+    const MID_TURN: &str = "This summary is being written in the middle of your work on the user's latest request, because the context is almost full. Right after it you will continue that work with only the summary as context, and the user will not see or answer anything in between. In \"Current State\", state exactly which steps are already done, which remain, and the very next action to take, so the work resumes without repeating finished steps.";
+
+    // Kotlin: appendLine(block) → block + "\n"；各可选段前有一个空行；最后 trimEnd()
+    let mut out = MAIN.replace("{locale}", locale);
+    out.push('\n');
+    if mid_turn {
+        out.push('\n');
+        out.push_str(MID_TURN);
+        out.push('\n');
+    }
+    if !additional_prompt.trim().is_empty() {
+        out.push('\n');
+        out.push_str(&format!(
+            "Additional instructions from user: {additional_prompt}"
+        ));
+        out.push('\n');
+    }
+    out.trim_end().to_string()
+}
+
+/// `reachesAutoCompressThreshold`：占用 ≥ contextLength × 阈值
+pub fn reaches_auto_compress_threshold(
+    settings: &Value,
+    context_length: i32,
+    context_tokens: Option<i32>,
+) -> bool {
+    if !bool_field(settings, "enableAutoCompress", true) {
+        return false;
+    }
+    let Some(tokens) = context_tokens else {
+        return false;
+    };
+    if context_length <= 0 {
+        return false;
+    }
+    let threshold = settings
+        .get("autoCompressThreshold")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.8);
+    (tokens as f64) >= context_length as f64 * threshold
+}
+
+/// `THINKING_REGEX`：`\A\s*<think>([\s\S]*?)(</think>|$)`
+fn think_prefix() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        // 两段拼接避免把闭合标签写成跨行字面量
+        regex::Regex::new(concat!(r"(?s)\A\s*<think>(.*?)", r"(</think>|$)"))
+            .expect("static think regex")
+    })
+}
+
+/// `UIMessage.compressionSummaryOrNull`：剥掉正文开头的 `<think>` 后取文本；带工具 part 时为 None。
+/// 压缩请求不经输出转换器，思考内容要在这里剥掉，否则会存进摘要。
+fn compression_summary_or_null(message: &UIMessage) -> Option<String> {
+    if !message.get_tools().is_empty() {
+        return None;
+    }
+    let mut stripped = message.clone();
+    if let Some(idx) = stripped
+        .parts
+        .iter()
+        .position(|p| matches!(p, UIMessagePart::Text { text, .. } if !text.trim().is_empty()))
+    {
+        // 无闭合 </think> 时也剥：generationFinished=true 等价路径
+        if let UIMessagePart::Text { text, metadata } = &stripped.parts[idx] {
+            if let Some(m) = think_prefix().find(text) {
+                let rest = text[m.end()..].to_string();
+                stripped.parts[idx] = UIMessagePart::Text {
+                    text: rest,
+                    metadata: metadata.clone(),
+                };
+            }
+        }
+    }
+    Some(stripped.to_text().trim().to_string())
+}
+
+/// `generateCompressionSummary` / `requestCompressionSummary`：
+/// buildStep 组出与对话一致的前缀（命中提示词缓存），末尾追加压缩指令（不经过输入转换器），
+/// max_tokens 放开，非流式；网络失败按 retryPolicy 重试；job 取消旗中断返回 "cancelled"。
+pub async fn generate_compression_summary(
+    turn: &ChatTurn,
+    settings: &Value,
+    provider: &dyn AiProvider,
+    job: &crate::session::Job,
+    messages: &[UIMessage],
+    compress_prompt: &str,
+) -> Result<String> {
+    let StepRequest {
+        messages: request_messages,
+        mut params,
+    } = build_step(turn, settings, messages)?;
+    // 助手的输出上限是给聊天回复定的，结构化摘要写不完会被截断；max_tokens 不属于请求前缀
+    params.max_tokens = None;
+    let mut request_messages = request_messages;
+    request_messages.push(UIMessage::user(compress_prompt));
+
+    let policy = retry_policy(settings);
+    let mut retries = 0usize;
+    let result = loop {
+        let call = provider.generate_text(&turn.openai, &request_messages, &params);
+        let attempt = tokio::select! {
+            r = call => r.map_err(|e| anyhow!(e)),
+            _ = job.await_cancelled() => return Err(anyhow!("cancelled")),
+        };
+        match attempt {
+            Ok(result) => break result,
+            Err(e) => {
+                if retries >= policy.max_retries {
+                    return Err(e);
+                }
+                retries += 1;
+                tracing::warn!("Compression request failed, retrying ({retries}): {e}");
+                let backoff = policy.initial_delay * (1u32 << (retries - 1) as u32);
+                tokio::select! {
+                    _ = tokio::time::sleep(backoff) => {}
+                    _ = job.await_cancelled() => return Err(anyhow!("cancelled")),
+                }
+            }
+        }
+    };
+    let summary = compression_summary_or_null(
+        &UIMessage::builder(MessageRole::Assistant)
+            .parts(result.message.parts)
+            .build(),
+    )
+    .ok_or_else(|| {
+        anyhow!("The model tried to call a tool instead of writing the summary. Please try again.")
+    })?;
+    if summary.is_empty() {
+        return Err(anyhow!("Failed to generate compressed summary"));
+    }
+    Ok(summary)
+}
+
+#[cfg(test)]
+mod compression_tests {
+    use super::*;
+    use lw_ai::ui::MessageRole;
+
+    #[test]
+    fn think_prefix_stripped_from_summary() {
+        // 正文开头的 <think>…</think> 剥掉（压缩请求不经过输出转换器）
+        let m = UIMessage::builder(MessageRole::Assistant)
+            .part(UIMessagePart::text(
+                "  <think>plan\nsteps</think>final summary",
+            ))
+            .build();
+        assert_eq!(compression_summary_or_null(&m).unwrap(), "final summary");
+        // 无 <think> 前缀 → 原样 trim
+        let plain = UIMessage::builder(MessageRole::Assistant)
+            .part(UIMessagePart::text(" plain text "))
+            .build();
+        assert_eq!(compression_summary_or_null(&plain).unwrap(), "plain text");
+        // 未闭合标签也整段剥（generationFinished=true 语义）→ 空摘要
+        let unclosed = UIMessage::builder(MessageRole::Assistant)
+            .part(UIMessagePart::text("<think>oops"))
+            .build();
+        assert_eq!(compression_summary_or_null(&unclosed).unwrap(), "");
+    }
 }
 
 #[cfg(test)]

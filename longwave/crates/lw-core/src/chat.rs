@@ -87,6 +87,20 @@ mod strings {
     pub const ERROR_TITLE_REGENERATE_MESSAGE: &str = "Message regeneration failed";
     pub const ERROR_TITLE_TOOL_APPROVAL: &str = "Tool call processing failed";
     pub const ERROR_TITLE_GENERATE_TITLE: &str = "Auto title generation failed";
+    // 压缩（M5-3）：文案对齐 Android values/strings.xml 英文资源
+    pub const ERROR_TITLE_COMPRESS_CONVERSATION: &str = "Conversation compression failed";
+    pub const ERROR_TITLE_AUTO_COMPRESS: &str = "Auto-compression failed";
+    pub const CHAT_PAGE_COMPRESSING: &str = "Compressing...";
+    pub const CHAT_PAGE_COMPRESS_BLOCKED: &str =
+        "Stop the generation before compressing the context";
+    pub const CHAT_PAGE_COMPRESS_NOTHING: &str =
+        "No new messages to compress since the last summary";
+    pub const CHAT_PAGE_COMPRESS_NOT_ENOUGH: &str =
+        "Not enough messages to compress. Reduce the number of messages to keep.";
+    pub const CHAT_PAGE_COMPRESS_HANDLE_PENDING: &str =
+        "Handle the pending tool calls before compressing";
+    pub const CHAT_PAGE_COMPRESS_CHANGED: &str =
+        "The conversation changed during compression. Please try again.";
     pub const NETWORK_UNKNOWN_HOST: &str = "Unable to resolve server address";
     pub const NETWORK_TIMEOUT: &str = "Connection timed out";
     pub const NETWORK_UNREACHABLE: &str = "Unable to connect to server";
@@ -184,8 +198,12 @@ impl ChatService {
                 let Some(this) = weak.upgrade() else { return };
                 // 对应 onGenerationFinished：出错暂停由任务体自己做，这里只重新分发队列
                 let _g = this.dispatch_lock.lock().unwrap();
+                // 先压缩再处理收件箱：压缩任务结束时会再回到这里（memory 整理不建模，M5-4 补）
+                if this.launch_auto_compress_if_needed(session) {
+                    return;
+                }
                 this.dispatch_inbox(session);
-            }), // memory 整理不建模（M5）
+            }),
             on_session_removed: Arc::new(|_| {}),
             idle_timeout: IDLE_TIMEOUT,
         });
@@ -765,6 +783,10 @@ struct TurnHooks {
     settings_store: SettingsStore,
     session: SessionRef,
     job: Arc<Job>,
+    /// 中途压缩的 shouldPause 判定输入（Kotlin 的 pauseAfterTools 闭包捕获）
+    pause_enabled: bool,
+    fresh_reply: bool,
+    compression_useless: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[async_trait]
@@ -789,6 +811,35 @@ impl AgentHooks for TurnHooks {
 
     async fn pending_parts(&self) -> Vec<UIMessagePart> {
         self.session.inbox.take_notices()
+    }
+
+    /// `pauseAfterTools`：一批工具执行完、再次请求模型前判断要不要停下来中途压缩
+    async fn should_pause(&self, message: &UIMessage) -> bool {
+        if !self.pause_enabled
+            || self
+                .compression_useless
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return false;
+        }
+        // 同一条回复只试一次，压缩失败后接着它写时不再重试
+        if self.session.auto_compressed_reply_id().as_deref() == Some(message.id.as_str()) {
+            return false;
+        }
+        if !request::reaches_auto_compress_threshold(
+            &self.settings_store.snapshot(),
+            self.turn.context_length,
+            message.context_tokens(),
+        ) {
+            return false;
+        }
+        // 摘要加系统提示词本身就超阈值时再压也没用：新回复第一步就达标 → 放弃
+        if self.fresh_reply && message.step_count.unwrap_or(0) <= 1 {
+            self.compression_useless
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            return false;
+        }
+        true
     }
 }
 
@@ -828,8 +879,19 @@ impl ChatService {
             Err(e) => return self.fail_turn(session, e.to_string()),
         };
 
-        // Paused（beta 无压缩暂停）后重开 target 再跑；循环结构与 Kotlin 对齐
+        // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
+        let can_compress = regenerate_node_id.is_none()
+            || conversation
+                .message_nodes
+                .last()
+                .is_some_and(|n| Some(&n.id) == regenerate_node_id.as_ref());
+        // 上一段是压缩后新开的；摘要加系统提示词本身就超过阈值时再压也没用，这一轮不再压缩
+        let mut after_compression = false;
+        let compression_useless = Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+        // Paused（中途压缩暂停）后重开 target 再跑；循环结构与 Kotlin 对齐
         let result: Result<AgentFinishReason, String> = loop {
+            let fresh_reply = after_compression;
             let (events_tx, mut events_rx) = mpsc::unbounded_channel::<AgentEvent>();
             let agent_request = AgentRequest {
                 provider: self.provider.clone(),
@@ -845,6 +907,10 @@ impl ChatService {
                 settings_store: self.settings_store.clone(),
                 session: session.clone(),
                 job: job.clone(),
+                pause_enabled: can_compress
+                    && !compression_useless.load(std::sync::atomic::Ordering::Relaxed),
+                fresh_reply,
+                compression_useless: compression_useless.clone(),
             });
             // run_agent 独立任务跑（对应 Kotlin 的 deferred）：inline future 在
             // 下面 recv 循环里没有 poll 点，事件永远发不出来 → 死锁
@@ -898,7 +964,12 @@ impl ChatService {
             }
             match finished {
                 Some(AgentFinishReason::Paused) => {
-                    // beta 无压缩：检查点不会插入，直接在当前末尾重开
+                    // 工具跑完、要再请求模型前停下：中途压缩把到它为止的历史压成检查点。
+                    // 压缩成功检查点在末尾新开回复；失败接着刚才那条回复写（replyTargetOf 语义相同）
+                    after_compression = self.compress_mid_turn(session, job).await;
+                    if job.is_cancelled() {
+                        break Err("cancelled".into());
+                    }
                     target = match reply_target_of(&session.state(), None) {
                         Some(t) => t,
                         None => break Ok(AgentFinishReason::Completed),
@@ -966,6 +1037,266 @@ impl ChatService {
             work(this.clone(), session.clone()).await;
             session.release();
         });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 上下文压缩（M5-3）：ChatService.compressConversation / launchAutoCompressIfNeeded /
+// launchCompressionJob / insertCompressionCheckpoint / compressMidTurn
+// ---------------------------------------------------------------------------
+
+impl ChatService {
+    /// `compressConversation`：手动压缩入口（对应 Android 压缩对话框）。
+    /// desktop 的 web-ui 没有这个入口，所以不挂 HTTP；返回 Err 只表示没能开始（比如正在生成），
+    /// 压缩任务本身的结果走 add_error 报告。
+    pub async fn compress_conversation(
+        self: &Arc<Self>,
+        id: &str,
+        additional_prompt: String,
+        keep_recent_messages: usize,
+    ) -> Result<(), ServiceError> {
+        let session = self.with_loaded_session(id, false).await?;
+        // Kotlin 的 synchronized(session)：与 dispatch_inbox 共用 dispatch_lock
+        let _g = self.dispatch_lock.lock().unwrap();
+        // 生成中的回复还没写完，压缩不到它，检查点也不能插到它前面
+        if session.is_generating() {
+            return Err(ServiceError::bad_request(
+                strings::CHAT_PAGE_COMPRESS_BLOCKED,
+            ));
+        }
+        let this = self.clone();
+        let cid = session.id.clone();
+        self.launch_compression_job(
+            &session,
+            &additional_prompt,
+            keep_recent_messages,
+            true,
+            false,
+            move |msg| {
+                this.add_error(
+                    msg,
+                    Some(strings::ERROR_TITLE_COMPRESS_CONVERSATION.to_string()),
+                    Some(cid),
+                    None,
+                );
+            },
+        );
+        Ok(())
+    }
+
+    /// `launchAutoCompressIfNeeded`：回复结束后占用达到设置比例时开自动压缩，返回是否开了任务。
+    /// 上一轮失败或被停止时队列是暂停的，这时不压缩，等用户恢复队列、下一轮结束后再看。
+    fn launch_auto_compress_if_needed(self: &Arc<Self>, session: &SessionRef) -> bool {
+        let settings = self.settings();
+        let enable_auto = settings
+            .get("enableAutoCompress")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        if !enable_auto || !session.is_initialized() {
+            return false;
+        }
+        if !session.can_start_next_turn() || session.inbox.is_paused() {
+            return false;
+        }
+        let conversation = session.state();
+        let Some(reply) = conversation
+            .current_messages()
+            .into_iter()
+            .rev()
+            .find(|m| m.role == MessageRole::Assistant)
+        else {
+            return false;
+        };
+        if session.auto_compressed_reply_id().as_deref() == Some(reply.id.as_str()) {
+            return false;
+        }
+        let Some(resolved) = request::get_chat_model(&settings, &conversation) else {
+            return false;
+        };
+        // 已经压缩过的话检查点在回复之后，lastContextTokens 取到的是 None
+        let context_length = resolved
+            .model
+            .get("contextLength")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(1_000_000)
+            .min(i32::MAX as i64) as i32;
+        if !request::reaches_auto_compress_threshold(
+            &settings,
+            context_length,
+            conversation.last_context_tokens(),
+        ) {
+            return false;
+        }
+        session.set_auto_compressed_reply_id(Some(reply.id));
+        let this = self.clone();
+        let cid = session.id.clone();
+        self.launch_compression_job(session, "", 0, false, false, move |msg| {
+            tracing::warn!("Auto compression failed: {msg}");
+            // 这一轮的回复已经完成，压缩失败不暂停队列；取消时不上报
+            this.add_error(
+                msg,
+                Some(strings::ERROR_TITLE_AUTO_COMPRESS.to_string()),
+                Some(cid),
+                None,
+            );
+        });
+        true
+    }
+
+    /// `launchCompressionJob`：开一个压缩任务占住任务槽（调用方须持锁并确认槽是空的）。
+    /// 和生成共用任务槽：期间界面显示压缩中，新消息照常排队、压缩完再发，停止生成能取消它。
+    /// 失败只交给 on_failure、任务本身正常结束，免得被当成生成失败暂停收件箱；取消不上报。
+    fn launch_compression_job(
+        self: &Arc<Self>,
+        session: &SessionRef,
+        additional_prompt: &str,
+        keep_recent_messages: usize,
+        clear_suggestions: bool,
+        mid_turn: bool,
+        on_failure: impl FnOnce(String) + Send + 'static,
+    ) {
+        let job = session.allocate_job();
+        // Kotlin setJob(job, cancelPrevious=true)：调用方已确认槽空，这里占位
+        session.set_job(&job, true);
+        let this = self.clone();
+        let (session2, job2) = (session.clone(), job.clone());
+        let additional_prompt = additional_prompt.to_string();
+        let body = async move {
+            session2.set_processing_status(Some(strings::CHAT_PAGE_COMPRESSING.to_string()));
+            let outcome = this
+                .insert_compression_checkpoint(
+                    &session2,
+                    &job2,
+                    &additional_prompt,
+                    keep_recent_messages,
+                    clear_suggestions,
+                    mid_turn,
+                )
+                .await;
+            session2.set_processing_status(None);
+            match outcome {
+                Ok(()) => {}
+                // 被取消的不算失败（Kotlin：invokeOnCompletion 报 CancellationException，addError 忽略）
+                Err(m) if m == "cancelled" => {}
+                Err(m) => on_failure(m),
+            }
+        };
+        self.spawn_job(session, &job, None, body);
+    }
+
+    /// `insertCompressionCheckpoint`：把上一个检查点之后、最近 keep_recent_messages 条之前的
+    /// 消息压缩成摘要检查点。只在占着任务槽的任务里调用。
+    async fn insert_compression_checkpoint(
+        &self,
+        session: &SessionRef,
+        job: &Arc<Job>,
+        additional_prompt: &str,
+        keep_recent_messages: usize,
+        clear_suggestions: bool,
+        mid_turn: bool,
+    ) -> Result<(), String> {
+        let settings = self.settings();
+        let conversation = session.state();
+        let nodes = &conversation.message_nodes;
+        let cp_end = nodes
+            .iter()
+            .rposition(|n| n.current_message().is_context_checkpoint)
+            .map_or(-1i64, |i| i as i64);
+        // 压缩范围是 (cpEnd, endIndex)，之后的节点原样保留
+        let end_index = nodes.len().saturating_sub(keep_recent_messages);
+        if end_index as i64 <= cp_end + 1 {
+            return Err(if keep_recent_messages > 0 {
+                strings::CHAT_PAGE_COMPRESS_NOT_ENOUGH.to_string()
+            } else {
+                strings::CHAT_PAGE_COMPRESS_NOTHING.to_string()
+            });
+        }
+        // 未完成的工具调用没有结果，请求会被服务端拒绝；保留区里的不用检查
+        if nodes[(cp_end + 1) as usize..end_index].iter().any(|n| {
+            let message = n.current_message();
+            message
+                .get_tools()
+                .into_iter()
+                .any(|t| t.is_pending() || t.can_resume_execution())
+        }) {
+            return Err(strings::CHAT_PAGE_COMPRESS_HANDLE_PENDING.to_string());
+        }
+        if job.is_cancelled() {
+            return Err("cancelled".into());
+        }
+        // 必须和对话用同一个模型、同一套请求组装，才能命中提示词缓存
+        let turn = request::create_turn(&settings, &conversation).map_err(|e| e.to_string())?;
+        let messages: Vec<UIMessage> = nodes[..end_index]
+            .iter()
+            .map(|n| n.current_message().clone())
+            .collect();
+        let prompt = request::build_compress_prompt(
+            additional_prompt,
+            &request::placeholder_env().locale,
+            mid_turn,
+        );
+        let summary = request::generate_compression_summary(
+            &turn,
+            &settings,
+            self.provider.as_ref(),
+            job,
+            &messages,
+            &prompt,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        // 原消息原样保留，摘要插在压缩范围的最后一条消息之后；摘要生成期间对话可能已变化，
+        // 因此按节点定位插入到最新状态
+        let anchor = nodes[end_index - 1].id.clone();
+        let inserted = session.try_update(|latest| {
+            let mut updated = latest.insert_context_checkpoint(&anchor, summary.clone())?;
+            if clear_suggestions {
+                updated.chat_suggestions = Vec::new();
+            }
+            Some(updated)
+        });
+        if inserted.is_none() {
+            return Err(strings::CHAT_PAGE_COMPRESS_CHANGED.to_string());
+        }
+        session.flush().await.map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// `compressMidTurn`：一轮回复的中途压缩上下文。这时回复里的工具都已执行完，
+    /// 把到它为止的全部消息压成检查点；在生成任务里直接做，停止生成同样能取消。
+    /// 返回是否成功；失败时报错误，这一轮照常接着刚才的回复写。
+    async fn compress_mid_turn(&self, session: &SessionRef, job: &Arc<Job>) -> bool {
+        let reply = session
+            .state()
+            .current_messages()
+            .into_iter()
+            .rev()
+            .find(|m| m.role == MessageRole::Assistant);
+        // 同一条回复只试一次：失败后 shouldPause 不会再要求暂停
+        session.set_auto_compressed_reply_id(reply.map(|r| r.id));
+        // 压缩前把已经生成的内容存下来
+        if let Err(e) = session.finish_generation().await {
+            tracing::error!("finishGeneration failed before mid-turn compression: {e}");
+        }
+        session.set_processing_status(Some(strings::CHAT_PAGE_COMPRESSING.to_string()));
+        let outcome = self
+            .insert_compression_checkpoint(session, job, "", 0, false, true)
+            .await;
+        session.set_processing_status(None);
+        match outcome {
+            Ok(()) => true,
+            Err(m) if m == "cancelled" => false, // 外层循环看到旗自会收口
+            Err(m) => {
+                tracing::warn!("Mid-turn compression failed: {m}");
+                self.add_error(
+                    m,
+                    Some(strings::ERROR_TITLE_AUTO_COMPRESS.to_string()),
+                    Some(session.id.clone()),
+                    None,
+                );
+                false
+            }
+        }
     }
 }
 
@@ -2197,5 +2528,256 @@ mod tests {
         // 停止会暂停队列
         let session = service.manager().get(id).unwrap();
         assert!(session.inbox.is_paused());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// M5-3 压缩测试（新模块，不动存量 tests）
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod compress_tests {
+    use super::*;
+    use crate::settings::SettingsStore;
+    use lw_ai::provider::types::{
+        GenerationParams, OpenAiConfig, ProviderError, TextGenerationResult, UIMessageParts,
+    };
+    use lw_ai::ui::StreamChunk;
+    use lw_ai::ui::TokenUsage;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// 假 provider：正式生成回一条带大 usage 的回复（触发自动压缩）；
+    /// 压缩请求（末条消息含压缩指令）回带 <think> 前缀的摘要，验证剥 think 链路
+    struct CompressProvider {
+        compress_calls: AtomicUsize,
+        summary_text: &'static str,
+    }
+
+    #[async_trait]
+    impl AiProvider for CompressProvider {
+        async fn stream_text(
+            &self,
+            _c: &OpenAiConfig,
+            _m: &[UIMessage],
+            _p: &GenerationParams,
+        ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError>
+        {
+            Err(ProviderError::http("unused in this test"))
+        }
+
+        async fn generate_text(
+            &self,
+            _c: &OpenAiConfig,
+            messages: &[UIMessage],
+            _p: &GenerationParams,
+        ) -> Result<TextGenerationResult, ProviderError> {
+            let is_compress = messages.last().is_some_and(|m| {
+                m.to_text()
+                    .contains("Stop the current task and write a structured summary")
+            });
+            let (parts, usage) = if is_compress {
+                self.compress_calls.fetch_add(1, Ordering::Relaxed);
+                (vec![UIMessagePart::text(self.summary_text)], None)
+            } else {
+                // usage 900 / contextLength 1000 / 阈值 0.8 → 回复结束即达标自动压缩
+                (
+                    vec![UIMessagePart::text("reply")],
+                    Some(TokenUsage {
+                        prompt_tokens: 900,
+                        completion_tokens: 0,
+                        cached_tokens: 0,
+                        total_tokens: 900,
+                    }),
+                )
+            };
+            Ok(TextGenerationResult {
+                id: "gen".into(),
+                model: "gpt-4o".into(),
+                message: UIMessageParts {
+                    role: MessageRole::Assistant,
+                    parts,
+                    annotations: vec![],
+                },
+                finish_reason: "stop".into(),
+                usage,
+            })
+        }
+    }
+
+    fn compress_settings() -> Value {
+        json!({
+            "assistantId": "a1",
+            "chatModelId": "m1",
+            "fastModelId": "m1",
+            "enableAutoTitle": false,
+            "enableSuggestion": false,
+            "networkSetting": { "enableAutoRetry": false },
+            "providers": [{
+                "type": "openai",
+                "id": "p1",
+                "apiKey": "sk-test",
+                "baseUrl": "https://api.example.com/v1",
+                "chatCompletionsPath": "/chat/completions",
+                "customHeaders": [],
+                "models": [{
+                    "id": "m1", "modelId": "gpt-4o", "displayName": "GPT-4o",
+                    "contextLength": 1000
+                }]
+            }],
+            "assistants": [{
+                "id": "a1", "name": "A", "systemPrompt": "",
+                "chatModelId": "m1", "temperature": null, "topP": null, "maxTokens": null,
+                "contextMessageLimit": 32, "streamOutput": false, "reasoningLevel": "off",
+                "customHeaders": [], "customBodies": [],
+                "allowConversationSystemPrompt": false,
+                "enableWebSearch": false, "mcpServers": [], "workspaceId": null,
+                "enabledSkills": [], "modeInjectionIds": [], "lorebookIds": []
+            }]
+        })
+    }
+
+    async fn wait_checkpoint(service: &ChatServiceRef, id: &str) -> Conversation {
+        for _ in 0..100 {
+            // 会话落库前 get_conversation 是 None，轮询容忍
+            if let Some(c) = service.get_conversation(id).await.unwrap() {
+                if c.message_nodes
+                    .iter()
+                    .any(|n| n.current_message().is_context_checkpoint)
+                {
+                    return c;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("checkpoint must appear within 5s");
+    }
+
+    #[tokio::test]
+    async fn auto_compress_inserts_checkpoint_after_reply() {
+        let db = Arc::new(Db::in_memory().unwrap());
+        let settings_store = SettingsStore::from_value_for_test(compress_settings());
+        let provider = Arc::new(CompressProvider {
+            compress_calls: AtomicUsize::new(0),
+            summary_text: "<think>pondering</think>Compressed summary.",
+        });
+        let service = ChatService::new(db.clone(), settings_store, provider.clone());
+        let id = "conv-compress";
+        service.send_message(id, vec![UIMessagePart::text("hi")], true);
+
+        let conversation = wait_checkpoint(&service, id).await;
+        // user → assistant → checkpoint（插在压缩范围最后一条即 assistant 之后）
+        assert_eq!(conversation.message_nodes.len(), 3);
+        assert!(
+            conversation.message_nodes[2]
+                .current_message()
+                .is_context_checkpoint
+        );
+        let cp = conversation.message_nodes[2].current_message();
+        assert_eq!(cp.role, MessageRole::User);
+        // 正文开头的 <think> 被剥掉，只剩摘要正文
+        assert_eq!(cp.to_text(), "Compressed summary.");
+        // 压缩只发了一次（自动）
+        assert_eq!(provider.compress_calls.load(Ordering::Relaxed), 1);
+        // 检查点在最后一条助手消息之后：token 占用作废
+        assert_eq!(conversation.last_context_tokens(), None);
+        // flush 已落库：库里的节点形状与内存一致（等 flush 收口再读）
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let nodes = db.load_nodes(id).unwrap();
+        assert_eq!(nodes.len(), 3);
+        // 无错误上报
+        assert!(
+            service.errors_snapshot().is_empty(),
+            "{:?}",
+            service.errors_snapshot()
+        );
+
+        // 再手动压一次：入口本身成功返回（Kotlin 语义：只报告能否开始），
+        // 任务里发现没有可压内容 → 错误进 errors 列表，且不发压缩请求
+        service
+            .compress_conversation(id, "".into(), 0)
+            .await
+            .expect("launch must succeed");
+        let mut last_err = None;
+        for _ in 0..100 {
+            if let Some(e) = service
+                .errors_snapshot()
+                .into_iter()
+                .find(|e| e.title.as_deref() == Some("Conversation compression failed"))
+            {
+                last_err = Some(e.message);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let msg = last_err.expect("nothing-to-compress error must be reported");
+        assert!(msg.contains("No new messages"), "{msg}");
+        assert_eq!(provider.compress_calls.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn threshold_formula_and_compress_prompt() {
+        // 占用 >= contextLength × 阈值；禁用/无 usage/contextLength<=0 都不压
+        let settings = json!({ "enableAutoCompress": true, "autoCompressThreshold": 0.5 });
+        assert!(request::reaches_auto_compress_threshold(
+            &settings,
+            1000,
+            Some(500)
+        ));
+        assert!(!request::reaches_auto_compress_threshold(
+            &settings,
+            1000,
+            Some(499)
+        ));
+        assert!(!request::reaches_auto_compress_threshold(
+            &settings, 1000, None
+        ));
+        assert!(!request::reaches_auto_compress_threshold(
+            &settings,
+            0,
+            Some(9999)
+        ));
+        assert!(!request::reaches_auto_compress_threshold(
+            &json!({"enableAutoCompress": false, "autoCompressThreshold": 0.1}),
+            1000,
+            Some(9999)
+        ));
+        // 缺省与 Settings.kt 一致：开、0.8
+        assert!(request::reaches_auto_compress_threshold(
+            &json!({}),
+            1000,
+            Some(800)
+        ));
+        assert!(!request::reaches_auto_compress_threshold(
+            &json!({}),
+            1000,
+            Some(799)
+        ));
+
+        // 压缩指令：结构齐全、locale 插值、无尾随空白；midTurn 与 additional 段
+        let p = request::build_compress_prompt("", "English", false);
+        for heading in [
+            "## User Goals",
+            "## Key Context",
+            "## Decisions and Conclusions",
+            "## Tool Results and Artifacts",
+            "## Errors and Resolutions",
+            "## Open Items",
+            "## Current State",
+        ] {
+            assert!(p.contains(heading), "missing {heading}");
+        }
+        assert!(p.contains("if unclear, use English\n"));
+        assert!(!p.contains("middle of your work"));
+        assert!(!p.ends_with('\n'));
+
+        let mid = request::build_compress_prompt("keep the code", "Chinese", true);
+        assert!(mid.contains("middle of your work"));
+        assert!(mid.contains("Additional instructions from user: keep the code"));
+        assert!(mid.contains("if unclear, use Chinese\n"));
+
+        // 纯空白 additional 不追加（Kotlin isNotBlank）
+        let blank = request::build_compress_prompt("   ", "English", false);
+        assert!(!blank.contains("Additional instructions"));
+        assert_eq!(blank, p);
     }
 }
