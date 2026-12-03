@@ -18,6 +18,9 @@ async-trait = "0.1"
 futures-util = "0.3"
 hmac = "0.12"
 jsonwebtoken = "9"
+# Pebble 模板的 Jinja 近亲（minijinja），用于 TemplateTransformer 等价物
+minijinja = "2"
+sys-locale = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "http2"] }
 rusqlite = { version = "0.32", features = ["bundled", "array", "csv", "serde_json"] }
 serde = { version = "1", features = ["derive"] }

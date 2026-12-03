@@ -13,6 +13,7 @@ pub mod normalize;
 pub mod request;
 pub mod session;
 pub mod settings;
+pub mod template;
 
 pub use chat::{ChatConfigChanges, ChatService, ChatServiceRef, ServiceError};
 pub use conversation::{fill_model_snapshots, Conversation, MessageNode, DEFAULT_ASSISTANT_ID};

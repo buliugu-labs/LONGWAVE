@@ -325,6 +325,7 @@ mod tests {
             step_count: None,
             translation: None,
             is_context_checkpoint: false,
+            is_synthetic: false,
         };
         NodeRow {
             id: node_id.into(),

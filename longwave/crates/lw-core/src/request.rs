@@ -202,6 +202,8 @@ pub struct AssistantView {
     // 新会话预置消息 + 用户输入正则替换（ChatService 用）
     pub preset_messages: Vec<lw_ai::ui::UIMessage>,
     pub regexes: Vec<AssistantRegex>,
+    /// 助手消息模板（TemplateTransformer 用；Assistant.kt 默认值 "{{ message }}" 恒等）
+    pub message_template: String,
 }
 
 /// `AssistantRegex`（Assistant.kt:71）：作用于用户输入的那部分在 chat 阶段生效
@@ -279,6 +281,9 @@ pub fn assistant_view(raw: &Value) -> AssistantView {
                 visual_only: bool_field(r, "visualOnly", false),
             })
             .collect(),
+        message_template: str_field(raw, "messageTemplate")
+            .unwrap_or(crate::template::DEFAULT_MESSAGE_TEMPLATE)
+            .to_string(),
     }
 }
 
@@ -681,8 +686,13 @@ fn with_continuation_hint(mut messages: Vec<UIMessage>) -> Vec<UIMessage> {
     messages
 }
 
-/// `ChatRequestFactory.buildStep`：系统提示词 → limitContext+hint → placeholders → expandNotices
-pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> StepRequest {
+/// `ChatRequestFactory.buildStep`：系统提示词 → limitContext+hint → placeholders → template → expandNotices
+/// 模板渲染失败（语法错误等）返回 Err，打断本轮生成（对齐 Kotlin Pebble 异常传播）
+pub fn build_step(
+    turn: &ChatTurn,
+    settings: &Value,
+    messages: &[UIMessage],
+) -> anyhow::Result<StepRequest> {
     let assistant = &turn.assistant;
 
     // 系统提示词：会话自定义优先（需助手允许），beta 无 memory/工具 prompt
@@ -700,7 +710,10 @@ pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> 
     };
     let mut request_messages: Vec<UIMessage> = Vec::new();
     if !effective.trim().is_empty() {
-        request_messages.push(UIMessage::system(effective));
+        // Kotlin: UIMessage.system(...).copy(isSynthetic = true) → 模板等 transformer 跳过它
+        let mut sys = UIMessage::system(effective);
+        sys.is_synthetic = true;
+        request_messages.push(sys);
     }
     request_messages.extend(with_continuation_hint(limit_context(
         messages,
@@ -724,6 +737,9 @@ pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> 
         nickname,
         char_name,
     );
+    // TemplateTransformer：Kotlin 顺序 Placeholder → … → Template → Workspace（未移植的跳过），
+    // 即占位符展开之后、expandNotices 之前
+    crate::template::apply_message_template(&assistant.message_template, &mut request_messages)?;
     request_messages = expand_notices(&request_messages);
 
     let mut custom_headers = assistant.custom_headers.clone();
@@ -742,10 +758,10 @@ pub fn build_step(turn: &ChatTurn, settings: &Value, messages: &[UIMessage]) -> 
         custom_body,
         session_id: Some(turn.conversation_id.clone()),
     };
-    StepRequest {
+    Ok(StepRequest {
         messages: request_messages,
         params,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1015,7 +1031,7 @@ mod tests {
         let settings = settings_with_model();
         let conv = Conversation::new("c1", "a1");
         let turn = create_turn(&settings, &conv).unwrap();
-        let step = build_step(&turn, &settings, &[user_msg("hello {{nickname}}")]);
+        let step = build_step(&turn, &settings, &[user_msg("hello {{nickname}}")]).unwrap();
         assert_eq!(step.messages.len(), 2);
         assert_eq!(step.messages[0].role, MessageRole::System);
         assert_eq!(step.messages[0].to_text(), "You are helpful.");
@@ -1029,12 +1045,12 @@ mod tests {
         let mut conv2 = Conversation::new("c2", "a1");
         conv2.custom_system_prompt = Some("conv prompt".into());
         let turn2 = create_turn(&settings, &conv2).unwrap();
-        let step2 = build_step(&turn2, &settings, &[user_msg("hi")]);
+        let step2 = build_step(&turn2, &settings, &[user_msg("hi")]).unwrap();
         assert_eq!(step2.messages[0].to_text(), "You are helpful.");
         let mut settings3 = settings_with_model();
         settings3["assistants"][0]["allowConversationSystemPrompt"] = json!(true);
         let turn3 = create_turn(&settings3, &conv2).unwrap();
-        let step3 = build_step(&turn3, &settings3, &[user_msg("hi")]);
+        let step3 = build_step(&turn3, &settings3, &[user_msg("hi")]).unwrap();
         assert_eq!(step3.messages[0].to_text(), "conv prompt");
     }
 

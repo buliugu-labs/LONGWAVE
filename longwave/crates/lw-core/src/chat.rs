@@ -778,7 +778,9 @@ impl AgentHooks for TurnHooks {
         }
         // 每一步现读设置：会话中途改温度下一请求即生效（对齐 Kotlin buildStep 读实时 settings）
         let settings = self.settings_store.snapshot();
-        let step = request::build_step(&self.turn, &settings, &messages);
+        // 模板语法错等 → 打断本轮生成（对齐 Kotlin Pebble 异常经 transformers 链上抛）
+        let step = request::build_step(&self.turn, &settings, &messages)
+            .map_err(|e| AgentError::Internal(e.to_string()))?;
         Ok(lw_ai::agent::StepRequest {
             messages: step.messages,
             params: step.params,
