@@ -234,9 +234,29 @@ PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0
 - **M5-2 模板 ✅（`f0aec4b`）**：lw-core `template.rs`（minijinja）。语义要点：默认模板
   `{{ message }}` 恒等（钉死零漂移）；time/date 用消息自身 createdAt；系统提示词 synthetic 跳过；
   模板出错打断生成（build_step → Result）。已知面：Pebble 特有语法不兼容、CLDR 只实现 zh/en。
-- **M5-3 压缩 / M5-4 记忆 / M5-5 MCP**：按需穿插，未开工。规格已在 checkpoint：
-  压缩无 HTTP 端点（仅轮中自动+Android 手动）；记忆是**文件式**（/api/memory/files…+6 工具）；
-  MCP 定义 CRUD 已在 settings blob，缺的只是 client 运行时。
-- 小尾巴：`/api/ai-icon` 未移植；`<a download>` WebView2 未实测。
+- **M5-3 压缩 ✅（`e843122`）**：无 HTTP 端点（仅轮中自动+手动）；checkpoint 落库
+  （`insert_compression_checkpoint`）、`context_length`、自动阈值、should_pause 轮中打断、
+  Paused 分支、后台压缩作业。对拍 = 1 e2e + 单元。
+- **M5-4 记忆 ✅（`87bcee6`）**：**文件式**（memory_file 表 schema v4 + `/api/memory/*` 6 端点
+  + 6 工具进 agent 循环 + buildMemoryPrompt 拼 system）。乐观锁/48KB 上限/内容安检
+  （身份证·SSN·银行卡 Luhn）齐。已知出入：整理调度器是桩（`{pendingTurns:0,running:false}`，
+  organize 空操作），嵌套 frontmatter map 退化为行内 JSON。
+- **M5-5 MCP（WIP 起步）**：Kotlin 全规格已挖完（core/mcp 包 + ChatToolFactory + 路由）。
+  已落：`crates/lw-core/src/mcp/client.rs`（手写最小 JSON-RPC 双 transport：streamable_http
+  2025-03-26 + 经典 sse 2024-11-05；未挂模块树未编译）。选型=不用 rmcp（3.x 无 classic
+  SSE 客户端），手写只覆盖 initialize/tools/list/tools/call。
+  待做：① mcp/mod.rs（McpServerView 解析、connection key、resolvedHeaders、mergeTools
+  持久化回 settings blob、$ref inliner 移植 McpToolSchema.kt、McpManager：reconcile 订阅
+  settings.subscribe()、callTool content→UIMessagePart 转换【image 走 data-URI，Kotlin 存
+  文件——已定出入】、available_tools 过滤+`mcp__<serverName>__<tool>` 前缀+名字校验
+  `^[A-Za-z0-9]+$`，错误文案 "Invalid MCP server name (only alphanumeric characters allowed): …"）；
+  ② ChatService.run_turn 挂接（tool_prompts 长度改为 agent_tools.len()，memory 6 + mcp N）；
+  ③ ChatService 加 OnceLock<Arc<McpManager>> attach_mcp（ctor 签名不动保只读测试），main.rs
+  装配 + reconcile 后台任务；④ OAuth：只做 token 注入 + refresh 基本形，交互式授权流跳过；
+  ⑤ 出入声明：断线不自动重连（惰性重建）、status 不落 HTTP、tools/call 之外通知不处理。
+  已有基础设施：/settings/assistant/mcp 端点、normalize 过滤死 ID、AssistantView/
+  ConversationConfigView.mcp_servers、reqwest stream、base64。
+  lw-core 需加依赖：reqwest、base64、futures-util、url（client.rs 用了 url::Url）。
+- 小尾巴：`/api/ai-icon` ✅（`de2cbe4`）；`<a download>` WebView2 未实测。
 
 
