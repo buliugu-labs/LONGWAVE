@@ -1,6 +1,7 @@
 //! lw-server：HTTP 壳。业务全在 lw-core，这里只做 axum 装配
 //! （见 RUST_MIGRATION_PLAN.md：未来 Tauri/系统壳直接嵌库或用 `LONGWAVE_PORT=` 握手起进程）。
 
+pub mod ai_icon;
 pub mod api;
 pub mod error;
 pub mod files;

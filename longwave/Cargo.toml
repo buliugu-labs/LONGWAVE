@@ -20,6 +20,10 @@ hmac = "0.12"
 jsonwebtoken = "9"
 # Pebble 模板的 Jinja 近亲（minijinja），用于 TemplateTransformer 等价物
 minijinja = "2"
+# Java Regex 等价物（支持负向后顾视，Kotlin AIIconMatcher 的 (?<!o)llama 需要）
+fancy-regex = "0.14"
+# 编译期内嵌 provider 图标资源（/api/ai-icon 单二进制化）
+include_dir = "0.7"
 sys-locale = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "http2"] }
 rusqlite = { version = "0.32", features = ["bundled", "array", "csv", "serde_json"] }

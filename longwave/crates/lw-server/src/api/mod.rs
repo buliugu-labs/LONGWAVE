@@ -28,6 +28,7 @@ pub fn api_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/events", get(events::events_sse))
         .route("/folders", get(folders::folders_list))
+        .route("/ai-icon", get(crate::ai_icon::ai_icon))
         // /conversations/* 全部挂在 ChatState 子 trie（见 chat_api_routes），
         // 这里不能留 /conversations/paged：同路径 merge 会 panic
         .route("/settings/desktop-state", get(desktop_state::desktop_state))
