@@ -3,6 +3,7 @@ pub mod conversations;
 pub mod desktop_state;
 pub mod dto;
 pub mod events;
+pub mod files;
 pub mod folders;
 pub mod settings_patch;
 pub mod settings_tree;
@@ -88,7 +89,7 @@ pub fn api_routes() -> Router<Arc<AppState>> {
         // 带具体消息走 exception<ApiException>，不会被这里覆盖）
         .fallback(api_not_found)
         // 方法不匹配：Ktor 路由按方法注册，没有 405 的概念，同样落到 NotFound
-        .layer(middleware::from_fn(ktor_method_not_found))
+        .layer(middleware::from_fn(method_not_found_guard))
 }
 
 pub async fn api_not_found() -> Response {
@@ -105,7 +106,9 @@ pub fn chat_api_routes() -> Router<Arc<ChatState>> {
 /// handler 主动返回的 404（"Assistant not found" 等）在 Kotlin 走 exception<ApiException>
 /// 带具体消息；只有路径/方法不匹配才进 StatusPages NotFound 的通用壳。
 /// 注意：nest("/api") 会剥掉前缀，这里不要按路径判断——本 router 只存在于 /api 命名空间内。
-async fn ktor_method_not_found(req: Request, next: Next) -> Response {
+/// 未匹配的 /api/* → Kotlin StatusPages 的通用 404 壳；方法不匹配（Ktor 无 405）同样落 404。
+/// chat/files 子 trie merge 前也套同款（layer 不跨 merge 传播）。
+pub(crate) async fn method_not_found_guard(req: Request, next: Next) -> Response {
     let res = next.run(req).await;
     if res.status() == StatusCode::METHOD_NOT_ALLOWED {
         return not_found_envelope();

@@ -18,6 +18,7 @@ pub struct ImportStats {
     pub conversations: usize,
     pub message_nodes: usize,
     pub folders: usize,
+    pub managed_files: usize,
     pub settings_keys: usize,
 }
 
@@ -82,6 +83,23 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
         .collect::<rusqlite::Result<_>>()?;
     drop(stmt);
 
+    // managed_files 表：老 Room 库必有；万一缺表（更老安卓备份）就跳过，不阻断会话导入
+    let files: Vec<(i64, String, String, String, String, i64, i64, i64)> = legacy
+        .prepare(
+            "SELECT id, folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at \
+             FROM managed_files",
+        )
+        .and_then(|mut s| {
+            s.query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
+            })?
+            .collect::<rusqlite::Result<_>>()
+        })
+        .unwrap_or_else(|e| {
+            tracing::warn!("legacy managed_files skipped: {e}");
+            Vec::new()
+        });
+
     target.in_tx(|tx| {
         for row in &conns {
             let folder = if row.folder_id.is_empty() { None } else { Some(row.folder_id.as_str()) };
@@ -105,12 +123,21 @@ pub fn import_legacy_db(legacy_path: &Path, target: &Db) -> Result<ImportStats> 
                 params![id, assistant_id, name, sort_index, created_at],
             )?;
         }
+        // 保留老自增 id：消息里的 /api/files/id/{id} 引用不失效
+        for (id, folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at) in &files {
+            tx.execute(
+                "INSERT OR REPLACE INTO managed_files (id, folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![id, folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at],
+            )?;
+        }
         Ok(())
     })?;
 
     stats.conversations = conns.len();
     stats.message_nodes = nodes.len();
     stats.folders = folders.len();
+    stats.managed_files = files.len();
 
     // 裸 SQL 导入绕开了 save_conversation 的 FTS 增量路径，必须一次性回填
     target.rebuild_fts()?;

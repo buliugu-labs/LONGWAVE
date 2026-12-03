@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod error;
+pub mod files;
 
 use std::sync::Arc;
 
@@ -13,6 +14,14 @@ pub use error::{ApiError, ApiResponse};
 pub struct AppState {
     pub settings: SettingsStore,
     pub db: Db,
+}
+
+/// files 端点层 state（同 ChatState 套路：不动 AppState 字面量装配的存量测试）。
+/// files_root = 托管文件根目录（Kotlin AppPaths.filesDir），上传落 `<root>/upload/<uuid>.<ext>`。
+#[derive(Clone)]
+pub struct FilesState {
+    pub db: Db,
+    pub files_root: std::path::PathBuf,
 }
 
 /// 会话端点层 state：AppState + ChatService（会话状态权威在内存 session）。

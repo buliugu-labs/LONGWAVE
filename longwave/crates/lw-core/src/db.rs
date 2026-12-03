@@ -14,7 +14,8 @@ use rusqlite::{params, Connection};
 
 /// schema 版本，写入 PRAGMA user_version。
 /// v2：加 message_fts（FTS5 trigram）+ message_fts_rowid 辅助表（见 fts.rs）
-pub const SCHEMA_VERSION: i32 = 2;
+/// v3：加 managed_files 表（列名对齐 Room ManagedFileEntity，files 端点用；DDL 幂等，v2 库重跑即可）
+pub const SCHEMA_VERSION: i32 = 3;
 
 const DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS conversation (
@@ -45,6 +46,18 @@ CREATE INDEX IF NOT EXISTS idx_conversation_assistant_sort ON conversation(assis
 CREATE INDEX IF NOT EXISTS idx_conversation_folder         ON conversation(folder_id);
 CREATE INDEX IF NOT EXISTS idx_node_conversation           ON message_node(conversation_id, node_index);
 CREATE INDEX IF NOT EXISTS idx_folder_assistant            ON folder(assistant_id, sort_index);
+CREATE TABLE IF NOT EXISTS managed_files (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder        TEXT NOT NULL,
+  relative_path TEXT NOT NULL,
+  display_name  TEXT NOT NULL,
+  mime_type     TEXT NOT NULL,
+  size_bytes    INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_managed_files_relpath ON managed_files(relative_path);
+CREATE INDEX IF NOT EXISTS idx_managed_files_folder         ON managed_files(folder);
 "#;
 
 #[derive(Clone)]
@@ -85,6 +98,19 @@ pub struct FolderRow {
     pub name: String,
     pub sort_index: i32,
     pub created_at: i64,
+}
+
+/// managed_files 一行（列名对齐 Room ManagedFileEntity）
+#[derive(Debug, Clone)]
+pub struct ManagedFileRow {
+    pub id: i64,
+    pub folder: String,
+    pub relative_path: String,
+    pub display_name: String,
+    pub mime_type: String,
+    pub size_bytes: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -519,6 +545,95 @@ impl Db {
             )?;
             tx.execute("DELETE FROM folder WHERE id = ?1", [id])?;
             Ok(())
+        })
+    }
+
+    // ---- managed_files（对齐 Kotlin FilesRepository）----
+
+    const MANAGED_FILE_COLS: &'static str =
+        "id, folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at";
+
+    fn row_to_managed_file(r: &rusqlite::Row<'_>) -> rusqlite::Result<ManagedFileRow> {
+        Ok(ManagedFileRow {
+            id: r.get(0)?,
+            folder: r.get(1)?,
+            relative_path: r.get(2)?,
+            display_name: r.get(3)?,
+            mime_type: r.get(4)?,
+            size_bytes: r.get(5)?,
+            created_at: r.get(6)?,
+            updated_at: r.get(7)?,
+        })
+    }
+
+    /// 插入并返回自增 id（对齐 Room insert 返回 rowId）
+    pub fn insert_managed_file(&self, row: &ManagedFileRow) -> Result<i64> {
+        self.in_tx(|tx| {
+            tx.execute(
+                "INSERT INTO managed_files (folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    row.folder,
+                    row.relative_path,
+                    row.display_name,
+                    row.mime_type,
+                    row.size_bytes,
+                    row.created_at,
+                    row.updated_at
+                ],
+            )?;
+            Ok(tx.last_insert_rowid())
+        })
+    }
+
+    /// 带显式 id 插入（导入 legacy / 测试回放用；id 冲突语义 = REPLACE）
+    pub fn seed_managed_file(&self, row: &ManagedFileRow) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute(
+                "INSERT OR REPLACE INTO managed_files (id, folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    row.id,
+                    row.folder,
+                    row.relative_path,
+                    row.display_name,
+                    row.mime_type,
+                    row.size_bytes,
+                    row.created_at,
+                    row.updated_at
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn get_managed_file(&self, id: i64) -> Result<Option<ManagedFileRow>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = format!(
+            "SELECT {} FROM managed_files WHERE id = ?1",
+            Self::MANAGED_FILE_COLS
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut rows = stmt.query_map([id], Self::row_to_managed_file)?;
+        Ok(rows.next().transpose()?)
+    }
+
+    pub fn get_managed_file_by_path(&self, relative_path: &str) -> Result<Option<ManagedFileRow>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = format!(
+            "SELECT {} FROM managed_files WHERE relative_path = ?1",
+            Self::MANAGED_FILE_COLS
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut rows = stmt.query_map([relative_path], Self::row_to_managed_file)?;
+        Ok(rows.next().transpose()?)
+    }
+
+    /// 返回是否有行被删（对齐 Room deleteById > 0）
+    pub fn delete_managed_file(&self, id: i64) -> Result<bool> {
+        self.in_tx(|tx| {
+            let n = tx.execute("DELETE FROM managed_files WHERE id = ?1", [id])?;
+            Ok(n > 0)
         })
     }
 }

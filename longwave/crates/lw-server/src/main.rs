@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use axum::Router;
 use lw_core::{Db, SettingsStore};
-use lw_server::{api, AppState, ChatState};
+use lw_server::{api, AppState, ChatState, FilesState};
 use serde_json::json;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -14,6 +14,7 @@ struct Args {
     static_root: Option<PathBuf>,
     settings: Option<PathBuf>,
     db: Option<PathBuf>,
+    files_dir: Option<PathBuf>,
     import_pb: Option<PathBuf>,
     import_legacy_db: Option<PathBuf>,
     port: u16,
@@ -31,6 +32,7 @@ fn parse_args() -> anyhow::Result<Args> {
             "--static-root" => a.static_root = args.next().map(PathBuf::from),
             "--settings" => a.settings = args.next().map(PathBuf::from),
             "--db" => a.db = args.next().map(PathBuf::from),
+            "--files-dir" => a.files_dir = args.next().map(PathBuf::from),
             "--import-legacy-settings" => a.import_pb = args.next().map(PathBuf::from),
             "--import-legacy-db" => a.import_legacy_db = args.next().map(PathBuf::from),
             s if s.starts_with("--port=") => {
@@ -94,10 +96,11 @@ async fn main() -> anyhow::Result<()> {
             let stats = lw_core::import::import_legacy_db(legacy, &db)
                 .with_context(|| format!("import legacy db {}", legacy.display()))?;
             tracing::info!(
-                "imported legacy db: {} conversations, {} nodes, {} folders",
+                "imported legacy db: {} conversations, {} nodes, {} folders, {} managed files",
                 stats.conversations,
                 stats.message_nodes,
-                stats.folders
+                stats.folders,
+                stats.managed_files
             );
         } else {
             tracing::info!("db not empty, skip --import-legacy-db");
@@ -108,6 +111,14 @@ async fn main() -> anyhow::Result<()> {
         settings: store.clone(),
         db: db.clone(),
     });
+    // 托管文件根目录：默认 <db 所在目录>/files（对齐 Kotlin AppPaths.filesDir），可 --files-dir 覆盖
+    let files_root = args
+        .files_dir
+        .unwrap_or_else(|| db_path.parent().unwrap_or(Path::new(".")).join("files"));
+    let files_state = FilesState {
+        db: db.clone(),
+        files_root,
+    };
     // provider 无状态（OpenAiConfig 每次调用从 settings 树传），全局一个就够
     let chat = lw_core::ChatService::new(
         Arc::new(db),
@@ -125,7 +136,8 @@ async fn main() -> anyhow::Result<()> {
             "/api",
             api::api_routes()
                 .with_state(Arc::clone(&state))
-                .merge(api::chat_api_routes().with_state(Arc::clone(&chat_state))),
+                .merge(api::chat_api_routes().with_state(Arc::clone(&chat_state)))
+                .merge(api::files::files_routes().with_state(files_state)),
         )
         .fallback_service(
             ServeDir::new(&static_root).fallback(ServeFile::new(static_root.join("index.html"))),
