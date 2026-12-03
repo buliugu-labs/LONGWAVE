@@ -81,10 +81,12 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
 - OpenAI 兼容：URL = baseUrl + chatCompletionsPath（默认 /chat/completions）；`Authorization: Bearer <轮转key>`（apiKey 按 `[\s,]+` 拆分轮转）；`stream_options.include_usage=true`（mistral 除外）；reasoning 参数按 host 方言；o系/GPT-5/Kimi 屏蔽温度。
 - beta 裁剪：agent 循环保留 tool_calls 结构（未知工具回 error notice），但 ToolRegistry 不注册任何真实工具；MCP/压缩/memory/模板引擎推 M5。buildStep 只挂 PlaceholderTransformer（`{{char}}`=assistant.name）+ expandNotices。
 
-### Tauri 壳（M4 完成后直接接，用户明示不停顿）
+### Tauri 壳（M4 完成后直接接，用户明示不停顿）—— ✅ 已完成（2026-12-03，`cece539`）
 - 现壳只是 ProcessBuilder 拉 `msedge.exe --app=`，web-ui **零宿主桥**（window.webkit|postMessage|__TAURI 全 0 命中），前端一行不改。
-- 必须项：`dragDropEnabled:false`（否则打断 HTML5 拖放上传）；`/api/settings/desktop-state` 与 stdout `LONGWAVE_PORT=` 两个坑是给 Rust 壳预留的；单实例锁 + 优雅关停 Kotlin 壳没有、Rust 自己加；关窗行为 ASK/MINIMIZE/EXIT + 托盘。
-- 唯一潜在前端改动：`<a download>` 在 WebView2 可能被拦 → web-ui 4~5 处 saveBlob() 封装（先验证再动手）。
+- 落地形态：`src-tauri/`（独立 workspace，crate `lw-shell`）= sidecar 启动器 + 握手 + 看门狗 + 托盘 + 关窗分派 + Job Object 防孤儿 + 单实例。
+  关窗行为实际取值 = `ASK/QUIT/TRAY`（web-ui types/settings.ts:267 为准，此前 ASK/MINIMIZE/EXIT 写法是笔误）。
+- 已验证：握手/路径、GET / 200、desktop-state、真实数据导入起壳后 SPA 全页渲染（含富会话详情）、单实例、强杀连坐。
+- 遗留：图标是占位（等用户设计）；`<a download>` 在 WebView2 未实测（被拦才动 web-ui saveBlob() 封装）；`/api/ai-icon` 未移植（小补丁）。
 
 ### 下次开工顺序（照做即可）
 1. ~~lw-ai/src/ui/~~ ✅
@@ -95,7 +97,7 @@ SSE events 流、conversations_paged、folders、desktop-state、auth 错误形�
    - **已开工（2026-12-01）**：db.rs 已加 `ConversationFull{base,config}`/`NodeRow` + 会话 CRUD（get/insert/update_meta(partial)/update_config/delete）+ `load_nodes`（node_index 升序）+ `save_nodes`（整棵 delete+reinsert）+ folder CRUD（删 folder 只把会话置回未归档）。DDL 暂不扩列：导入器确认 Room 把这些字段全塞在 `conversation.config` blob，等 ConversationConfig 规格定 blob 形状即可。
    - 规格提取靠直接读 Kotlin 源（上次派的两个 explore 子代理被中断取消，下次自己读：Conversation.kt / ConversationConfig.kt / ConversationFork.kt / ConversationDiff.kt / ConversationSession.kt / ChatService.kt / ChatRequestFactory.kt）。
 6. lw-server：ConversationRoutes 20 端点 + /stream SSE + 对拍测试。
-7. 冒烟 → commit → **不停顿，直接 src-tauri 净新建**。
+7. ~~冒烟 → commit → **不停顿，直接 src-tauri 净新建**~~ ✅（壳 `cece539`，见上节；下一刀 = M5）
 
 ## 工程铁律（从 Kotlin 时代带过来的教训）
 
