@@ -33,6 +33,7 @@
 | D13 | **备份内容默认全选** | 设置树 + 会话/消息 + 附件默认全同步，用户可取消（如只同步设置） |
 | D14 | **全新命名，不做旧名回退** | 二进制 `LongwaveStation(.exe)`、配置 `station.json`；`users.json`/数据布局沿用（迁移便利，见 D1） |
 | D15 | **默认端口保留 19080** | 现有文档/防火墙说明/测试全基于此，无常见服务冲突 |
+| D16 | **许可证 AGPL-3.0** | 直接继承 RikkaHub 的开源协议；仓库根 `LICENSE` + `NOTICE` 归属声明，不更改上游授权 |
 
 ## 1. 定位与边界（已对齐，不再讨论）
 
@@ -138,7 +139,7 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 |---|---|---|---|
 | **S0** ✅ | 立仓库：git init + 现状提交 + Cargo workspace + CI(cargo test) + .gitignore | 骨架编译过（2026-12-02 完成：fmt/clippy/test 全绿，v4/v6 冒烟通过） | 无 |
 | **S1** ✅ | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
-| **S2** | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动 | S1 |
+| **S2** ✅ | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动（2026-12-02 完成：11 项管理面黑盒 + exe/Docker 产物） | S1 |
 | **S3** | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用 | S0（可与 S1/S2 并行，longwave M6 前置） |
 | **S4** | 部署文档（NAS/VPS/frp 场景）+ 管理界面"AI 账号"页 | 新手照文档 30 分钟自建电台 | S1-S3 |
 | **S5** | 增强：流断点续传、（可选）WebPush 通知下行 | 按需 | longwave M6 |
@@ -147,8 +148,17 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 双线节奏建议：longwave M4→M5 推进期间，station 只能推 S1/S2（纯移植不碰 longwave 代码）；
 S3 等 longwave M6 开工时一起冻协议（终端侧 StationProvider 是它的一半）。
 
-进度：**S0/S1 已完成（2026-12-02）**；S2 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
+进度：**S0/S1/S2 已完成（2026-12-02）**；S3 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
 接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（共享给终端线）。
+
+S2 实现备注（2026-12-02）：
+- `admin.rs`：状态/配置/用户/token/日志/文件/磁盘浏览；Basic 或管理员 Bearer 鉴权。
+- WebUI：内嵌单文件（`src/webui/index.html`），状态/用户/终端令牌/文件/日志/设置六页。
+- 数据搬迁：`storage.rs` 热切换 + 失败回滚；配置合并写回保留 `adminUser` 等未知字段。
+- token：管理端签发（明文只返回一次）/ 吊销；删除用户连带吊销其 token（D9）。
+- 打包：多阶段 `Dockerfile` + `docker-compose.yml`；`scripts/package-windows.ps1` 出 zip。
+- 许可证：AGPL-3.0（`LICENSE` + `NOTICE`，继承 RikkaHub 授权）。
+- 测试：45 项全绿（16 单元 + 11 管理面 + 16 WebDAV + 2 存量兼容）。
 
 S1 实现备注（2026-12-02）：
 - Rust 模块：`users.rs`（bcrypt + users.json 兼容）、`tokens.rs`（sha256 Bearer，可吊销）、
@@ -160,7 +170,7 @@ S1 实现备注（2026-12-02）：
 
 ## 8. 决策状态
 
-拍板点已全部确认，见 §0.5 决策记录（D1–D15）。后续新决策继续追加到该表。
+拍板点已全部确认，见 §0.5 决策记录（D1–D16）。后续新决策继续追加到该表。
 
 ## 9. 随开工落实的细节（已定，无需再议）
 

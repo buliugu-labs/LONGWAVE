@@ -6,8 +6,10 @@
 > **状态（2026-12-02）**
 > - S0 ✅ 仓库骨架 / 配置 / 双栈监听 / CI
 > - S1 ✅ WebDAV 数据面（`/dav`）+ users + 终端 Bearer token
-> - S2 管理 API + WebUI + 打包；S3 AI 代理（`/v1`）；S4 部署文档；S5 断点续传/推送
-> - 计划与决策记录：[STATION_PLAN.md](STATION_PLAN.md)（D1–D15）
+> - S2 ✅ 管理 API + WebUI（`/admin`）+ 数据搬迁 + exe/Docker 打包
+> - S3 AI 代理（`/v1`）；S4 部署文档；S5 断点续传/推送
+> - 许可证：**AGPL-3.0**（见 [LICENSE](LICENSE) / [NOTICE](NOTICE)）
+> - 计划与决策记录：[STATION_PLAN.md](STATION_PLAN.md)（D1–D16）
 > - 终端线对接：`D:\dev\LONGWAVE_STATION_LOG.md`、`D:\dev\LONGWAVE_STATION_API.md`
 > - Kotlin 参照实现已打 tag `kotlin-reference-s1` 留档后移除（D6）；协议仍以
 >   [LIVE_SYNC_PROTOCOL.md](LIVE_SYNC_PROTOCOL.md) 为准。
@@ -22,9 +24,11 @@ target\release\LongwaveStation.exe --admin rikka:your-strong-pass
 - 配置：`station.json`（不存在则用内置默认值；示例见 `station.example.json`）。
   默认端口 `19080`、WebDAV 挂载 `/dav`、管理端挂载 `/admin`。
 - 探活：`GET /healthz` → `ok <version>`。
+- 管理台：浏览器打开 `http://<host>:19080/admin/`，用管理员账号登录。
 - WebDAV：`http://<host>:19080/dav`，认证二选一：
   - **Basic**：`--admin name:pass` / `--user name:pass` 建号；
-  - **Bearer**：`--token user:token` 引导（落盘只存 sha256，可吊销；S2 管理端签发/吊销）。
+  - **Bearer**：管理台「终端令牌」页签发（落盘只存 sha256，可随时吊销）；
+    也可用 `--token user:token` 做首次引导。
 - 无用户 = 开放模式（仅本机/局域网调试）。生产环境第一步就是建号 + HTTPS。
 
 ## 部署
@@ -65,6 +69,45 @@ NAS 无域名时可用 frp/Tailscale 等组网方案，原理相同。
 ```bat
 LongwaveStation.exe --host 127.0.0.1 --admin rikka:your-strong-pass
 ```
+
+### Docker（NAS / VPS）
+
+```bash
+docker compose up -d --build
+# 数据（配置/用户/令牌/日志/WebDAV 内容）都在 ./station-data
+```
+
+镜像内固定 `--host 0.0.0.0`，端口 `19080`；`docker-compose.yml` 默认把端口映射到宿主机。
+公网部署请把 compose 里的端口改成 `127.0.0.1:19080:19080` 并前置 HTTPS 反代。
+
+### Windows 免安装包
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+# 产物：dist\longwave-station-<version>-windows-x64.zip
+```
+
+## 管理面（`/admin`）
+
+浏览器打开 `/admin/`，用带 admin 标记的账号登录（Basic）。所有 `/admin/api/*` 都要求管理员身份；
+WebUI 静态页本身公开，敏感数据只在 API 侧。
+
+| 端点 | 作用 |
+|---|---|
+| `GET /admin/api/status` | 版本、运行时长、存储占用、终端接入地址 |
+| `GET/PUT /admin/api/config` | 读写设置；改 `root` 立即切换并搬迁数据，其余重启生效 |
+| `GET/POST /admin/api/users` | 用户列表（含用量）/ 建号、重置密码 |
+| `PUT /admin/api/users/{name}/password` | 改密 |
+| `DELETE /admin/api/users/{name}` | 删号（保留数据目录；连带吊销其令牌） |
+| `GET/POST /admin/api/tokens` | 终端令牌列表 / 签发（明文只返回一次） |
+| `DELETE /admin/api/tokens/{id}` | 吊销令牌 |
+| `GET /admin/api/logs?limit=` | 最近写操作日志 |
+| `GET /admin/api/files?path=` | 当前账号 WebDAV 命名空间文件树 |
+| `GET /admin/api/files/download?path=` | 下载文件 |
+| `GET /admin/api/browse?path=` | 服务器磁盘目录浏览（设置页选保存路径） |
+
+安全约束：文件页只能看**当前登录账号**的命名空间，越界（`..`、绝对路径、符号链接逃逸）一律 403；
+配置端点不返回 `users` / `adminPassword` 等敏感引导字段。
 
 ## 配置
 
@@ -112,7 +155,10 @@ cargo test --workspace
 
 覆盖：Basic/Bearer 鉴权与吊销、路径越界、manifest tmp+MOVE 原子写、per-user 隔离、
 条件读 304 / 条件写 412、PROPFIND、深层 PUT、HEAD、Range、MOVE 覆盖语义、
-存量 `users.json` 兼容。
+存量 `users.json` 兼容；管理面：管理员鉴权、用户 CRUD、配置合并写回、
+存储根热切换与搬迁回滚、文件浏览器越界防护、磁盘浏览、同步日志、令牌签发/吊销。
+
+当前 **45 项全绿**（16 单元 + 11 管理面黑盒 + 16 WebDAV 黑盒 + 2 存量兼容）。
 
 ## 开机自启（Windows 常驻）
 
@@ -120,7 +166,7 @@ cargo test --workspace
 schtasks /create /tn LongwaveStation /tr "D:\station\LongwaveStation.exe --host 0.0.0.0 --root D:\station-data\webdav --users-file D:\station-data\users.json" /sc ONLOGON /rl HIGHEST
 ```
 
-Linux/NAS 用 systemd 或容器直接跑二进制；容器镜像在 S2 提供。
+Linux/NAS 用 systemd 或容器直接跑二进制（容器镜像见上）。
 
 ## 已知限制 / 后续
 
@@ -128,10 +174,11 @@ Linux/NAS 用 systemd 或容器直接跑二进制；容器镜像在 S2 提供。
 - 无配额与限速；`conflicts/` 只存不清（协议如此，清理策略属客户端侧）。
 - 开放模式（无用户）仅调试；生产务必建号 + HTTPS。
 - 服务不含 TLS（反代最省心）；公网裸 HTTP 会明文传 Basic 密码，严禁。
-- 管理 WebUI/API、打包、AI 代理 `/v1` 分别在 S2/S3。
+- AI 代理 `/v1` 在 S3；断点续传/WebPush 在 S5。
 
 ## 历史与归属
 
 - 早期 Kotlin 参照实现（RikkaSync）在 tag `kotlin-reference-s1` 中留档，
   仅用于 WebDAV 语义对拍与移植参照，不再维护。
-- 复用代码的协议归属声明（RikkaHub 为 AGPL-3.0）待 LICENSE/NOTICE 落定；见 STATION_PLAN D1。
+- 本项目以 **AGPL-3.0** 发布；复用 RikkaHub（AGPL-3.0）部分代码/实现思路，
+  归属与许可声明见 [NOTICE](NOTICE) 与 STATION_PLAN D1。

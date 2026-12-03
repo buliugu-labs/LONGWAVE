@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>长波电台 · 管理</title>
+<style>
+  :root {
+    --bg: #262624; --side: #1F1E1D; --pop: #30302E; --line: #3B3A38;
+    --fg: #DBDBD8; --dim: #93928D; --accent: #D97757; --accent-hi: #E08B6D;
+    --ok: #7BA05B; --warn: #C7A24B; --err: #C86B5C;
+  }
+  * { box-sizing: border-box; }
+  /* hidden 属性必须压过作者样式（.modal 等有 display 声明的元素靠 hidden 显隐） */
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.6 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  header { padding: 16px 24px; background: var(--side); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
+  header .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: #1F1E1D; display: grid; place-items: center; font-weight: 700; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .right { margin-left: auto; color: var(--dim); font-size: 12px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .card { background: var(--side); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+  .kv { background: var(--pop); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .kv .k { font-size: 12px; color: var(--dim); }
+  .kv .v { font-size: 15px; margin-top: 2px; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.path { white-space: normal; word-break: break-all; max-width: 420px; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  button, input, select { font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--pop); color: var(--fg); padding: 6px 10px; }
+  input:focus, button:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
+  input::placeholder { color: var(--dim); }
+  button { cursor: pointer; background: var(--accent); border-color: transparent; color: #fff; }
+  button:hover:not(:disabled) { background: var(--accent-hi); }
+  button.ghost { background: transparent; border-color: var(--line); color: var(--fg); }
+  button.ghost:hover:not(:disabled) { background: var(--pop); }
+  button.danger { background: transparent; border-color: var(--err); color: var(--err); }
+  button.danger:hover:not(:disabled) { background: var(--err); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--dim); font-size: 12px; }
+  .banner { border: 1px solid var(--warn); background: rgba(199,162,75,.10); color: var(--warn); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; }
+  .tag { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
+  .tag.admin { border-color: var(--accent); color: var(--accent); }
+  #login { max-width: 360px; margin: 12vh auto; }
+  #login .card { padding: 24px; }
+  #login input { width: 100%; margin-bottom: 10px; }
+  #login button { width: 100%; }
+  .err { color: var(--err); font-size: 12px; min-height: 18px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tabs button { background: var(--side); border: 1px solid var(--line); color: var(--dim); }
+  .tabs button.on { background: var(--accent); border-color: transparent; color: #fff; }
+  code { background: var(--pop); border-radius: 4px; padding: 1px 5px; }
+  .num { font-variant-numeric: tabular-nums; }
+  /* 服务器目录选择弹窗 */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 10; padding: 16px; }
+  .modal-card { background: var(--pop); border: 1px solid var(--line); border-radius: 10px; padding: 16px; width: min(520px, 92vw); }
+  .modal-card h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--fg); }
+  .dirlist { max-height: 48vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; background: var(--side); }
+  .dirlist .drow { padding: 7px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .dirlist .drow:last-child { border-bottom: none; }
+  .dirlist .drow:hover { background: var(--bg); }
+  .dirlist .drow.up { color: var(--accent); }
+  .dirlist .empty { padding: 12px; color: var(--dim); }
+  /* 文件页：可点击的名称 */
+  td .navlink { color: var(--accent); cursor: pointer; text-decoration: none; }
+  td .navlink:hover { text-decoration: underline; }
+  .crumb button { background: var(--side); border: 1px solid var(--line); color: var(--dim); padding: 2px 8px; font-size: 12px; }
+  .crumb button.on { color: var(--fg); border-color: var(--accent); }
+  .m200 { color: var(--ok); } .m4xx { color: var(--warn); } .m5xx { color: var(--err); }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">L</div>
+  <h1>长波电台 Longwave Station</h1>
+  <div class="right" id="hdrVer"></div>
+</header>
+
+<main>
+  <div id="login" class="card" hidden>
+    <h2>登录</h2>
+    <div class="hint" style="margin-bottom:12px">使用带 admin 标记的账号登录（建号：<code>--admin name:pass</code> 或配置文件 adminUser/adminPassword）</div>
+    <input id="lgUser" placeholder="用户名" autocomplete="username">
+    <input id="lgPass" type="password" placeholder="密码" autocomplete="current-password">
+    <div class="err" id="lgErr"></div>
+    <button id="lgBtn">登录</button>
+  </div>
+
+  <div id="app" hidden>
+    <div id="openBanner" class="banner" hidden>⚠ 当前没有任何用户（开放模式，无鉴权）。仅适合本机调试，请用 --admin 建号后重启。</div>
+    <div id="apiErr" class="banner" hidden>⚠ 接口请求失败（<span id="apiErrText"></span>）——服务器可能正在重启，页面每 10 秒自动重试。</div>
+    <div class="tabs">
+      <button id="tabStatus" class="on">状态</button>
+      <button id="tabUsers">用户</button>
+      <button id="tabTokens">终端令牌</button>
+      <button id="tabFiles">文件</button>
+      <button id="tabLogs">同步日志</button>
+      <button id="tabSettings">设置</button>
+    </div>
+
+    <div id="paneStatus">
+      <div class="card">
+        <h2>服务器</h2>
+        <div class="grid" id="statusGrid"></div>
+      </div>
+      <div class="card">
+        <h2>存储概览</h2>
+        <div class="grid" id="storageGrid"></div>
+      </div>
+    </div>
+
+    <div id="paneUsers" hidden>
+      <div class="card">
+        <h2>用户</h2>
+        <table>
+          <thead><tr><th>用户名</th><th>角色</th><th>对象数</th><th>占用</th><th>创建时间</th><th></th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+        <div class="row" style="margin-top:12px">
+          <input id="nuName" placeholder="新用户名" style="width:160px">
+          <input id="nuPass" type="password" placeholder="密码(≥6位)" style="width:160px">
+          <label class="hint"><input type="checkbox" id="nuAdmin"> 管理员</label>
+          <button id="nuBtn">添加 / 重置密码</button>
+          <span class="err" id="nuErr"></span>
+        </div>
+        <div class="hint" style="margin-top:8px">同名提交即重置密码；删号保留数据目录（webdav-data/&lt;user&gt;/）。</div>
+      </div>
+    </div>
+
+    <div id="paneTokens" hidden>
+      <div class="card">
+        <h2>终端令牌（Bearer）</h2>
+        <table>
+          <thead><tr><th>用户</th><th>标签</th><th>创建时间</th><th>最近使用</th><th></th></tr></thead>
+          <tbody id="tokensBody"></tbody>
+        </table>
+        <div class="row" style="margin-top:12px">
+          <input id="tkUser" placeholder="用户名" style="width:160px">
+          <input id="tkLabel" placeholder="标签（如 桌面端）" style="width:180px">
+          <button id="tkBtn">签发令牌</button>
+          <span class="err" id="tkErr"></span>
+        </div>
+        <div id="tkOut" class="banner" hidden style="margin-top:12px;border-color:var(--ok);color:var(--ok);background:rgba(123,160,91,.10)">
+          <div>令牌明文（<b>只显示这一次</b>，请立即复制保存）：</div>
+          <div class="row" style="margin-top:6px">
+            <code id="tkPlain" style="flex:1;word-break:break-all"></code>
+            <button class="ghost" id="tkCopy">复制</button>
+          </div>
+        </div>
+        <div class="hint" style="margin-top:8px">终端用 <code>Authorization: Bearer &lt;token&gt;</code> 访问 <code>/dav</code>。服务端只存 sha256，可随时吊销；删除用户会连带吊销其令牌。</div>
+      </div>
+    </div>
+
+    <div id="paneFiles" hidden>
+      <div class="card">
+        <h2>我的同步数据（当前登录账号） <button class="ghost" id="flRefresh">刷新</button></h2>
+        <div class="row crumb" id="flCrumb" style="margin-bottom:10px"></div>
+        <table>
+          <thead><tr><th>名称</th><th>大小</th><th>修改时间</th></tr></thead>
+          <tbody id="filesBody"></tbody>
+        </table>
+        <div class="hint" id="flHint" style="margin-top:8px"></div>
+      </div>
+    </div>
+
+    <div id="paneLogs" hidden>
+      <div class="card">
+        <h2>最近写操作 <button class="ghost" id="logRefresh">刷新</button></h2>
+        <table>
+          <thead><tr><th>时间</th><th>用户</th><th>方法</th><th>路径</th><th>状态</th><th>大小</th></tr></thead>
+          <tbody id="logsBody"></tbody>
+        </table>
+        <div class="hint" style="margin-top:8px">内存环形缓冲最近 500 条；配置 logFile 后落盘 JSONL 可审计。</div>
+      </div>
+    </div>
+
+    <div id="paneSettings" hidden>
+      <div class="card">
+        <h2>终端接入地址（终端 → 设置 → 备份 → WebDAV）</h2>
+        <table>
+          <thead><tr><th>URL（后接挂载点，见下方）</th><th></th></tr></thead>
+          <tbody id="connBody"></tbody>
+        </table>
+        <div class="hint" style="margin-top:8px">手机/其他电脑填局域网 IP 或域名（带 <code>[]</code> 的是 IPv6 地址），<b>不要填 127.0.0.1 / [::1]</b>（那是服务器自己）。若挂载点非 <code>/dav</code>，以实际挂载点为准。</div>
+      </div>
+      <div class="card">
+        <h2>服务器设置（<b>数据根目录</b>保存即生效；其余改完需重启）</h2>
+        <div class="row" style="margin-bottom:10px">
+          <label class="hint">监听地址 <input id="stHost" style="width:140px"></label>
+          <label class="hint">端口 <input id="stPort" style="width:80px" type="number"></label>
+          <label class="hint">WebDAV 挂载 <input id="stMount" style="width:100px"></label>
+          <label class="hint">管理端挂载 <input id="stAdminMount" style="width:100px"></label>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <label class="hint" style="flex:1">数据根目录（保存路径，可改） <input id="stRoot" style="width:280px"></label>
+          <button id="dirPick" class="ghost">浏览服务器目录…</button>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <label class="hint">用户文件 <input id="stUsersFile" style="width:180px"></label>
+          <label class="hint">令牌文件 <input id="stTokensFile" style="width:180px"></label>
+          <label class="hint">日志文件（空=仅内存） <input id="stLogFile" style="width:180px"></label>
+        </div>
+        <div class="row">
+          <button id="stSave">保存</button>
+          <span class="hint" id="stMsg"></span>
+        </div>
+        <div class="hint" style="margin-top:8px">监听地址建议 <code>::</code>（双栈：同时监听所有网卡的 IPv4 + IPv6）；也可填 <code>0.0.0.0</code>（仅 IPv4）或某个具体地址。填 <code>127.0.0.1</code> / <code>::1</code> 只有服务器自己能连。公网部署务必套 HTTPS 反代。</div>
+        <div class="hint" style="margin-top:6px">改<b>数据根目录</b>会立即切换并把所有用户数据搬到新路径（同盘瞬移、跨盘复制，搬完才生效；目标目录必须为空，失败自动回滚不丢数据）。建议搬迁前暂停各端同步。</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="dirModal" class="modal" hidden>
+  <div class="modal-card">
+    <h2>选择服务器上的文件夹</h2>
+    <div class="hint" id="dirPath"></div>
+    <div id="dirList" class="dirlist"></div>
+    <div class="row" style="margin-top:12px">
+      <span class="hint" style="flex:1">将选中你正在浏览的目录本身</span>
+      <button id="dirOk">使用此文件夹</button>
+      <button id="dirCancel" class="ghost">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const BASE = location.pathname.replace(/\/+$/, ''); // 管理挂载点，如 /admin
+  const AUTH_KEY = 'lw-auth';
+  let auth = sessionStorage.getItem(AUTH_KEY) || '';
+  const $ = (id) => document.getElementById(id);
+
+  function showLogin() {
+    $('login').hidden = false; $('app').hidden = true;
+    sessionStorage.removeItem(AUTH_KEY); auth = '';
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  function showApp() {
+    $('login').hidden = true; $('app').hidden = false;
+    refreshAll();
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(refreshActive, 10000);
+  }
+
+  async function api(path, opts = {}) {
+    opts.headers = Object.assign({ 'Authorization': 'Basic ' + auth }, opts.headers || {});
+    const res = await fetch(BASE + '/api' + path, opts);
+    if (res.status === 401) { showLogin(); throw new Error('unauthorized'); }
+    return res;
+  }
+
+  // 网络容错：服务器重启等瞬时失败时给出可见错误并由自动重试自愈
+  function apiFail(e) {
+    if (e && e.message === 'unauthorized') return;
+    $('apiErrText').textContent = (e && e.message) || 'network error';
+    $('apiErr').hidden = false;
+  }
+  const apiOk = () => { $('apiErr').hidden = true; };
+
+  // ---- formatters ----
+  const fmtBytes = (n) => {
+    if (n < 1024) return n + ' B';
+    const u = ['KB', 'MB', 'GB', 'TB']; let i = -1; let v = n;
+    do { v /= 1024; i++; } while (v >= 1024 && i < u.length - 1);
+    return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[i];
+  };
+  const fmtTime = (ts) => ts ? new Date(ts).toLocaleString('zh-CN', { hour12: false }) : '—';
+  const fmtUptime = (s) => {
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return (d ? d + '天' : '') + (h || d ? h + '时' : '') + m + '分';
+  };
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---- status ----
+  async function loadStatus() {
+    const s = await (await api('/status')).json();
+    $('hdrVer').textContent = 'v' + s.version;
+    $('openBanner').hidden = !s.openAccess;
+    $('statusGrid').innerHTML = [
+      ['版本', s.version], ['监听', s.host + ':' + s.port], ['WebDAV', s.mount],
+      ['管理端', BASE + '/'], ['运行时长', fmtUptime(s.uptimeSeconds)],
+    ].map(([k, v]) => `<div class="kv"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+    $('storageGrid').innerHTML = [
+      ['存储根', s.root], ['用户隔离', s.perUserIsolation ? '启用（每用户独立命名空间）' : '未启用（开放模式）'],
+      ['用户数', s.userCount], ['终端令牌', s.tokenCount],
+      ['对象总数', s.totalObjects], ['总占用', fmtBytes(s.totalBytes)],
+      ['日志文件', s.logFile || '（仅内存）'],
+    ].map(([k, v]) => `<div class="kv"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+    apiOk();
+  }
+
+  // ---- users ----
+  async function loadUsers() {
+    const users = await (await api('/users')).json();
+    $('usersBody').innerHTML = users.map(u => `<tr>
+      <td>${esc(u.name)}</td>
+      <td>${u.admin ? '<span class="tag admin">admin</span>' : '<span class="tag">user</span>'}</td>
+      <td class="num">${u.objects}</td>
+      <td class="num">${fmtBytes(u.bytes)}</td>
+      <td class="num">${fmtTime(u.createdAt)}</td>
+      <td><button class="danger" data-del="${esc(u.name)}">删除</button></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="hint">暂无用户</td></tr>';
+    apiOk();
+    $('usersBody').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('确认删除用户 ' + b.dataset.del + ' ？（数据目录会保留）')) return;
+      const res = await api('/users/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+      if (!res.ok) { $('nuErr').textContent = (await res.json()).message || '删除失败'; return; }
+      loadUsers();
+    });
+  }
+
+  // ---- terminal tokens ----
+  async function loadTokens() {
+    const tokens = await (await api('/tokens')).json();
+    $('tokensBody').innerHTML = tokens.map(t => `<tr>
+      <td>${esc(t.user)}</td>
+      <td>${esc(t.label)}</td>
+      <td class="num">${fmtTime(t.createdAt)}</td>
+      <td class="num">${fmtTime(t.lastUsedAt)}</td>
+      <td><button class="danger" data-revoke="${esc(t.id)}">吊销</button></td>
+    </tr>`).join('') || '<tr><td colspan="5" class="hint">尚未签发令牌</td></tr>';
+    apiOk();
+    $('tokensBody').querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
+      if (!confirm('确认吊销该令牌？使用它的终端会立即失去访问权限。')) return;
+      const res = await api('/tokens/' + encodeURIComponent(b.dataset.revoke), { method: 'DELETE' });
+      if (!res.ok) { $('tkErr').textContent = (await res.json()).message || '吊销失败'; return; }
+      loadTokens();
+    });
+  }
+
+  // ---- logs ----
+  async function loadLogs() {
+    const { entries } = await (await api('/logs?limit=200')).json();
+    $('logsBody').innerHTML = entries.map(e => `<tr>
+      <td class="num">${fmtTime(e.ts)}</td>
+      <td>${esc(e.user)}</td>
+      <td><span class="tag">${e.method}</span></td>
+      <td class="path">${esc(e.path)}</td>
+      <td class="num ${e.status < 300 ? 'm200' : e.status < 500 ? 'm4xx' : 'm5xx'}">${e.status}</td>
+      <td class="num">${e.bytes ? fmtBytes(e.bytes) : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="hint">尚无写操作</td></tr>';
+    apiOk();
+  }
+
+  // ---- 文件浏览器（当前登录账号的 WebDAV 命名空间） ----
+  let filesCur = '';
+  async function loadFiles() {
+    const d = await (await api('/files?path=' + encodeURIComponent(filesCur))).json();
+    let acc = '';
+    const crumbs = ['<button data-cd="">根目录</button>'];
+    (filesCur ? filesCur.split('/') : []).forEach(p => {
+      acc = acc ? acc + '/' + p : p;
+      crumbs.push(`<span style="color:var(--dim)">/</span><button data-cd="${esc(acc)}">${esc(p)}</button>`);
+    });
+    $('flCrumb').innerHTML = crumbs.join(' ');
+    $('flCrumb').querySelectorAll('[data-cd]').forEach(b => b.onclick = () => { filesCur = b.dataset.cd; loadFiles().catch(apiFail); });
+    $('filesBody').innerHTML = d.entries.map(e => `<tr>
+      <td>${e.dir
+        ? `<span class="navlink" data-cd2="${esc(e.path)}">📁 ${esc(e.name)}</span>`
+        : `<span class="navlink" data-dl="${esc(e.path)}">📄 ${esc(e.name)}</span>`}</td>
+      <td class="num">${e.dir ? '-' : fmtBytes(e.size)}</td>
+      <td class="num">${fmtTime(e.mtime)}</td>
+    </tr>`).join('') || '<tr><td colspan="3" class="hint">该账号下暂无已同步的数据</td></tr>';
+    $('filesBody').querySelectorAll('[data-cd2]').forEach(s => s.onclick = () => { filesCur = s.dataset.cd2; loadFiles().catch(apiFail); });
+    $('filesBody').querySelectorAll('[data-dl]').forEach(s => s.onclick = () => downloadFile(s.dataset.dl, s.textContent.replace(/^📄\s*/, '').trim()));
+    $('flHint').textContent = d.truncated ? '目录过大，仅显示前 1000 项' : '';
+    apiOk();
+  }
+  async function downloadFile(rel, name) {
+    const res = await api('/files/download?path=' + encodeURIComponent(rel));
+    if (!res.ok) { $('flHint').textContent = '下载失败（HTTP ' + res.status + '）'; return; }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name.replace(/[\\/:*?"<>|]/g, '_');
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // ---- 服务器目录选择弹窗 ----
+  let dirCur = null;
+  async function browseDir(path) {
+    const d = await (await api('/browse' + (path ? '?path=' + encodeURIComponent(path) : ''))).json();
+    dirCur = d.path;
+    $('dirPath').textContent = d.path || '（磁盘列表 — 请进入一个磁盘）';
+    const rows = [];
+    if (d.path) rows.push('<div class="drow up" id="dirUp">⬆ 上一级</div>');
+    d.entries.forEach(e => rows.push(`<div class="drow" data-go="${esc(e.path)}">📁 ${esc(e.name)}</div>`));
+    if (d.truncated) rows.push('<div class="drow" style="cursor:default;color:var(--dim)">子目录过多，仅显示前 300 个</div>');
+    $('dirList').innerHTML = rows.join('') || '<div class="empty">无子目录</div>';
+    const up = $('dirUp');
+    if (up) up.onclick = () => browseDir(d.parent);
+    $('dirList').querySelectorAll('[data-go]').forEach(r => r.onclick = () => browseDir(r.dataset.go));
+    $('dirOk').disabled = !d.path;
+    apiOk();
+  }
+  $('dirPick').onclick = () => { $('dirModal').hidden = false; browseDir(null).catch(apiFail); };
+  $('dirCancel').onclick = () => { $('dirModal').hidden = true; };
+  $('dirOk').onclick = () => { if (dirCur) $('stRoot').value = dirCur; $('dirModal').hidden = true; };
+  $('dirModal').addEventListener('click', e => { if (e.target === $('dirModal')) $('dirModal').hidden = true; });
+  $('dirModal').addEventListener('keydown', e => { if (e.key === 'Escape') $('dirModal').hidden = true; });
+
+  function refreshAll() {
+    loadStatus().catch(apiFail);
+    loadUsers().catch(apiFail);
+    loadTokens().catch(apiFail);
+    loadFiles().catch(apiFail);
+    loadLogs().catch(apiFail);
+  }
+
+  // full=false 时只刷新接入地址清单（轮询用，不能覆盖用户正在编辑的表单）
+  async function loadSettings(full = true) {
+    const st = await (await api('/status')).json();
+    $('connBody').innerHTML = (st.lanUrls || []).map(u => `<tr>
+      <td><code>${esc(u)}</code></td>
+      <td><button class="ghost" data-copy="${esc(u)}">复制</button></td>
+    </tr>`).join('') || '<tr><td class="hint">未发现可用地址</td></tr>';
+    $('connBody').querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '已复制'; setTimeout(() => b.textContent = '复制', 1200); }
+      catch { b.textContent = '复制失败'; }
+    });
+    if (full) {
+      const cf = await (await api('/config')).json();
+      $('stHost').value = cf.host; $('stPort').value = cf.port; $('stMount').value = cf.mount;
+      $('stAdminMount').value = cf.adminMount; $('stRoot').value = cf.root;
+      $('stUsersFile').value = cf.usersFile; $('stTokensFile').value = cf.tokensFile;
+      $('stLogFile').value = cf.logFile;
+      $('stMsg').textContent = '';
+    }
+    apiOk();
+  }
+
+  $('stSave').onclick = async () => {
+    $('stMsg').textContent = '';
+    const body = JSON.stringify({
+      host: $('stHost').value.trim(), port: Number($('stPort').value),
+      mount: $('stMount').value.trim(), adminMount: $('stAdminMount').value.trim(),
+      root: $('stRoot').value.trim(), usersFile: $('stUsersFile').value.trim(),
+      tokensFile: $('stTokensFile').value.trim(), logFile: $('stLogFile').value.trim(),
+    });
+    const res = await api('/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) { $('stMsg').textContent = '❌ ' + ((await res.json()).message || '保存失败'); return; }
+    const r = await res.json();
+    let msg = '✅ 已写入 ' + r.configPath;
+    if (r.rootChanged) msg += `；保存路径已切换并搬迁数据（原 ${r.oldRoot}，即时生效）`;
+    msg += r.restartRequired ? '；其余改动重启服务后生效' : '';
+    $('stMsg').textContent = msg;
+    if (r.rootChanged) loadSettings().catch(apiFail);
+  };
+
+  // ---- tabs ----
+  const tabs = { tabStatus: 'paneStatus', tabUsers: 'paneUsers', tabTokens: 'paneTokens', tabFiles: 'paneFiles', tabLogs: 'paneLogs', tabSettings: 'paneSettings' };
+  Object.keys(tabs).forEach(id => $(id).onclick = () => {
+    Object.keys(tabs).forEach(k => { $(k).classList.toggle('on', k === id); $(tabs[k]).hidden = k !== id; });
+    if (id === 'tabSettings') loadSettings().catch(apiFail);
+    if (id === 'tabFiles') loadFiles().catch(apiFail);
+    if (id === 'tabTokens') loadTokens().catch(apiFail);
+  });
+
+  // 当前可见页每 10s 自动刷新
+  function refreshActive() {
+    if ($('app').hidden) return;
+    const cur = Object.keys(tabs).find(k => $(k).classList.contains('on')) || 'tabStatus';
+    const f = cur === 'tabUsers' ? loadUsers : cur === 'tabTokens' ? loadTokens : cur === 'tabFiles' ? loadFiles : cur === 'tabLogs' ? loadLogs : cur === 'tabSettings' ? () => loadSettings(false) : loadStatus;
+    f().catch(apiFail);
+  }
+  let pollTimer = null;
+
+  // ---- login ----
+  async function tryLogin(user, pass) {
+    const token = btoa(unescape(encodeURIComponent(user + ':' + pass)));
+    const res = await fetch(BASE + '/api/status', { headers: { 'Authorization': 'Basic ' + token } });
+    if (res.status === 401) return false;
+    auth = token; sessionStorage.setItem(AUTH_KEY, token);
+    return true;
+  }
+  $('lgBtn').onclick = async () => {
+    $('lgErr').textContent = '';
+    if (await tryLogin($('lgUser').value, $('lgPass').value)) showApp();
+    else $('lgErr').textContent = '用户名或密码错误（或该账号无管理员权限）';
+  };
+  $('lgPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('lgBtn').click(); });
+
+  // ---- create/reset user ----
+  $('nuBtn').onclick = async () => {
+    $('nuErr').textContent = '';
+    const body = JSON.stringify({ name: $('nuName').value.trim(), password: $('nuPass').value, admin: $('nuAdmin').checked });
+    const res = await api('/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) { $('nuErr').textContent = (await res.json()).message || '失败'; return; }
+    $('nuName').value = ''; $('nuPass').value = ''; $('nuAdmin').checked = false;
+    loadUsers();
+  };
+
+  // ---- issue token ----
+  $('tkBtn').onclick = async () => {
+    $('tkErr').textContent = ''; $('tkOut').hidden = true;
+    const body = JSON.stringify({ user: $('tkUser').value.trim(), label: $('tkLabel').value.trim() });
+    const res = await api('/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) { $('tkErr').textContent = (await res.json()).message || '签发失败'; return; }
+    const r = await res.json();
+    $('tkPlain').textContent = r.token;
+    $('tkOut').hidden = false;
+    $('tkUser').value = ''; $('tkLabel').value = '';
+    loadTokens();
+  };
+  $('tkCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('tkPlain').textContent); $('tkCopy').textContent = '已复制'; setTimeout(() => $('tkCopy').textContent = '复制', 1200); }
+    catch { $('tkCopy').textContent = '复制失败'; }
+  };
+
+  $('logRefresh').onclick = () => loadLogs().catch(apiFail);
+  $('flRefresh').onclick = () => loadFiles().catch(apiFail);
+
+  // ---- boot ----
+  if (auth) {
+    const [u, p] = authDecode(auth);
+    tryLogin(u, p).then(ok => ok ? showApp() : showLogin());
+  } else showLogin();
+  function authDecode(t) { return decodeURIComponent(escape(atob(t))).split(':'); }
+})();
+</script>
+</body>
+</html>

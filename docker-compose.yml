@@ -1,0 +1,15 @@
+# 长波电台（Longwave Station）容器部署参考。
+# 公网部署请在容器前加 Caddy/nginx 反代并启用 HTTPS（服务本身不含 TLS）。
+services:
+  station:
+    build: .
+    image: longwave-station:latest
+    container_name: longwave-station
+    restart: unless-stopped
+    ports:
+      # 只绑本机时用 "127.0.0.1:19080:19080"，公网入口交给反代
+      - "19080:19080"
+    volumes:
+      - ./station-data:/data
+    environment:
+      RUST_LOG: info

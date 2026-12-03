@@ -75,6 +75,9 @@ impl StationConfig {
         if mount.is_empty() {
             anyhow::bail!("mount must be non-empty (e.g. /dav)");
         }
+        if self.normalized_admin_mount().is_empty() {
+            anyhow::bail!("adminMount must be non-empty (e.g. /admin)");
+        }
         if mount == self.normalized_admin_mount() {
             anyhow::bail!("adminMount must differ from mount");
         }

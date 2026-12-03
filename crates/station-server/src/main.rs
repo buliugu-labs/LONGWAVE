@@ -7,6 +7,7 @@ use clap::Parser;
 use socket2::{Domain, Protocol, Socket, Type};
 
 use station_server::access_log::SyncAccessLog;
+use station_server::admin::AdminService;
 use station_server::config::{StationConfig, normalize_mount};
 use station_server::dav::DavService;
 use station_server::storage::StorageRoot;
@@ -130,7 +131,7 @@ fn make_listener(host: &str, port: u16) -> anyhow::Result<std::net::TcpListener>
     Ok(socket.into())
 }
 
-fn bootstrap(cfg: &StationConfig) -> anyhow::Result<AppState> {
+fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState> {
     std::fs::create_dir_all(&cfg.root)?;
 
     let store = Arc::new(UserStore::load(&cfg.users_file)?);
@@ -161,6 +162,14 @@ fn bootstrap(cfg: &StationConfig) -> anyhow::Result<AppState> {
     let dav = Arc::new(DavService::new(
         cfg.normalized_mount(),
         store.clone(),
+        tokens.clone(),
+        access_log.clone(),
+        storage.clone(),
+    ));
+    let admin = Arc::new(AdminService::new(
+        config_path,
+        cfg,
+        store.clone(),
         tokens,
         access_log,
         storage,
@@ -176,8 +185,14 @@ fn bootstrap(cfg: &StationConfig) -> anyhow::Result<AppState> {
             "no users configured; use --admin name:pass or station.json adminUser/adminPassword"
         );
     }
+    for url in station_server::admin::lan_urls(&cfg.host, cfg.port, &cfg.normalized_mount()) {
+        tracing::info!("terminal  : {url}");
+    }
 
-    Ok(AppState { dav })
+    Ok(AppState {
+        dav,
+        admin: Some(admin),
+    })
 }
 
 fn describe_users(store: &UserStore) -> String {
@@ -208,11 +223,12 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = Cli::parse();
-    let mut cfg = StationConfig::load(&cli.config)?;
+    let config_path = cli.config.clone();
+    let mut cfg = StationConfig::load(&config_path)?;
     cli.apply(&mut cfg)?;
     cfg.validate()?;
 
-    let state = bootstrap(&cfg)?;
+    let state = bootstrap(&cfg, &config_path)?;
 
     let (listener, actual_host) = match make_listener(&cfg.host, cfg.port) {
         Ok(l) => (l, cfg.host.clone()),

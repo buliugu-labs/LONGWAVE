@@ -1,0 +1,14 @@
+长波电台（Longwave Station）
+Copyright (C) 2026 Longwave contributors
+
+本程序是自由软件：你可以根据自由软件基金会发布的 GNU Affero 通用公共许可证
+（GNU Affero General Public License）第 3 版或（由你选择）任何更新版本的条件
+重新发布和/或修改它。完整许可证文本见仓库根目录 LICENSE 文件。
+
+本程序基于 RikkaHub 的部分实现思路与代码：
+  RikkaHub — https://github.com/rikkahub/rikkahub
+  Copyright (C) RikkaHub contributors
+  以 GNU AGPL-3.0 授权。
+
+长波与 RikkaHub 无隶属关系，也不承诺与其客户端 drop-in 兼容；复用部分遵循
+AGPL-3.0 的署名与开源义务（详见 STATION_PLAN.md D1）。

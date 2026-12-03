@@ -12,8 +12,9 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine as _;
 use http_body_util::BodyExt;
+use station_server::AppState;
 use station_server::access_log::SyncAccessLog;
-use station_server::dav::{AppState, DavService};
+use station_server::dav::DavService;
 use station_server::storage::StorageRoot;
 use station_server::tokens::TokenStore;
 use station_server::users::UserStore;
@@ -68,7 +69,7 @@ impl Harness {
 
         Self {
             _dir: dir,
-            router: station_server::app(AppState { dav }),
+            router: station_server::app(AppState { dav, admin: None }),
             root,
             users: store,
             tokens,

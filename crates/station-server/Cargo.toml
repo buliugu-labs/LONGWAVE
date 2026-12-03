@@ -19,8 +19,10 @@ base64 = "0.22"
 bcrypt = "0.17"
 clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
+getrandom = "0.3"
 hex = "0.4"
 httpdate = "1"
+if-addrs = "0.13"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

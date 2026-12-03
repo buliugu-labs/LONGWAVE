@@ -31,6 +31,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::io::ReaderStream;
 
+use crate::AppState;
 use crate::access_log::{LogEntry, SyncAccessLog};
 use crate::storage::StorageRoot;
 use crate::tokens::TokenStore;
@@ -58,11 +59,6 @@ pub struct DavService {
     tokens: Arc<TokenStore>,
     log: Arc<SyncAccessLog>,
     storage: Arc<StorageRoot>,
-}
-
-#[derive(Clone)]
-pub struct AppState {
-    pub dav: Arc<DavService>,
 }
 
 struct Principal {
