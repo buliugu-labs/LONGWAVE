@@ -3,6 +3,7 @@ FROM rust:1-slim AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY vendor ./vendor
 RUN cargo build --release --locked
 
 # ---- runtime stage ----
@@ -22,4 +23,6 @@ ENTRYPOINT ["LongwaveStation", \
   "--root", "/data/webdav-data", \
   "--users-file", "/data/users.json", \
   "--tokens-file", "/data/tokens.json", \
+  "--providers-file", "/data/providers.json", \
+  "--provider-secrets-file", "/data/provider-secrets.json", \
   "--log-file", "/data/access.log"]

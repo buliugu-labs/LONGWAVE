@@ -12,3 +12,7 @@ Copyright (C) 2026 Longwave contributors
 
 长波与 RikkaHub 无隶属关系，也不承诺与其客户端 drop-in 兼容；复用部分遵循
 AGPL-3.0 的署名与开源义务（详见 STATION_PLAN.md D1）。
+
+本程序包含长波 AI 引擎（lw-ai）的 MIT 许可快照（`vendor/lw-ai/`）：
+  Copyright (c) RikkaHub contributors
+  MIT 许可文本见 `vendor/lw-ai/LICENSE`。MIT 与 AGPL-3.0 兼容。

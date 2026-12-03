@@ -8,8 +8,10 @@ use socket2::{Domain, Protocol, Socket, Type};
 
 use station_server::access_log::SyncAccessLog;
 use station_server::admin::AdminService;
+use station_server::ai::V1Service;
 use station_server::config::{StationConfig, normalize_mount};
 use station_server::dav::DavService;
+use station_server::providers::ProviderStore;
 use station_server::storage::StorageRoot;
 use station_server::tokens::TokenStore;
 use station_server::users::UserStore;
@@ -35,6 +37,10 @@ struct Cli {
     users_file: Option<String>,
     #[arg(long = "tokens-file")]
     tokens_file: Option<String>,
+    #[arg(long = "providers-file")]
+    providers_file: Option<String>,
+    #[arg(long = "provider-secrets-file")]
+    provider_secrets_file: Option<String>,
     #[arg(long = "log-file")]
     log_file: Option<String>,
     /// 引导管理员 name:pass（可重复，幂等）
@@ -70,6 +76,12 @@ impl Cli {
         }
         if let Some(v) = self.tokens_file.take() {
             cfg.tokens_file = v;
+        }
+        if let Some(v) = self.providers_file.take() {
+            cfg.providers_file = v;
+        }
+        if let Some(v) = self.provider_secrets_file.take() {
+            cfg.provider_secrets_file = v;
         }
         if let Some(v) = self.log_file.take() {
             cfg.log_file = v;
@@ -159,6 +171,14 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
 
     let access_log = Arc::new(SyncAccessLog::new(&cfg.log_file));
     let storage = Arc::new(StorageRoot::new(&cfg.root));
+    let ai = Arc::new(V1Service::new(
+        Arc::new(ProviderStore::load(
+            &cfg.providers_file,
+            &cfg.provider_secrets_file,
+        )?),
+        store.clone(),
+        tokens.clone(),
+    ));
     let dav = Arc::new(DavService::new(
         cfg.normalized_mount(),
         store.clone(),
@@ -179,6 +199,7 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     tracing::info!("root      : {}", cfg.root);
     tracing::info!("mount     : {}", cfg.normalized_mount());
     tracing::info!("admin     : {}", cfg.normalized_admin_mount());
+    tracing::info!("ai        : /v1 (providers: {})", cfg.providers_file);
     tracing::info!("users     : {}", describe_users(&store));
     if store.is_empty() {
         tracing::warn!(
@@ -192,6 +213,7 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     Ok(AppState {
         dav,
         admin: Some(admin),
+        ai: Some(ai),
     })
 }
 

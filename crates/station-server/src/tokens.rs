@@ -54,7 +54,7 @@ impl TokenStore {
         let file = path.as_ref().to_path_buf();
         let mut tokens = BTreeMap::new();
         if file.is_file() {
-            let text = std::fs::read_to_string(&file)?;
+            let text = crate::users::read_json_text(&file)?;
             let text = text.trim();
             if !text.is_empty() {
                 let data: TokensFileData = serde_json::from_str(text).map_err(|e| {

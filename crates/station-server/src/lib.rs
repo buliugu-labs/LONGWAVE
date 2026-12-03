@@ -9,8 +9,10 @@
 
 pub mod access_log;
 pub mod admin;
+pub mod ai;
 pub mod config;
 pub mod dav;
+pub mod providers;
 pub mod storage;
 pub mod tokens;
 pub mod users;
@@ -21,6 +23,7 @@ use axum::Router;
 use axum::routing::{any, get};
 
 pub use admin::AdminService;
+pub use ai::V1Service;
 pub use dav::DavService;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -30,6 +33,8 @@ pub struct AppState {
     pub dav: Arc<DavService>,
     /// 管理面；单元/协议测试可省略（只挂 `/dav`）。
     pub admin: Option<Arc<AdminService>>,
+    /// AI 代理；协议测试可省略（只挂 `/dav` + `/admin`）。
+    pub ai: Option<Arc<V1Service>>,
 }
 
 async fn healthz() -> String {
@@ -56,6 +61,13 @@ pub fn app(state: AppState) -> Router {
             .route(&admin_mount, any(AdminService::redirect))
             .route(&format!("{admin_mount}/"), any(admin::handle))
             .route(&format!("{admin_mount}/{{*path}}"), any(admin::handle));
+    }
+
+    if state.ai.is_some() {
+        router = router
+            .route("/v1", any(ai::handle))
+            .route("/v1/", any(ai::handle))
+            .route("/v1/{*path}", any(ai::handle));
     }
 
     router.with_state(state)

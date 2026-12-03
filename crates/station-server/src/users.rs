@@ -50,7 +50,7 @@ impl UserStore {
         let file = path.as_ref().to_path_buf();
         let mut users = BTreeMap::new();
         if file.is_file() {
-            let text = std::fs::read_to_string(&file)?;
+            let text = read_json_text(&file)?;
             let text = text.trim();
             if !text.is_empty() {
                 let data: UsersFileData = serde_json::from_str(text).map_err(|e| {
@@ -199,9 +199,33 @@ pub fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// 读取 JSON 文本并去掉可能存在的 UTF-8 BOM（Windows 记事本/部分 PowerShell
+/// 写出的文件会带 BOM，serde_json 会报 "expected value at line 1 column 1"）。
+pub fn read_json_text(path: &Path) -> anyhow::Result<String> {
+    let text = std::fs::read_to_string(path)?;
+    Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
+}
+
 /// tmp 写入后替换目标；Windows 上 rename 不能覆盖已存在文件，故先删后 rename，
 /// 失败再降级 copy + remove（与 Kotlin 参照实现一致）。
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    atomic_write_mode(path, bytes, None)
+}
+
+/// 敏感文件（AI key 等）用：Unix 上 tmp 与最终文件都设 0600。
+/// Windows 没有等价 mode，权限由 NTFS ACL 决定（默认继承目录 ACL）。
+pub fn atomic_write_private(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    {
+        atomic_write_mode(path, bytes, Some(0o600))
+    }
+    #[cfg(not(unix))]
+    {
+        atomic_write_mode(path, bytes, None)
+    }
+}
+
+fn atomic_write_mode(path: &Path, bytes: &[u8], mode: Option<u32>) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
@@ -213,8 +237,23 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
             .and_then(|n| n.to_str())
             .unwrap_or("station")
     ));
+    // 私密文件：清掉可能残留的 tmp，确保随后的 create 以 0600 生效
+    // （OpenOptions::mode 只在新建时应用）。
+    #[cfg(unix)]
+    if mode.is_some() {
+        let _ = std::fs::remove_file(&tmp);
+    }
     {
-        let mut f = std::fs::File::create(&tmp)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(mode);
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+        let mut f = options.open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
     }
@@ -224,6 +263,11 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     if std::fs::rename(&tmp, path).is_err() {
         std::fs::copy(&tmp, path)?;
         let _ = std::fs::remove_file(&tmp);
+    }
+    #[cfg(unix)]
+    if let Some(mode) = mode {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))?;
     }
     Ok(())
 }

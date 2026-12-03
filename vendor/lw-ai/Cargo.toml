@@ -1,0 +1,33 @@
+[package]
+name = "lw-ai"
+version = "0.1.0-beta"
+edition = "2021"
+license = "MIT"
+description = "Longwave AI engine (vendored snapshot of rikkahub_windows/longwave/crates/lw-ai)"
+
+# 这是 lw-ai 的只读快照，用于让 station 在没有姊妹仓库时也能构建/CI。
+# 本地升级请运行 `scripts/sync-lw-ai.ps1`，不要直接改本目录源码。
+# 依赖版本需与原 workspace 保持一致，否则行为可能漂移。
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+futures = "0.3"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = [
+    "rustls-tls",
+    "json",
+    "stream",
+    "gzip",
+    "http2",
+] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order：Value 走 IndexMap，透传 blob 的键序不被 BTreeMap 重排。
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }

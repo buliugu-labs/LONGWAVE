@@ -203,6 +203,10 @@
           <label class="hint">令牌文件 <input id="stTokensFile" style="width:180px"></label>
           <label class="hint">日志文件（空=仅内存） <input id="stLogFile" style="width:180px"></label>
         </div>
+        <div class="row" style="margin-bottom:10px">
+          <label class="hint">AI provider 文件 <input id="stProvidersFile" style="width:180px"></label>
+          <label class="hint">AI key 文件（Unix 0600） <input id="stProviderSecretsFile" style="width:180px"></label>
+        </div>
         <div class="row">
           <button id="stSave">保存</button>
           <span class="hint" id="stMsg"></span>
@@ -428,6 +432,7 @@
       $('stHost').value = cf.host; $('stPort').value = cf.port; $('stMount').value = cf.mount;
       $('stAdminMount').value = cf.adminMount; $('stRoot').value = cf.root;
       $('stUsersFile').value = cf.usersFile; $('stTokensFile').value = cf.tokensFile;
+      $('stProvidersFile').value = cf.providersFile; $('stProviderSecretsFile').value = cf.providerSecretsFile;
       $('stLogFile').value = cf.logFile;
       $('stMsg').textContent = '';
     }
@@ -441,6 +446,8 @@
       mount: $('stMount').value.trim(), adminMount: $('stAdminMount').value.trim(),
       root: $('stRoot').value.trim(), usersFile: $('stUsersFile').value.trim(),
       tokensFile: $('stTokensFile').value.trim(), logFile: $('stLogFile').value.trim(),
+      providersFile: $('stProvidersFile').value.trim(),
+      providerSecretsFile: $('stProviderSecretsFile').value.trim(),
     });
     const res = await api('/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
     if (!res.ok) { $('stMsg').textContent = '❌ ' + ((await res.json()).message || '保存失败'); return; }

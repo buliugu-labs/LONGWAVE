@@ -69,7 +69,11 @@ impl Harness {
 
         Self {
             _dir: dir,
-            router: station_server::app(AppState { dav, admin: None }),
+            router: station_server::app(AppState {
+                dav,
+                admin: None,
+                ai: None,
+            }),
             root,
             users: store,
             tokens,

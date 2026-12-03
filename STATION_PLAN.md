@@ -72,6 +72,7 @@ crates/station-server/
   users.rs                 # bcrypt + users.json（同格式读写）+ 开放模式（无用户=无鉴权）
   admin.rs                 # 管理 API + 静态 WebUI（可先原样搬 webui/index.html）+ 数据搬迁
   ai.rs                    # S3：AI 代理（依赖 lw-ai）
+  providers.rs             # S3：provider 元数据 + key 独立 secrets 文件
   auth.rs                  # Basic + Bearer token（终端登录态）
 tests/                     # 黑盒协议测试集（见 S1）
 ```
@@ -81,20 +82,24 @@ OpenAI/Google/Claude 三套方言、SSE 解码、StreamChunkHandler、重试轮�
 station 的 AI 代理 = "无头 lw-ai 执行器 + 账号 key 存储"，**不需要在 station 重写任何
 provider 协议代码**，也不需要把上游流量降级成 OpenAI 兼容中转。
 
-## 4. AI 代理协议（草案，S3 冻结）
+## 4. AI 代理协议（S3 已冻结，权威契约见 `LONGWAVE_STATION_API.md` v0.3 §1）
 
 终端 ↔ 电台（每用户鉴权，前缀 `/v1`）：
 
 ```
 POST /v1/chat/stream
-  body: { assistantId?|providerRef, messages(UIMessage[]), options... }   ← 对齐 ChatRequest 语义
-  resp: SSE，事件 = lw-ai 的归一化 chunk 流（ChunkEvent 原样 serde 转发）
+  body: { providerRef, model?, messages(UIMessage[]), sessionId?, options? }
+  resp: SSE，事件 = {"v":1,"seq":n,"event":<ChunkEvent>}；错误 {"v":1,"seq":n,"error":{...}}
 GET  /v1/providers                      # 账号内 provider 列表（终端下拉用，不含 key）
 POST /v1/providers                      # 新增（含 key，key 落盘仅电台）
 PUT  /v1/providers/{id}                 # 修改（key 字段缺省 = 保留旧 key）
 DELETE /v1/providers/{id}               # 删除
 POST /v1/search                         # 联网搜索代理（providerRef + query；D5：v1 范围）
 ```
+
+- `kind`：`openai`（chat）、`tavily`/`brave`/`serpapi`（search）；`anthropic`/`google` 保留拒绝。
+- 认证：`Authorization: Bearer lw_...`（与 `/dav` 同 token）；`X-LW-Protocol: 1` 可选、响应恒带。
+- 每个事件带 `seq`（从 1 递增），为 S5 断点续传预留；S3 本身不做续传。
 
 - **归一化在 station 发生（D7）**：station 用 lw-ai 消费上游 raw SSE → 产出 ChunkEvent →
   转发。终端侧 StationProvider = lw-ai 新增一个 transport impl（读 station SSE 喂
@@ -140,7 +145,7 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 | **S0** ✅ | 立仓库：git init + 现状提交 + Cargo workspace + CI(cargo test) + .gitignore | 骨架编译过（2026-12-02 完成：fmt/clippy/test 全绿，v4/v6 冒烟通过） | 无 |
 | **S1** ✅ | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
 | **S2** ✅ | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动（2026-12-02 完成：11 项管理面黑盒 + exe/Docker 产物） | S1 |
-| **S3** | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用 | S0（可与 S1/S2 并行，longwave M6 前置） |
+| **S3** ✅ | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用（2026-12-03 完成：/v1 冻结 + provider/key 落盘 + 61 项测试 + mock 上游真 TCP 冒烟；真 key e2e 等终端接入验收） | S0（可与 S1/S2 并行，longwave M6 前置） |
 | **S4** | 部署文档（NAS/VPS/frp 场景）+ 管理界面"AI 账号"页 | 新手照文档 30 分钟自建电台 | S1-S3 |
 | **S5** | 增强：流断点续传、（可选）WebPush 通知下行 | 按需 | longwave M6 |
 
@@ -148,8 +153,17 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 双线节奏建议：longwave M4→M5 推进期间，station 只能推 S1/S2（纯移植不碰 longwave 代码）；
 S3 等 longwave M6 开工时一起冻协议（终端侧 StationProvider 是它的一半）。
 
-进度：**S0/S1/S2 已完成（2026-12-02）**；S3 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
-接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（共享给终端线）。
+进度：**S0/S1/S2/S3 已完成（2026-12-03）**；S4/S5 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
+接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（v0.3，共享给终端线）。
+
+S3 实现备注（2026-12-03）：
+- `providers.rs`：按账号隔离的 provider 元数据（`providers.json`）+ key 独立文件
+  （`provider-secrets.json`，Unix 0600）；kind 支持 openai/tavily/brave/serpapi。
+- `ai.rs`：`/v1` Bearer 鉴权、providers CRUD、chat SSE 信封 `{v,seq,event}`、search 归一化。
+- lw-ai：仓库内 `vendor/lw-ai/` 只读快照（CI 自包含），`scripts/sync-lw-ai.ps1` 从姊妹仓库同步；
+  发布前按 D8 切 git tag。
+- 测试：61 项全绿（24 单元 + 11 管理面 + 8 AI 代理 + 16 WebDAV + 2 存量兼容）；
+  真 TCP 冒烟覆盖建 provider、mock 上游 chat SSE、search、key 落盘、吊销后 401。
 
 S2 实现备注（2026-12-02）：
 - `admin.rs`：状态/配置/用户/token/日志/文件/磁盘浏览；Basic 或管理员 Bearer 鉴权。

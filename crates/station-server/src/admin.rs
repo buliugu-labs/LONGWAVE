@@ -48,7 +48,7 @@ use crate::access_log::{LogEntry, SyncAccessLog};
 use crate::config::{StationConfig, normalize_mount};
 use crate::storage::StorageRoot;
 use crate::tokens::TokenStore;
-use crate::users::{UserStore, atomic_write, now_ms};
+use crate::users::{UserStore, atomic_write, now_ms, read_json_text};
 
 const INDEX_HTML: &str = include_str!("webui/index.html");
 const USAGE_TTL: Duration = Duration::from_secs(15);
@@ -116,6 +116,8 @@ struct ConfigDto {
     admin_mount: String,
     users_file: String,
     tokens_file: String,
+    providers_file: String,
+    provider_secrets_file: String,
     log_file: String,
 }
 
@@ -129,6 +131,8 @@ struct ConfigPut {
     admin_mount: Option<String>,
     users_file: Option<String>,
     tokens_file: Option<String>,
+    providers_file: Option<String>,
+    provider_secrets_file: Option<String>,
     log_file: Option<String>,
 }
 
@@ -508,6 +512,8 @@ impl AdminService {
             admin_mount: cfg.admin_mount,
             users_file: cfg.users_file,
             tokens_file: cfg.tokens_file,
+            providers_file: cfg.providers_file,
+            provider_secrets_file: cfg.provider_secrets_file,
             log_file: cfg.log_file,
         }
     }
@@ -569,6 +575,23 @@ impl AdminService {
                 return message(StatusCode::BAD_REQUEST, "tokensFile must not be blank");
             }
             next.tokens_file = v.to_string();
+        }
+        if let Some(v) = body.providers_file {
+            let v = v.trim();
+            if v.is_empty() {
+                return message(StatusCode::BAD_REQUEST, "providersFile must not be blank");
+            }
+            next.providers_file = v.to_string();
+        }
+        if let Some(v) = body.provider_secrets_file {
+            let v = v.trim();
+            if v.is_empty() {
+                return message(
+                    StatusCode::BAD_REQUEST,
+                    "providerSecretsFile must not be blank",
+                );
+            }
+            next.provider_secrets_file = v.to_string();
         }
         if let Some(v) = body.log_file {
             // 显式空串 = 关闭 JSONL 落盘（只保留内存环形缓冲）
@@ -642,13 +665,15 @@ fn config_differs(a: &StationConfig, b: &StationConfig) -> bool {
         || a.admin_mount != b.admin_mount
         || a.users_file != b.users_file
         || a.tokens_file != b.tokens_file
+        || a.providers_file != b.providers_file
+        || a.provider_secrets_file != b.provider_secrets_file
         || a.log_file != b.log_file
 }
 
 /// 合并写回配置文件：保留 `users` / `adminUser` 等本 API 不展示的字段。
 fn write_config(path: &Path, cfg: &StationConfig) -> anyhow::Result<()> {
     let mut map = if path.is_file() {
-        match serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(path)?) {
+        match serde_json::from_str::<serde_json::Value>(&read_json_text(path)?) {
             Ok(serde_json::Value::Object(map)) => map,
             _ => serde_json::Map::new(),
         }

@@ -98,6 +98,7 @@ impl Harness {
             router: station_server::app(AppState {
                 dav,
                 admin: Some(admin),
+                ai: None,
             }),
             root,
             cfg_file,

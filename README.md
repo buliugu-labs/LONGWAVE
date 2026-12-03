@@ -3,14 +3,15 @@
 长波（Longwave）全平台的数据中枢：**电台**是自建服务端，**终端**是客户端 App。
 本仓库只包含电台（Rust），与 RikkaHub 无隶属关系（D1）。
 
-> **状态（2026-12-02）**
+> **状态（2026-12-03）**
 > - S0 ✅ 仓库骨架 / 配置 / 双栈监听 / CI
 > - S1 ✅ WebDAV 数据面（`/dav`）+ users + 终端 Bearer token
 > - S2 ✅ 管理 API + WebUI（`/admin`）+ 数据搬迁 + exe/Docker 打包
-> - S3 AI 代理（`/v1`）；S4 部署文档；S5 断点续传/推送
+> - S3 ✅ AI 代理（`/v1`）协议冻结 + lw-ai 接线 + provider/key 存储
+> - S4 部署文档；S5 断点续传/推送
 > - 许可证：**AGPL-3.0**（见 [LICENSE](LICENSE) / [NOTICE](NOTICE)）
 > - 计划与决策记录：[STATION_PLAN.md](STATION_PLAN.md)（D1–D16）
-> - 终端线对接：`D:\dev\LONGWAVE_STATION_LOG.md`、`D:\dev\LONGWAVE_STATION_API.md`
+> - 终端线对接：`D:\dev\LONGWAVE_STATION_LOG.md`、`D:\dev\LONGWAVE_STATION_API.md`（v0.3）
 > - Kotlin 参照实现已打 tag `kotlin-reference-s1` 留档后移除（D6）；协议仍以
 >   [LIVE_SYNC_PROTOCOL.md](LIVE_SYNC_PROTOCOL.md) 为准。
 
@@ -122,15 +123,45 @@ WebUI 静态页本身公开，敏感数据只在 API 侧。
   "adminMount": "/admin",
   "usersFile": "users.json",   // bcrypt 哈希，自动维护
   "tokensFile": "tokens.json", // Bearer token，落盘只存 sha256
+  "providersFile": "providers.json",             // AI provider 元数据（不含 key）
+  "providerSecretsFile": "provider-secrets.json", // AI key，Unix 0600
   "logFile": "",               // JSONL 写操作审计；留空 = 仅内存
   "users": {}, "tokens": {},   // 明文引导（迁移/首次启动），落盘即哈希
   "adminUser": "", "adminPassword": "" // 首次启动引导管理员（幂等）
 }
 ```
 
-CLI：`--host --port --root --mount --admin-mount --users-file --tokens-file --log-file
+CLI：`--host --port --root --mount --admin-mount --users-file --tokens-file
+--providers-file --provider-secrets-file --log-file
 --admin name:pass --user name:pass --token user:token`
 （均可多次；已存在的用户再次 `--admin`/`--user` = 重置密码）。
+
+## AI 代理（`/v1`，S3）
+
+终端不直接持有 provider key：key 只存电台，终端用同一枚 Bearer token 调 `/v1`。
+完整契约（含全量 JSON/SSE 样例与错误码）见 `D:\dev\LONGWAVE_STATION_API.md` v0.3。
+
+| 端点 | 作用 |
+|---|---|
+| `GET /v1/providers` | 当前账号 provider 列表（不含 key） |
+| `GET/POST /v1/providers` | 查看 / 新建（`openai` chat，`tavily`/`brave`/`serpapi` search） |
+| `GET/PUT/DELETE /v1/providers/{id}` | 查看 / 局部改 / 删（key 同时删除） |
+| `POST /v1/chat/stream` | UIMessage[] → SSE，`{v:1,seq,event}` 信封 |
+| `POST /v1/search` | 联网搜索并按统一结构返回 |
+
+```bash
+# 用管理员签发的终端 token
+curl -H "Authorization: Bearer lw_..." http://127.0.0.1:19080/v1/providers
+```
+
+- `Authorization: Bearer lw_...`（与 `/dav` 同一 token，D9）；`X-LW-Protocol: 1` 可选。
+- 流事件：`data: {"v":1,"seq":1,"event":{"type":"text_delta","id":"t1","text":"…","metadata":null}}`；
+  错误事件 `{"v":1,"seq":n,"error":{"code":"upstream_error","message":"…"}}`。
+- provider key 落 `providerSecretsFile`（Unix 0600），`providers.json` 永不含 key；
+  `GET /v1/providers` 只返回 `hasKey` 布尔。
+- 电台不落盘对话内容，日志只记账号/provider/model。
+- `lw-ai` 以只读快照 `vendor/lw-ai/` 引入（CI 自包含）；本地升级用
+  `pwsh scripts/sync-lw-ai.ps1` 从姊妹仓库同步。
 
 ## WebDAV 面（LiveSync v1 所需）
 
@@ -156,9 +187,12 @@ cargo test --workspace
 覆盖：Basic/Bearer 鉴权与吊销、路径越界、manifest tmp+MOVE 原子写、per-user 隔离、
 条件读 304 / 条件写 412、PROPFIND、深层 PUT、HEAD、Range、MOVE 覆盖语义、
 存量 `users.json` 兼容；管理面：管理员鉴权、用户 CRUD、配置合并写回、
-存储根热切换与搬迁回滚、文件浏览器越界防护、磁盘浏览、同步日志、令牌签发/吊销。
+存储根热切换与搬迁回滚、文件浏览器越界防护、磁盘浏览、同步日志、令牌签发/吊销；
+AI 代理：Bearer/协议版本、provider CRUD 与账号隔离、key 不落元数据、chat SSE
+归一化（seq/事件形状/上游 header）、上游错误、Tavily/Brave/SerpAPI 搜索归一化。
 
-当前 **45 项全绿**（16 单元 + 11 管理面黑盒 + 16 WebDAV 黑盒 + 2 存量兼容）。
+当前 **61 项全绿**（24 单元 + 11 管理面黑盒 + 8 AI 代理黑盒 + 16 WebDAV 黑盒 + 2 存量兼容）。
+`cargo fmt --check` / `cargo clippy --workspace --all-targets -- -D warnings` 同样全绿。
 
 ## 开机自启（Windows 常驻）
 
@@ -174,11 +208,14 @@ Linux/NAS 用 systemd 或容器直接跑二进制（容器镜像见上）。
 - 无配额与限速；`conflicts/` 只存不清（协议如此，清理策略属客户端侧）。
 - 开放模式（无用户）仅调试；生产务必建号 + HTTPS。
 - 服务不含 TLS（反代最省心）；公网裸 HTTP 会明文传 Basic 密码，严禁。
-- AI 代理 `/v1` 在 S3；断点续传/WebPush 在 S5。
+- `/v1` 当前只做 `openai` chat 方言；`anthropic`/`google` 保留拒绝。断点续传/WebPush 在 S5。
+- provider 的 `lastUsedAt` 未记录（与 token 相同，避免每请求写盘）。
 
 ## 历史与归属
 
 - 早期 Kotlin 参照实现（RikkaSync）在 tag `kotlin-reference-s1` 中留档，
   仅用于 WebDAV 语义对拍与移植参照，不再维护。
+- `vendor/lw-ai/` 是长波 AI 引擎的 MIT 快照（上游 `rikkahub_windows/longwave/crates/lw-ai`），
+  用于 `/v1` 的 SSE 解码与 `StreamChunk` 归一化；MIT 与 AGPL-3.0 兼容，署名见该目录 `LICENSE`。
 - 本项目以 **AGPL-3.0** 发布；复用 RikkaHub（AGPL-3.0）部分代码/实现思路，
   归属与许可声明见 [NOTICE](NOTICE) 与 STATION_PLAN D1。

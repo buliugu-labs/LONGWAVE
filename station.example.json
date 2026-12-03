@@ -6,6 +6,8 @@
   "adminMount": "/admin",
   "usersFile": "users.json",
   "tokensFile": "tokens.json",
+  "providersFile": "providers.json",
+  "providerSecretsFile": "provider-secrets.json",
   "logFile": "",
   "users": {},
   "tokens": {},

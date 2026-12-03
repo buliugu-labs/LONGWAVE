@@ -22,6 +22,10 @@ pub struct StationConfig {
     pub users_file: String,
     /// 终端 Bearer token 库（可吊销）
     pub tokens_file: String,
+    /// AI provider 元数据（S3；不含 key）
+    pub providers_file: String,
+    /// AI provider key 独立密文文件（S3；Unix 0600）
+    pub provider_secrets_file: String,
     pub log_file: String,
     /// 明文仅作迁移引导（落盘一律 bcrypt）
     pub users: BTreeMap<String, String>,
@@ -41,6 +45,8 @@ impl Default for StationConfig {
             admin_mount: "/admin".into(),
             users_file: "users.json".into(),
             tokens_file: "tokens.json".into(),
+            providers_file: "providers.json".into(),
+            provider_secrets_file: "provider-secrets.json".into(),
             log_file: String::new(),
             users: BTreeMap::new(),
             tokens: BTreeMap::new(),
@@ -56,7 +62,7 @@ impl StationConfig {
         if !file.is_file() {
             return Ok(Self::default());
         }
-        let text = std::fs::read_to_string(file)?;
+        let text = crate::users::read_json_text(file)?;
         Ok(serde_json::from_str(&text)?)
     }
 
@@ -80,6 +86,23 @@ impl StationConfig {
         }
         if mount == self.normalized_admin_mount() {
             anyhow::bail!("adminMount must differ from mount");
+        }
+        // 四个 JSON 库不能落到同一个文件，否则一次持久化会覆盖另一类数据。
+        let files = [
+            ("usersFile", &self.users_file),
+            ("tokensFile", &self.tokens_file),
+            ("providersFile", &self.providers_file),
+            ("providerSecretsFile", &self.provider_secrets_file),
+        ];
+        for (index, (name, path)) in files.iter().enumerate() {
+            if path.trim().is_empty() {
+                anyhow::bail!("{name} must be non-empty");
+            }
+            for (other_name, other_path) in &files[index + 1..] {
+                if path.trim() == other_path.trim() {
+                    anyhow::bail!("{name} and {other_name} must point to different files");
+                }
+            }
         }
         Ok(())
     }
