@@ -13,9 +13,10 @@ use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 
 /// schema 版本，写入 PRAGMA user_version。
+/// v4：+memory_file 表（M5-4 记忆库）。
 /// v2：加 message_fts（FTS5 trigram）+ message_fts_rowid 辅助表（见 fts.rs）
 /// v3：加 managed_files 表（列名对齐 Room ManagedFileEntity，files 端点用；DDL 幂等，v2 库重跑即可）
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
 
 const DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS conversation (
@@ -58,6 +59,13 @@ CREATE TABLE IF NOT EXISTS managed_files (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_managed_files_relpath ON managed_files(relative_path);
 CREATE INDEX IF NOT EXISTS idx_managed_files_folder         ON managed_files(folder);
+CREATE TABLE IF NOT EXISTS memory_file (
+  assistant_id TEXT NOT NULL,
+  path         TEXT NOT NULL,
+  content      TEXT NOT NULL DEFAULT '',
+  updated_at   INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (assistant_id, path)
+);
 "#;
 
 #[derive(Clone)]

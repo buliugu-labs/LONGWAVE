@@ -204,6 +204,20 @@ pub struct AssistantView {
     pub regexes: Vec<AssistantRegex>,
     /// 助手消息模板（TemplateTransformer 用；Assistant.kt 默认值 "{{ message }}" 恒等）
     pub message_template: String,
+    // 记忆（M5-4）：Assistant.kt 默认都关
+    pub enable_memory: bool,
+    pub use_global_memory: bool,
+}
+
+impl AssistantView {
+    /// `Assistant.memoryId`：开全局记忆后所有助手共用一份
+    pub fn memory_id(&self) -> String {
+        if self.use_global_memory {
+            crate::memory::GLOBAL_MEMORY_ID.to_string()
+        } else {
+            self.id.clone()
+        }
+    }
 }
 
 /// `AssistantRegex`（Assistant.kt:71）：作用于用户输入的那部分在 chat 阶段生效
@@ -284,6 +298,8 @@ pub fn assistant_view(raw: &Value) -> AssistantView {
         message_template: str_field(raw, "messageTemplate")
             .unwrap_or(crate::template::DEFAULT_MESSAGE_TEMPLATE)
             .to_string(),
+        enable_memory: bool_field(raw, "enableMemory", false),
+        use_global_memory: bool_field(raw, "useGlobalMemory", false),
     }
 }
 
@@ -622,6 +638,10 @@ pub struct ChatTurn {
     pub conversation_id: String,
     pub conversation_system_prompt: Option<String>,
     pub stream_output: bool,
+    /// `buildMemoryPrompt(turn.memories)` 的产物；None = 助手未开记忆
+    pub memory_prompt: Option<String>,
+    /// 各注册工具的 systemPrompt（Kotlin 逐个 appendLine+append；记忆工具恒为空串）
+    pub tool_prompts: Vec<String>,
 }
 
 /// `ChatRequestFactory.createContext`
@@ -654,6 +674,8 @@ pub fn create_turn(settings: &Value, conversation: &Conversation) -> Result<Chat
         conversation_id: conversation.id.clone(),
         conversation_system_prompt: conversation.custom_system_prompt.clone(),
         stream_output,
+        memory_prompt: None,
+        tool_prompts: Vec::new(),
     })
 }
 
@@ -705,7 +727,7 @@ pub fn build_step(
 ) -> anyhow::Result<StepRequest> {
     let assistant = &turn.assistant;
 
-    // 系统提示词：会话自定义优先（需助手允许），beta 无 memory/工具 prompt
+    // 系统提示词：会话自定义优先（需助手允许）；随后 Kotlin 是记忆片段、再逐个工具 prompt
     let effective = if assistant.allow_conversation_system_prompt
         && turn
             .conversation_system_prompt
@@ -719,9 +741,22 @@ pub fn build_step(
         &assistant.system_prompt
     };
     let mut request_messages: Vec<UIMessage> = Vec::new();
+    // Kotlin buildString：base(isNotBlank 才 append) → 记忆 appendLine()+append() → 每个工具同样
+    let mut system = String::new();
     if !effective.trim().is_empty() {
+        system.push_str(effective);
+    }
+    if let Some(mem) = turn.memory_prompt.as_deref() {
+        system.push('\n');
+        system.push_str(mem);
+    }
+    for tp in &turn.tool_prompts {
+        system.push('\n');
+        system.push_str(tp);
+    }
+    if !system.trim().is_empty() {
         // Kotlin: UIMessage.system(...).copy(isSynthetic = true) → 模板等 transformer 跳过它
-        let mut sys = UIMessage::system(effective);
+        let mut sys = UIMessage::system(system);
         sys.is_synthetic = true;
         request_messages.push(sys);
     }
@@ -1103,6 +1138,62 @@ pub async fn generate_compression_summary(
 #[cfg(test)]
 mod compression_tests {
     use super::*;
+
+    fn settings() -> Value {
+        json!({
+            "assistantId": "a1", "chatModelId": "m1", "fastModelId": "m1",
+            "providers": [{
+                "type": "openai", "id": "p1", "apiKey": "sk",
+                "baseUrl": "https://api.example.com/v1",
+                "chatCompletionsPath": "/chat/completions", "customHeaders": [],
+                "models": [{ "id": "m1", "modelId": "gpt-4o", "displayName": "GPT-4o" }]
+            }],
+            "assistants": [{
+                "id": "a1", "name": "A", "systemPrompt": "You are helpful.",
+                "chatModelId": "m1", "contextMessageLimit": 32, "streamOutput": true
+            }]
+        })
+    }
+
+    #[test]
+    fn memory_prompt_and_tool_prompts_join_system() {
+        let settings = settings();
+        let conv = Conversation::new("c1", "a1");
+        let mut turn = create_turn(&settings, &conv).unwrap();
+        // Kotlin buildString：base → appendLine()+记忆 → 每工具 appendLine()+append("")
+        turn.memory_prompt = Some("MEM\n".to_string());
+        turn.tool_prompts = vec![String::new(); 2];
+        let step = build_step(&turn, &settings, &[UIMessage::user("hi")]).unwrap();
+        let system = &step.messages[0];
+        assert!(system.is_synthetic);
+        assert_eq!(
+            system.to_text(),
+            "You are helpful.\nMEM\n\n\n",
+            "{:?}",
+            system.to_text()
+        );
+
+        // 空 base + 记忆：整段 system 仍会出现，且开头是记忆块的换行
+        let settings2 = json!({
+            "assistantId": "a1", "chatModelId": "m1", "fastModelId": "m1",
+            "providers": settings.get("providers").cloned().unwrap(),
+            "assistants": [{ "id": "a1", "name": "A", "systemPrompt": "" }]
+        });
+        let conv2 = Conversation::new("c2", "a1");
+        let mut turn2 = create_turn(&settings2, &conv2).unwrap();
+        turn2.memory_prompt = Some("MEM".to_string());
+        let step2 = build_step(&turn2, &settings2, &[UIMessage::user("hi")]).unwrap();
+        assert_eq!(step2.messages[0].to_text(), "\nMEM");
+
+        // 没开记忆（None + 空 tools）：与 beta 行为一致，不多出换行
+        let step3 = build_step(
+            &create_turn(&settings, &conv).unwrap(),
+            &settings,
+            &[UIMessage::user("hi")],
+        )
+        .unwrap();
+        assert_eq!(step3.messages[0].to_text(), "You are helpful.");
+    }
     use lw_ai::ui::MessageRole;
 
     #[test]

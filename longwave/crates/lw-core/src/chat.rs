@@ -166,6 +166,8 @@ pub struct ChatService {
     db: Arc<Db>,
     settings_store: SettingsStore,
     provider: Arc<dyn AiProvider>,
+    /// 记忆库（M5-4）：从 db 派生，不扩签名
+    memory: crate::memory::MemoryRepository,
     manager: std::sync::OnceLock<Arc<SessionManager>>,
     errors_tx: watch::Sender<Vec<ChatError>>,
     /// watch 初值保活（receiver_count==0 时 send 不更新值；send_replace 不受影响但照旧保活）
@@ -183,6 +185,7 @@ impl ChatService {
     ) -> ChatServiceRef {
         let (errors_tx, errors_rx) = watch::channel(Vec::new());
         let this = Arc::new(Self {
+            memory: crate::memory::MemoryRepository::new((*db).clone()),
             db,
             settings_store,
             provider,
@@ -874,10 +877,22 @@ impl ChatService {
         };
         session.set_reply_message_id(target.continued_message_id.clone());
 
-        let turn = match request::create_turn(&settings, &conversation) {
+        let mut turn = match request::create_turn(&settings, &conversation) {
             Ok(turn) => turn,
             Err(e) => return self.fail_turn(session, e.to_string()),
         };
+        // 记忆（M5-4）：开记忆的助手注入记忆片段 + 6 个读写工具（工具 systemPrompt 为空，
+        // Kotlin 逐工具 appendLine() 仍占一个换行位）
+        let agent_tools: Vec<Arc<dyn lw_ai::agent::tool::AgentTool>> =
+            if turn.assistant.enable_memory {
+                let memory_id = turn.assistant.memory_id();
+                let files = self.memory.get_files(&memory_id).unwrap_or_default();
+                turn.memory_prompt = Some(crate::memory::build_memory_prompt(&files));
+                turn.tool_prompts = vec![String::new(); 6];
+                crate::memory::build_memory_tools(self.memory.clone(), memory_id)
+            } else {
+                Vec::new()
+            };
 
         // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
         let can_compress = regenerate_node_id.is_none()
@@ -897,7 +912,7 @@ impl ChatService {
                 provider: self.provider.clone(),
                 config: turn.openai.clone(),
                 messages: target.history.clone(),
-                tools: Vec::new(), // beta：不注册真实工具
+                tools: agent_tools.clone(),
                 stream: turn.stream_output,
                 max_steps: 256,
                 retry: request::retry_policy(&self.settings()),
@@ -1224,8 +1239,15 @@ impl ChatService {
         if job.is_cancelled() {
             return Err("cancelled".into());
         }
-        // 必须和对话用同一个模型、同一套请求组装，才能命中提示词缓存
-        let turn = request::create_turn(&settings, &conversation).map_err(|e| e.to_string())?;
+        // 必须和对话用同一个模型、同一套请求组装（含记忆片段），才能命中提示词缓存
+        let mut turn = request::create_turn(&settings, &conversation).map_err(|e| e.to_string())?;
+        if turn.assistant.enable_memory {
+            let files = self
+                .memory
+                .get_files(&turn.assistant.memory_id())
+                .unwrap_or_default();
+            turn.memory_prompt = Some(crate::memory::build_memory_prompt(&files));
+        }
         let messages: Vec<UIMessage> = nodes[..end_index]
             .iter()
             .map(|n| n.current_message().clone())

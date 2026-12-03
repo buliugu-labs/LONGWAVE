@@ -5,6 +5,7 @@ pub mod dto;
 pub mod events;
 pub mod files;
 pub mod folders;
+pub mod memory_routes;
 pub mod settings_patch;
 pub mod settings_tree;
 

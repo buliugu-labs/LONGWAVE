@@ -9,6 +9,7 @@ pub mod conversation;
 pub mod db;
 pub mod fts;
 pub mod import;
+pub mod memory;
 pub mod normalize;
 pub mod request;
 pub mod session;

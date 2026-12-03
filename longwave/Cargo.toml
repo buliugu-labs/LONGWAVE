@@ -30,6 +30,8 @@ rusqlite = { version = "0.32", features = ["bundled", "array", "csv", "serde_jso
 serde = { version = "1", features = ["derive"] }
 # preserve_order：Value 用 IndexMap，Kotlin blob 透传的键序不被 BTreeMap 重排（字节级对拍必需）
 serde_json = { version = "1", features = ["preserve_order"] }
+# 记忆 frontmatter 解析（对齐 snakeyaml SafeConstructor 的 YAML→原生类型语义）
+serde_yaml = "0.9"
 sha2 = "0.10"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }

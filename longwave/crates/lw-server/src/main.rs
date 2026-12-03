@@ -137,7 +137,13 @@ async fn main() -> anyhow::Result<()> {
             api::api_routes()
                 .with_state(Arc::clone(&state))
                 .merge(api::chat_api_routes().with_state(Arc::clone(&chat_state)))
-                .merge(api::files::files_routes().with_state(files_state)),
+                .merge(api::files::files_routes().with_state(files_state))
+                .merge(api::memory_routes::memory_routes().with_state(
+                    api::memory_routes::MemoryState {
+                        db: state.db.clone(),
+                        settings: state.settings.clone(),
+                    },
+                )),
         )
         .fallback_service(
             ServeDir::new(&static_root).fallback(ServeFile::new(static_root.join("index.html"))),
