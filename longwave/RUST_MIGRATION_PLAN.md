@@ -250,8 +250,24 @@ PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0
   对拍 = 7 单元 + `tests/mcp_e2e.rs` 打本地 axum 假服务器（session 头回传/blob 落库/data-URI 图）。
   已声明出入：不自动重连（惰性）、status 不落 HTTP、交互式 OAuth 流跳过、image 走 data-URI、
   未知 transport 宽容跳过。踩坑：SSE 事件只在**空行**处分派，假服务器裸发 data 行会死等到超时。
-- **M5-6 StationProvider（开工）**：station 线 S3 已冻结可用（`D:\dev\longwave_station` 只读）。
-  实现 lw-ai `StationProxyProvider` impl AiProvider，消费侧形状与本地 /stream 快照+seq 同构。
+- **M5-6 StationProvider ✅（`3cd32d7` + `f2bec67`）**：lw-ai `provider/station.rs`
+  `StationProxyProvider` impl AiProvider，消费已冻结 /v1（STATION_API v0.3）：
+  - `stream_text`：POST {base}/v1/chat/stream（Bearer + X-LW-Protocol:1 + X-Session-ID），
+    信封 `{v,seq,event}` 解码成 `Vec<StreamChunk>`；未知 event.type 按契约跳过；
+    流中 `error` 信封 → 通道发 Err 后关；建连前非 2xx `{"error":{code,message}}` →
+    ProviderError::Http(status)；EOF 无 finish → Transport("closed before finish")。
+  - `generate_text`：电台无流式端点 ⇒ 拉流后用 `StreamChunkHandler` 折叠成 `TextGenerationResult`。
+  - 参数通道：`config.id`→providerRef、`params.model.model_id`→model、options 全量映射；
+    电台地址/token 构造期注入（settings 顶层 `stationConfig {enabled,baseUrl,token}`），
+    lw-server main 装配 `stationConfig.enabled → StationProxyProvider else OpenAi`（重启生效；
+    登录即热切归 M6 同步体系）。providerRef 镜像同名 id = S4 的事。
+  - 对拍 = `lw-ai/tests/station_e2e.rs`（6 测，打假电台）+
+    `tests/real_station_smoke.rs`（#[ignore] 真机：起真 LongwaveStation 0.1.0 exe + 假 OpenAI 上游，
+    端到端全通：流式/折叠/404 provider_not_found 文案映射）。
 - 小尾巴：`/api/ai-icon` ✅（`de2cbe4`）；`<a download>` WebView2 未实测。
+
+**M5 收官（2026-12-04）**：files/模板/压缩/记忆/MCP/StationProvider 六块全部合入。
+跨线文档 `D:\dev\LONGWAVE_AI_ENGINE.md`（引擎资产清单，供电台线复用）。
+下一步进 M6：LiveSync 客户端 + 会话结构级 merge（T1），station 侧已就绪。
 
 
