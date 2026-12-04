@@ -268,6 +268,16 @@ PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0
 
 **M5 收官（2026-12-04）**：files/模板/压缩/记忆/MCP/StationProvider 六块全部合入。
 跨线文档 `D:\dev\LONGWAVE_AI_ENGINE.md`（引擎资产清单，供电台线复用）。
-下一步进 M6：LiveSync 客户端 + 会话结构级 merge（T1），station 侧已就绪。
+
+**⚠️ M6 开工前必读：两种工作形态的现状边界**（用户 2026-12-04 提醒，别再当"已做完"）：
+- Longwave = **LW only**（纯本地）/ **LW 终端**（连自建 station）两形态（§去向 2026-12-02 定盘）。
+- ✅ 已有：StationProxyProvider（AI 流量代理）+ settings `stationConfig {enabled,baseUrl,token}`
+  → 重启时 main.rs 选 provider。**仅此而已**。
+- ❌ 未做（= M6 主体）：only→终端「填账密 + 自动同步」流程、终端→only「断同步留本地」、
+  station 不可达降级 only 全功能 + 重连合并、LiveSync 客户端（照 station 仓
+  LIVE_SYNC_PROTOCOL.md）、会话结构级 merge（T1：按 node id 兄弟分支并集，LWW 仅管整包）、
+  设置树同步（主题配色可选同步）、WebDAV 备份路径限 station、语音恒本地。
+- UI 侧（用户本人 2026-12-04 起开工）若需「测试连接」：后端补一个探测端点
+  （GET station /v1/providers 代理回状态区分 401/404/open），十几分钟活，待用户开需求。
 
 
