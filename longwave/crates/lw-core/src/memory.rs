@@ -997,6 +997,9 @@ impl MemoryTool {
     }
 }
 
+/// 记忆工具条数 = system prompt 里逐工具 appendLine() 的换行位数
+pub const MEMORY_TOOL_COUNT: usize = 6;
+
 /// `buildMemoryTools`：[assistant_id] 实际传的是 Assistant.memoryId（全局或助手自己的）
 pub fn build_memory_tools(
     repo: MemoryRepository,

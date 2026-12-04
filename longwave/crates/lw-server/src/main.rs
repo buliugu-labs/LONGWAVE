@@ -125,6 +125,20 @@ async fn main() -> anyhow::Result<()> {
         store,
         Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
     );
+    // MCP（M5-5）：连接池随 settings 变更对齐；配置驱动，启动先 reconcile 一次
+    let mcp = lw_core::mcp::McpManager::new(state.settings.clone());
+    chat.attach_mcp(Arc::clone(&mcp));
+    {
+        let mut rx = state.settings.subscribe();
+        tokio::spawn(async move {
+            mcp.reconcile().await;
+            while let Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) =
+                rx.recv().await
+            {
+                mcp.reconcile().await;
+            }
+        });
+    }
     let chat_state = Arc::new(ChatState {
         app: Arc::clone(&state),
         chat,

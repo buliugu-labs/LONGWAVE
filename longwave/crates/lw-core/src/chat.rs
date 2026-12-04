@@ -168,6 +168,8 @@ pub struct ChatService {
     provider: Arc<dyn AiProvider>,
     /// 记忆库（M5-4）：从 db 派生，不扩签名
     memory: crate::memory::MemoryRepository,
+    /// MCP 运行时（M5-5）：lw-server 启动时 attach，测试环境可以永远为空
+    mcp: std::sync::OnceLock<Arc<crate::mcp::McpManager>>,
     manager: std::sync::OnceLock<Arc<SessionManager>>,
     errors_tx: watch::Sender<Vec<ChatError>>,
     /// watch 初值保活（receiver_count==0 时 send 不更新值；send_replace 不受影响但照旧保活）
@@ -186,6 +188,7 @@ impl ChatService {
         let (errors_tx, errors_rx) = watch::channel(Vec::new());
         let this = Arc::new(Self {
             memory: crate::memory::MemoryRepository::new((*db).clone()),
+            mcp: Default::default(),
             db,
             settings_store,
             provider,
@@ -222,6 +225,11 @@ impl ChatService {
     }
     pub fn settings_store(&self) -> &SettingsStore {
         &self.settings_store
+    }
+
+    /// 装配 MCP 运行时（lw-server main 调用；重复调用只认第一个）
+    pub fn attach_mcp(&self, manager: Arc<crate::mcp::McpManager>) {
+        let _ = self.mcp.set(manager);
     }
 
     fn settings(&self) -> Value {
@@ -883,16 +891,34 @@ impl ChatService {
         };
         // 记忆（M5-4）：开记忆的助手注入记忆片段 + 6 个读写工具（工具 systemPrompt 为空，
         // Kotlin 逐工具 appendLine() 仍占一个换行位）
-        let agent_tools: Vec<Arc<dyn lw_ai::agent::tool::AgentTool>> =
+        let mut agent_tools: Vec<Arc<dyn lw_ai::agent::tool::AgentTool>> =
             if turn.assistant.enable_memory {
                 let memory_id = turn.assistant.memory_id();
                 let files = self.memory.get_files(&memory_id).unwrap_or_default();
                 turn.memory_prompt = Some(crate::memory::build_memory_prompt(&files));
-                turn.tool_prompts = vec![String::new(); 6];
                 crate::memory::build_memory_tools(self.memory.clone(), memory_id)
             } else {
                 Vec::new()
             };
+        // MCP（M5-5）：助手绑定的 server 的启用工具进循环；
+        // serverName 非法（非空且非全字母数字）直接打断这一轮（Kotlin 同款异常路径）
+        if let Some(manager) = self.mcp.get() {
+            let resolved = manager.available_tools(&turn.assistant.mcp_servers);
+            let invalid = crate::mcp::invalid_server_names(&resolved);
+            if !invalid.is_empty() {
+                return self.fail_turn(
+                    session,
+                    format!(
+                        "Invalid MCP server name (only alphanumeric characters allowed): {}",
+                        invalid.join(", ")
+                    ),
+                );
+            }
+            for t in &resolved {
+                agent_tools.push(crate::mcp::McpAgentTool::new(manager.clone(), t));
+            }
+        }
+        turn.tool_prompts = vec![String::new(); agent_tools.len()];
 
         // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
         let can_compress = regenerate_node_id.is_none()
@@ -1239,15 +1265,23 @@ impl ChatService {
         if job.is_cancelled() {
             return Err("cancelled".into());
         }
-        // 必须和对话用同一个模型、同一套请求组装（含记忆片段），才能命中提示词缓存
+        // 必须和对话用同一个模型、同一套请求组装（含记忆片段与逐工具空 prompt 的换行位），
+        // 才能命中提示词缓存
         let mut turn = request::create_turn(&settings, &conversation).map_err(|e| e.to_string())?;
+        let mut tool_count = 0usize;
         if turn.assistant.enable_memory {
             let files = self
                 .memory
                 .get_files(&turn.assistant.memory_id())
                 .unwrap_or_default();
             turn.memory_prompt = Some(crate::memory::build_memory_prompt(&files));
+            tool_count += crate::memory::MEMORY_TOOL_COUNT;
         }
+        if let Some(manager) = self.mcp.get() {
+            // 只数数不建对象：名字校验在 run_turn 做过，这里失败已轮不到压缩
+            tool_count += manager.available_tools(&turn.assistant.mcp_servers).len();
+        }
+        turn.tool_prompts = vec![String::new(); tool_count];
         let messages: Vec<UIMessage> = nodes[..end_index]
             .iter()
             .map(|n| n.current_message().clone())
