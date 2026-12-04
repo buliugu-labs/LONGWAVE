@@ -4,6 +4,7 @@
 target
 dist
 webdav-data
+engine-data
 users.json
 tokens.json
 providers.json

@@ -73,6 +73,11 @@ pub struct UIMessage {
     pub translation: Option<String>,
     #[serde(default)]
     pub is_context_checkpoint: bool,
+    /// Kotlin `isSynthetic`：@Transient，永不落盘/上线（serde skip）。
+    /// 只在内存管线里标记"这条是请求装配阶段现造的"（如 build_step 的系统提示词），
+    /// TemplateTransformer 等据此跳过。
+    #[serde(skip)]
+    pub is_synthetic: bool,
 }
 
 impl UIMessage {
@@ -114,6 +119,7 @@ impl UIMessage {
             step_count: None,
             translation: None,
             is_context_checkpoint: false,
+            is_synthetic: false,
         }
     }
 
@@ -208,6 +214,7 @@ pub struct UIMessageBuilder {
     step_count: Option<i32>,
     translation: Option<String>,
     is_context_checkpoint: bool,
+    is_synthetic: bool,
 }
 
 impl UIMessageBuilder {
@@ -268,6 +275,11 @@ impl UIMessageBuilder {
         self.is_context_checkpoint = v;
         self
     }
+    /// 内存标记（不落盘）：请求装配阶段现造的消息，transformer 据此跳过
+    pub fn synthetic(mut self, v: bool) -> Self {
+        self.is_synthetic = v;
+        self
+    }
     pub fn build(self) -> UIMessage {
         UIMessage {
             id: self.id,
@@ -284,6 +296,7 @@ impl UIMessageBuilder {
             step_count: self.step_count,
             translation: self.translation,
             is_context_checkpoint: self.is_context_checkpoint,
+            is_synthetic: self.is_synthetic,
         }
     }
 }

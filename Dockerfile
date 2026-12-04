@@ -25,4 +25,5 @@ ENTRYPOINT ["LongwaveStation", \
   "--tokens-file", "/data/tokens.json", \
   "--providers-file", "/data/providers.json", \
   "--provider-secrets-file", "/data/provider-secrets.json", \
+  "--engine-dir", "/data/engine-data", \
   "--log-file", "/data/access.log"]

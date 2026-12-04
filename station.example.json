@@ -8,6 +8,7 @@
   "tokensFile": "tokens.json",
   "providersFile": "providers.json",
   "providerSecretsFile": "provider-secrets.json",
+  "engineDir": "engine-data",
   "logFile": "",
   "users": {},
   "tokens": {},

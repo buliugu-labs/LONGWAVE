@@ -51,6 +51,10 @@ use crate::tokens::TokenStore;
 use crate::users::{UserStore, atomic_write, now_ms, read_json_text};
 
 const INDEX_HTML: &str = include_str!("webui/index.html");
+/// WebUI 静态资源随二进制分发（含字体与 logo），无需额外文件。
+const LOGO_PNG: &[u8] = include_bytes!("webui/assets/logo.png");
+const HARMONYOS_SANS_SC_BOLD: &[u8] = include_bytes!("webui/assets/harmonyos-sans-sc-bold.ttf");
+const GEIST_VAR: &[u8] = include_bytes!("webui/assets/geist-var.woff2");
 const USAGE_TTL: Duration = Duration::from_secs(15);
 const MAX_JSON_BODY: usize = 1024 * 1024;
 
@@ -118,6 +122,7 @@ struct ConfigDto {
     tokens_file: String,
     providers_file: String,
     provider_secrets_file: String,
+    engine_dir: String,
     log_file: String,
 }
 
@@ -133,6 +138,7 @@ struct ConfigPut {
     tokens_file: Option<String>,
     providers_file: Option<String>,
     provider_secrets_file: Option<String>,
+    engine_dir: Option<String>,
     log_file: Option<String>,
 }
 
@@ -298,6 +304,17 @@ impl AdminService {
 
         if method == Method::GET && rel.is_empty() {
             return index_html();
+        }
+        // 品牌资源不需要鉴权：登录页也要显示 logo，字体在登录成功前就会被加载。
+        if method == Method::GET {
+            match rel.as_str() {
+                "assets/logo.png" => return asset("image/png", LOGO_PNG),
+                "assets/harmonyos-sans-sc-bold.ttf" => {
+                    return asset("font/ttf", HARMONYOS_SANS_SC_BOLD);
+                }
+                "assets/geist-var.woff2" => return asset("font/woff2", GEIST_VAR),
+                _ => {}
+            }
         }
         if !rel.starts_with("api/") {
             return message(StatusCode::NOT_FOUND, "not found");
@@ -514,6 +531,7 @@ impl AdminService {
             tokens_file: cfg.tokens_file,
             providers_file: cfg.providers_file,
             provider_secrets_file: cfg.provider_secrets_file,
+            engine_dir: cfg.engine_dir,
             log_file: cfg.log_file,
         }
     }
@@ -593,6 +611,19 @@ impl AdminService {
             }
             next.provider_secrets_file = v.to_string();
         }
+        if let Some(v) = body.engine_dir {
+            let v = v.trim();
+            if v.is_empty() {
+                return message(StatusCode::BAD_REQUEST, "engineDir must not be blank");
+            }
+            if crate::config::paths_overlap(&next.root, v) {
+                return message(
+                    StatusCode::BAD_REQUEST,
+                    "engineDir and root must not overlap",
+                );
+            }
+            next.engine_dir = v.to_string();
+        }
         if let Some(v) = body.log_file {
             // 显式空串 = 关闭 JSONL 落盘（只保留内存环形缓冲）
             next.log_file = v.trim().to_string();
@@ -602,6 +633,12 @@ impl AdminService {
             let target = target.trim();
             if target.is_empty() {
                 return message(StatusCode::BAD_REQUEST, "root must not be blank");
+            }
+            if crate::config::paths_overlap(target, &next.engine_dir) {
+                return message(
+                    StatusCode::BAD_REQUEST,
+                    "engineDir and root must not overlap",
+                );
             }
             let storage = self.storage.clone();
             let target = target.to_string();
@@ -667,6 +704,7 @@ fn config_differs(a: &StationConfig, b: &StationConfig) -> bool {
         || a.tokens_file != b.tokens_file
         || a.providers_file != b.providers_file
         || a.provider_secrets_file != b.provider_secrets_file
+        || a.engine_dir != b.engine_dir
         || a.log_file != b.log_file
 }
 
@@ -687,6 +725,12 @@ fn write_config(path: &Path, cfg: &StationConfig) -> anyhow::Result<()> {
     map.insert("adminMount".into(), json!(cfg.admin_mount));
     map.insert("usersFile".into(), json!(cfg.users_file));
     map.insert("tokensFile".into(), json!(cfg.tokens_file));
+    map.insert("providersFile".into(), json!(cfg.providers_file));
+    map.insert(
+        "providerSecretsFile".into(),
+        json!(cfg.provider_secrets_file),
+    );
+    map.insert("engineDir".into(), json!(cfg.engine_dir));
     map.insert("logFile".into(), json!(cfg.log_file));
     let text = serde_json::to_string_pretty(&serde_json::Value::Object(map))?;
     atomic_write(path, text.as_bytes())
@@ -1163,6 +1207,16 @@ fn index_html() -> Resp {
         .header(CONTENT_TYPE, "text/html; charset=utf-8")
         .header(CACHE_CONTROL, "no-store")
         .body(Body::from(INDEX_HTML))
+        .expect("valid response")
+}
+
+fn asset(content_type: &'static str, bytes: &'static [u8]) -> Resp {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, content_type)
+        // 资源随二进制固定，可长期缓存；升级后 URL 不变但内容已换，浏览器会重新校验。
+        .header(CACHE_CONTROL, "public, max-age=86400")
+        .body(Body::from(bytes))
         .expect("valid response")
 }
 

@@ -17,7 +17,8 @@
 //! 归一化在 station 发生（D7）：lw-ai 消费上游 SSE → `StreamChunk` → 本模块加 seq 转发。
 
 use std::convert::Infallible;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -63,6 +64,8 @@ pub struct V1Service {
     tokens: Arc<TokenStore>,
     chat: OpenAiChatClient,
     search_http: reqwest::Client,
+    /// LW 终端模式的账号引擎 Hub（`/api/**`）；`None` = 仅代理形态。
+    engine: OnceLock<Arc<crate::engine::EngineHub>>,
 }
 
 impl V1Service {
@@ -81,6 +84,33 @@ impl V1Service {
             tokens,
             chat: OpenAiChatClient::new(),
             search_http,
+            engine: OnceLock::new(),
+        }
+    }
+
+    /// 启用账号引擎面（LW 终端模式）。数据落 `<root>/<username>/`。
+    pub fn with_engine(self, root: impl Into<PathBuf>) -> Self {
+        let hub = crate::engine::EngineHub::new(
+            root,
+            self.providers.clone(),
+            self.users.clone(),
+            self.tokens.clone(),
+        );
+        let _ = self.engine.set(Arc::new(hub));
+        self
+    }
+
+    /// 已启用的账号引擎 Hub；未启用时为 `None`。
+    pub fn engine(&self) -> Option<&Arc<crate::engine::EngineHub>> {
+        self.engine.get()
+    }
+
+    /// provider 元数据变更后刷新该账号 settings 投影（key 永不进入 settings）。
+    async fn refresh_engine(&self, user: &str) {
+        if let Some(hub) = self.engine.get() {
+            if let Err(err) = hub.sync_providers(user).await {
+                tracing::warn!("refresh engine settings for '{user}' failed: {err:#}");
+            }
         }
     }
 
@@ -115,7 +145,7 @@ impl V1Service {
                 match method.as_str() {
                     "GET" => self.get_provider(&user, id),
                     "PUT" => self.update_provider(req, &user, id).await,
-                    _ => self.delete_provider(&user, id),
+                    _ => self.delete_provider(&user, id).await,
                 }
             }
             _ => api_error(
@@ -166,7 +196,10 @@ impl V1Service {
             Err(resp) => return resp,
         };
         match self.providers.create(user, &input) {
-            Ok(entry) => json_response(StatusCode::CREATED, &self.provider_dto(entry)),
+            Ok(entry) => {
+                self.refresh_engine(user).await;
+                json_response(StatusCode::CREATED, &self.provider_dto(entry))
+            }
             Err(err) => provider_error(err),
         }
     }
@@ -177,17 +210,23 @@ impl V1Service {
             Err(resp) => return resp,
         };
         match self.providers.update(user, id, &input) {
-            Ok(entry) => json_response(StatusCode::OK, &self.provider_dto(entry)),
+            Ok(entry) => {
+                self.refresh_engine(user).await;
+                json_response(StatusCode::OK, &self.provider_dto(entry))
+            }
             Err(err) => provider_error(err),
         }
     }
 
-    fn delete_provider(&self, user: &str, id: &str) -> Resp {
+    async fn delete_provider(&self, user: &str, id: &str) -> Resp {
         match self.providers.delete(user, id) {
-            Ok(true) => Response::builder()
-                .status(StatusCode::NO_CONTENT)
-                .body(Body::empty())
-                .expect("valid response"),
+            Ok(true) => {
+                self.refresh_engine(user).await;
+                Response::builder()
+                    .status(StatusCode::NO_CONTENT)
+                    .body(Body::empty())
+                    .expect("valid response")
+            }
             Ok(false) => provider_not_found(),
             Err(err) => provider_error(err),
         }

@@ -41,6 +41,8 @@ struct Cli {
     providers_file: Option<String>,
     #[arg(long = "provider-secrets-file")]
     provider_secrets_file: Option<String>,
+    #[arg(long = "engine-dir")]
+    engine_dir: Option<String>,
     #[arg(long = "log-file")]
     log_file: Option<String>,
     /// 引导管理员 name:pass（可重复，幂等）
@@ -82,6 +84,9 @@ impl Cli {
         }
         if let Some(v) = self.provider_secrets_file.take() {
             cfg.provider_secrets_file = v;
+        }
+        if let Some(v) = self.engine_dir.take() {
+            cfg.engine_dir = v;
         }
         if let Some(v) = self.log_file.take() {
             cfg.log_file = v;
@@ -171,14 +176,13 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
 
     let access_log = Arc::new(SyncAccessLog::new(&cfg.log_file));
     let storage = Arc::new(StorageRoot::new(&cfg.root));
-    let ai = Arc::new(V1Service::new(
-        Arc::new(ProviderStore::load(
-            &cfg.providers_file,
-            &cfg.provider_secrets_file,
-        )?),
-        store.clone(),
-        tokens.clone(),
-    ));
+    let providers = Arc::new(ProviderStore::load(
+        &cfg.providers_file,
+        &cfg.provider_secrets_file,
+    )?);
+    let ai = Arc::new(
+        V1Service::new(providers, store.clone(), tokens.clone()).with_engine(&cfg.engine_dir),
+    );
     let dav = Arc::new(DavService::new(
         cfg.normalized_mount(),
         store.clone(),
@@ -200,6 +204,7 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     tracing::info!("mount     : {}", cfg.normalized_mount());
     tracing::info!("admin     : {}", cfg.normalized_admin_mount());
     tracing::info!("ai        : /v1 (providers: {})", cfg.providers_file);
+    tracing::info!("engine    : /api (data: {})", cfg.engine_dir);
     tracing::info!("users     : {}", describe_users(&store));
     if store.is_empty() {
         tracing::warn!(

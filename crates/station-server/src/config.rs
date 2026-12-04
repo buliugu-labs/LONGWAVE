@@ -26,6 +26,8 @@ pub struct StationConfig {
     pub providers_file: String,
     /// AI provider key 独立密文文件（S3；Unix 0600）
     pub provider_secrets_file: String,
+    /// 账号引擎数据根（S4）：`<engineDir>/<username>/` 存会话库 / settings / files
+    pub engine_dir: String,
     pub log_file: String,
     /// 明文仅作迁移引导（落盘一律 bcrypt）
     pub users: BTreeMap<String, String>,
@@ -47,6 +49,7 @@ impl Default for StationConfig {
             tokens_file: "tokens.json".into(),
             providers_file: "providers.json".into(),
             provider_secrets_file: "provider-secrets.json".into(),
+            engine_dir: "engine-data".into(),
             log_file: String::new(),
             users: BTreeMap::new(),
             tokens: BTreeMap::new(),
@@ -104,8 +107,21 @@ impl StationConfig {
                 }
             }
         }
+        if self.engine_dir.trim().is_empty() {
+            anyhow::bail!("engineDir must be non-empty");
+        }
+        if paths_overlap(&self.root, &self.engine_dir) {
+            anyhow::bail!("engineDir and root must not overlap (WebDAV would expose engine data)");
+        }
         Ok(())
     }
+}
+
+/// 两个路径是否相等或互相包含（用绝对路径做词法比较，不要求目录已存在）。
+pub fn paths_overlap(a: &str, b: &str) -> bool {
+    let a = std::path::absolute(a).unwrap_or_else(|_| std::path::PathBuf::from(a));
+    let b = std::path::absolute(b).unwrap_or_else(|_| std::path::PathBuf::from(b));
+    a == b || a.starts_with(&b) || b.starts_with(&a)
 }
 
 pub fn normalize_mount(v: &str) -> String {
@@ -116,5 +132,37 @@ pub fn normalize_mount(v: &str) -> String {
         trimmed.to_string()
     } else {
         format!("/{trimmed}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlap_detects_equal_and_nested_paths() {
+        assert!(paths_overlap("webdav-data", "webdav-data"));
+        assert!(paths_overlap("webdav-data", "webdav-data/alice"));
+        assert!(paths_overlap("webdav-data/alice", "webdav-data"));
+    }
+
+    #[test]
+    fn overlap_allows_sibling_and_prefix_named_paths() {
+        assert!(!paths_overlap("webdav-data", "engine-data"));
+        assert!(!paths_overlap("data", "data2"));
+        assert!(!paths_overlap("data/engine", "data/engine2"));
+    }
+
+    #[test]
+    fn validate_rejects_overlapping_engine_dir() {
+        let mut cfg = StationConfig {
+            root: "webdav-data".into(),
+            engine_dir: "webdav-data/engine".into(),
+            ..StationConfig::default()
+        };
+        assert!(cfg.validate().is_err());
+
+        cfg.engine_dir = "engine-data".into();
+        assert!(cfg.validate().is_ok());
     }
 }

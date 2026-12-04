@@ -175,6 +175,32 @@ async fn status_and_webui_served() {
     let ui = h.get("/admin/", None).await;
     assert_eq!(ui.status, StatusCode::OK);
     assert!(ui.text().contains("Longwave Station"));
+    assert!(ui.text().contains("assets/logo.png"));
+    assert!(ui.text().contains("assets/harmonyos-sans-sc-bold.ttf"));
+
+    // 品牌资源（logo/字体）免鉴权，随二进制内嵌
+    let logo = h.get("/admin/assets/logo.png", None).await;
+    assert_eq!(logo.status, StatusCode::OK);
+    assert_eq!(logo.header("content-type"), Some("image/png"));
+    assert_eq!(&logo.body[..8], b"\x89PNG\r\n\x1a\n");
+
+    let geist = h.get("/admin/assets/geist-var.woff2", None).await;
+    assert_eq!(geist.status, StatusCode::OK);
+    assert_eq!(geist.header("content-type"), Some("font/woff2"));
+    assert_eq!(&geist.body[..4], b"wOF2");
+
+    let harmony = h
+        .get("/admin/assets/harmonyos-sans-sc-bold.ttf", None)
+        .await;
+    assert_eq!(harmony.status, StatusCode::OK);
+    assert_eq!(harmony.header("content-type"), Some("font/ttf"));
+    assert_eq!(&harmony.body[..4], b"\x00\x01\x00\x00");
+    assert!(harmony.body.len() > 1_000_000);
+
+    assert_eq!(
+        h.get("/admin/assets/nope.png", None).await.status,
+        StatusCode::NOT_FOUND
+    );
 
     // /admin 重定向到 /admin/
     let redirect = h.get("/admin", None).await;

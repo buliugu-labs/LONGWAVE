@@ -13,6 +13,17 @@ Copyright (C) 2026 Longwave contributors
 长波与 RikkaHub 无隶属关系，也不承诺与其客户端 drop-in 兼容；复用部分遵循
 AGPL-3.0 的署名与开源义务（详见 STATION_PLAN.md D1）。
 
-本程序包含长波 AI 引擎（lw-ai）的 MIT 许可快照（`vendor/lw-ai/`）：
+本程序包含长波引擎的 MIT 许可快照（`vendor/lw-ai/`、`vendor/lw-core/`、
+`vendor/lw-server/`，分别提供 AI 方言、会话/工具/记忆引擎与 HTTP 端点层）：
   Copyright (c) RikkaHub contributors
-  MIT 许可文本见 `vendor/lw-ai/LICENSE`。MIT 与 AGPL-3.0 兼容。
+  MIT 许可文本见各目录 `LICENSE`。MIT 与 AGPL-3.0 兼容。
+
+WebUI 内嵌以下字体（未做字形修改，仅原样打包）：
+  HarmonyOS Sans SC Bold — Copyright 2021 Huawei Device Co., Ltd.
+    以 HarmonyOS Sans Fonts License Agreement 授权；
+    许可全文见 `crates/station-server/src/webui/assets/harmonyos-sans-LICENSE.txt`。
+  Geist — Copyright (c) 2024 The Geist Project Authors
+    以 SIL Open Font License 1.1 授权；
+    许可全文见 `crates/station-server/src/webui/assets/geist-OFL.txt`。
+
+WebUI logo 为本项目自制图形，随本程序以 AGPL-3.0 发布。

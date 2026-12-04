@@ -1,16 +1,16 @@
 # Longwave Station 计划（Rust 电台服务端）
 
-日期：2026-12-02 ｜ 状态：提案，待用户确认拍板点后开工
-仓库：`D:\dev\longwave_station` ｜ 姊妹线：`D:\dev\rikkahub_windows\longwave`（Rust 后端，M4 进行中）
+日期：2026-12-02 ｜ 状态：S0–S4 已落地；终端 UI 由用户另行设计
+仓库：`D:\dev\longwave_station` ｜ 姊妹线：`D:\dev\rikkahub_windows\longwave`（Rust 后端 + 终端 UI）
 
 ## 0. 双线并行关系
 
 | | longwave（终端） | longwave_station（电台） |
 |---|---|---|
-| 角色 | lw-core 引擎 + lw-server HTTP 端点面 + web-ui | 用户自建的常驻服务器（NAS/VPS/小主机） |
-| 现在 | M4（lw-core 会话域）进行中 | 本文档 = 计划阶段 |
-| 交汇点 | M6：LiveSync 客户端 + StationProvider（lw-ai 新 transport） | S3：AI 代理协议 + S1/S2 同步面兼容 |
-| 依赖方向 | station 可依赖 lw-ai（path 依赖 ../rikkahub_windows/longwave/crates/lw-ai）；**lw 绝不依赖 station** | 单方向 |
+| 角色 | LW only：lw-core 引擎 + lw-server HTTP 端点面 + web-ui；LW 终端：只保留 UI + Station 客户端 | 用户自建的常驻服务器（NAS/VPS/小主机） |
+| 现在 | M4/M5（lw-core 会话域、MCP/记忆）进行中 | S0–S4 已完成；S5 部署文档待开工 |
+| 交汇点 | M6：LiveSync 客户端 + Station 客户端（对话/设置/工具全部走 `/api`） | S4：账号引擎面 `/api`（复用 lw-core + lw-server） |
+| 依赖方向 | station 依赖 lw-ai/lw-core/lw-server（vendor 快照）；**lw 绝不依赖 station** | 单方向 |
 
 两边可以完全独立推进：station 的 S1/S2（同步面移植）不依赖 longwave 任何新代码。
 
@@ -34,19 +34,28 @@
 | D14 | **全新命名，不做旧名回退** | 二进制 `LongwaveStation(.exe)`、配置 `station.json`；`users.json`/数据布局沿用（迁移便利，见 D1） |
 | D15 | **默认端口保留 19080** | 现有文档/防火墙说明/测试全基于此，无常见服务冲突 |
 | D16 | **许可证 AGPL-3.0** | 直接继承 RikkaHub 的开源协议；仓库根 `LICENSE` + `NOTICE` 归属声明，不更改上游授权 |
+| D17 | **LW 终端模式：引擎整体在电台（覆盖 D7/D10 的旧红线）** | 账号登录电台后，会话树/存储、agent loop、MCP 工具、记忆、附件全部在电台执行。终端只保留 UI 与 `/api` 客户端；`/v1` 仍作为无状态代理保留给其他用途。LW only 形态仍用终端本地引擎 |
+| D18 | **引擎 API 复用 lw-server 端点层** | station 不重写 `/api/*` 契约：每账号一份 `lw_core::ChatService` + 独立 SQLite/settings/files，`lw-server` 路由经 Bearer 鉴权后按账号分发；终端两种形态看到同一套 `/api` 契约 |
+| D19 | **provider 单一真源仍在 `/v1/providers`** | 引擎 settings 里的 `providers` 是只读投影，`apiKey` 恒为空；`/api/settings/provider*` 返回 403；真正的 key 仅由 station 的 `AiProvider` 包装在调用上游前注入 |
 
-## 1. 定位与边界（已对齐，不再讨论）
+## 1. 定位与边界（2026-12-04 更新：D17）
 
-station 只做三件事，**不跑 lw-core**：
+station 按形态做两件事：
 
-1. **AI 路由代理**：终端把生成/搜索请求发给 station，station 持账号内 provider 配置与
-   API key 调上游并回转发**归一化 chunk 流**。终端可以不持有 key。
-2. **数据同步面**：LiveSync v1 的服务器端（WebDAV 子集 KV），同步范围 = 设置树 +
-   会话/消息 + 附件。
-3. **身份/账号**：每用户隔离存储、鉴权、（可选）管理 WebUI。
+1. **LW 终端模式：账号引擎宿主**。终端的会话树、消息、agent loop、MCP 工具、记忆、
+   附件全部在电台执行；终端只发请求、渲染流。provider 元数据/key 仍由 `/v1/providers`
+   管理，引擎 settings 只拿无 key 投影。
+2. **数据同步面 + 身份/账号**：LiveSync v1 的服务器端（WebDAV 子集）+ 每用户隔离存储、
+   鉴权、管理 WebUI。`/v1` 无状态代理继续保留（供不启用账号引擎的客户端/调试）。
 
-红线：station 不写对话数据（无特权、数据对它不透明）、不碰会话树语义、
-不做会话冲突仲裁（那是终端 LW 模式的事）。
+边界：
+
+- LW only 形态完全不连电台，使用终端本地引擎；电台不可用时终端不"偷偷"降级，
+  由用户显式切换形态（D12）。
+- 电台仍是**单进程多账号**：每个账号物理隔离在 `<engineDir>/<user>/`，
+  对话数据只属于该账号，管理员也不通过 `/api` 跨账号读取。
+- 旧 D7/D10 的"station 不写对话数据、不碰会话树"红线**仅适用于 `/v1` 代理**；
+  `/api` 引擎面以 D17 为准。
 
 ## 2. 现有资产（本仓库里的 Kotlin 版 = 移植参照物）
 
@@ -61,28 +70,31 @@ station 只做三件事，**不跑 lw-core**：
 ## 3. 架构（Rust workspace 在仓库根，与 gradle 文件共存到 Kotlin 退役）
 
 ```
-Cargo.toml                 # workspace（station-server 一个 bin crate 起步，克制拆箱）
+Cargo.toml                 # workspace（station-server 一个 bin crate + vendor/lw-* 快照）
 crates/station-server/
   main.rs                  # axum + tokio；CLI 参数沿用（--host --port --root --mount
-                           #   --admin-mount --users-file --log-file --admin --user）；
+                           #   --admin-mount --users-file --log-file --engine-dir --admin --user）；
                            #   配置文件 station.json（D14，全新命名不做旧名回退）
   dav.rs                   # WebDAV 子集：OPTIONS/GET/HEAD/PUT/DELETE/MKCOL/PROPFIND/MOVE
                            #   语义细节对齐 Kotlin：流式读写、tmp+rename、If-Match/If-None-Match→412、
                            #   自动建父目录、缺目录 404 幂等、单 Range、getetag
   users.rs                 # bcrypt + users.json（同格式读写）+ 开放模式（无用户=无鉴权）
   admin.rs                 # 管理 API + 静态 WebUI（可先原样搬 webui/index.html）+ 数据搬迁
-  ai.rs                    # S3：AI 代理（依赖 lw-ai）
+  ai.rs                    # S3：AI 代理（依赖 lw-ai）；S4：EngineHub 入口
+  engine.rs                # S4：每账号 UserEngine（Db/SettingsStore/ChatService/MCP）+ /api 分发
   providers.rs             # S3：provider 元数据 + key 独立 secrets 文件
   auth.rs                  # Basic + Bearer token（终端登录态）
-tests/                     # 黑盒协议测试集（见 S1）
+tests/                     # 黑盒协议测试集（见 S1/S4）
+vendor/lw-ai| lw-core|lw-server  # 只读快照，scripts/sync-engine.ps1 同步
 ```
 
-**核心复用决策**：Rust 化的最大红利 = station 直接编译 `lw-ai`。
-OpenAI/Google/Claude 三套方言、SSE 解码、StreamChunkHandler、重试轮转全在 lw-ai 里，
-station 的 AI 代理 = "无头 lw-ai 执行器 + 账号 key 存储"，**不需要在 station 重写任何
-provider 协议代码**，也不需要把上游流量降级成 OpenAI 兼容中转。
+**核心复用决策**：Rust 化的最大红利 = station 直接编译 `lw-ai`/`lw-core`/`lw-server`。
+- `/v1` 代理直接复用 lw-ai 的 provider 方言、SSE 解码与 StreamChunk；
+- LW 终端模式的 `/api` 直接复用 lw-core 的会话/工具/记忆引擎与 lw-server 的 axum 端点层，
+  station 只补"按账号装配 + 鉴权 + key 注入"。
+OpenAI/Google/Claude 三套方言、会话树、MCP、记忆都不在 station 重写。
 
-## 4. AI 代理协议（S3 已冻结，权威契约见 `LONGWAVE_STATION_API.md` v0.3 §1）
+## 4. AI 代理协议（S3 已冻结，权威契约见 `LONGWAVE_STATION_API.md` v0.4 §1）
 
 终端 ↔ 电台（每用户鉴权，前缀 `/v1`）：
 
@@ -114,6 +126,22 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
   "续传已生成部分"列入 S5 增强（chunk 序号化后终端可断点续合并）——**seq 从 v1 起就带**，S5 直接可用。
 - **依赖方式（D8）**：开发期 path 依赖 lw-ai，发布前切 git tag 并锁版本。
 
+## 4.5 账号引擎面（/api，S4）
+
+权威契约见 `D:\dev\LONGWAVE_STATION_API.md` v0.4 §2。要点：
+
+- `Authorization: Bearer lw_...`（与 `/v1`、`/dav` 同 token，D9）；未启用引擎时 404。
+- 每账号一份 `UserEngine`，按需创建并缓存：
+  `<engineDir>/<user>/conversations.db`、`settings.json`、`files/`。
+- 路由 = `lw-server` 的 `/conversations/*`、`/events`、`/settings/*`、`/memory/*`、
+  `/files/*`（含 SSE），外加 `GET /api/settings` 全树读取。
+- provider 投影：`/v1/providers` 是唯一真源；`providers` 数组热投射进 settings，
+  `apiKey` 恒空；`/api/settings/provider*` 返回 403。
+- key 注入：`StationAiProvider` 在调用上游前按 provider id 从 `provider-secrets.json`
+  取 key；settings 落盘与终端读取都永远看不到 key。
+- 工具执行：MCP 在电台运行；settings 变更触发 `McpManager::reconcile()`。
+- 终端只保留 UI：在 LW 终端形态下不再本地跑 agent loop。
+
 ## 5. 同步面（对齐 LIVE_SYNC_PROTOCOL.md，longwave 侧接口）
 
 - station = 协议里的"服务器"角色（最低要求见协议 §6）；合并引擎在**客户端**（终端 LW 模式）。
@@ -134,7 +162,10 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 
 - 仅 Basic 密码：bcrypt 已够，但**公网必须强制走反代 TLS**（README 已有 Caddy 方案，照抄）。
 - API key 恒不下发终端；key 只存 station（users.json 旁的独立 secrets 文件，0600）。
-- 终端登录 token = 可吊销（区别于 Basic 密码改动影响面）；`/dav` 与 `/v1` 同 token（D9）。
+- 引擎 settings 落盘同样不含 key：`/api/settings` 投影的 `apiKey` 恒为空，
+  `/api/settings/patch` 入口还会再清洗一次，防止绕过。
+- 账号引擎数据物理隔离（`<engineDir>/<user>/`）；无跨账号读接口。
+- 终端登录 token = 可吊销（区别于 Basic 密码改动影响面）；`/dav`、`/v1`、`/api` 同 token（D9）。
 - 速率限制（每用户）；管理端点与用户端点权限严格分离（Kotlin 版已有分层，照搬）。
 - 开放模式（users 空=无鉴权）在 station 形态下**警告级禁用**（README 已有措辞，保留）。
 
@@ -146,15 +177,28 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 | **S1** ✅ | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
 | **S2** ✅ | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动（2026-12-02 完成：11 项管理面黑盒 + exe/Docker 产物） | S1 |
 | **S3** ✅ | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用（2026-12-03 完成：/v1 冻结 + provider/key 落盘 + 61 项测试 + mock 上游真 TCP 冒烟；真 key e2e 等终端接入验收） | S0（可与 S1/S2 并行，longwave M6 前置） |
-| **S4** | 部署文档（NAS/VPS/frp 场景）+ 管理界面"AI 账号"页 | 新手照文档 30 分钟自建电台 | S1-S3 |
-| **S5** | 增强：流断点续传、（可选）WebPush 通知下行 | 按需 | longwave M6 |
+| **S4** ✅ | 账号引擎面 `/api`：复用 lw-core/lw-server，每账号会话库/settings/MCP/记忆/附件；provider 投影与 key 注入 | 终端在 LW 终端模式下走 `/api` 完成对话（2026-12-04 完成：6 项引擎黑盒 + 全量 70 项测试 + 真 TCP 冒烟；真实模型 e2e 等终端接入） | S0–S3 |
+| **S5** | 部署文档（NAS/VPS/frp 场景）+ 管理界面"AI 账号"页 | 新手照文档 30 分钟自建电台 | S1–S4 |
+| **S6** | 增强：流断点续传、（可选）WebPush 通知下行、引擎空闲回收（当前每账号引擎常驻） | 按需 | longwave M6 |
 
-工期感觉：S1 最重（WebDAV 语义边角多，但有 Kotlin 参照+测试可抄）；S3 最轻（lw-ai 现成）。
-双线节奏建议：longwave M4→M5 推进期间，station 只能推 S1/S2（纯移植不碰 longwave 代码）；
-S3 等 longwave M6 开工时一起冻协议（终端侧 StationProvider 是它的一半）。
+工期感觉：S1 最重（WebDAV 语义边角多，但有 Kotlin 参照+测试可抄）；S3/S4 较轻（引擎现成）。
+双线节奏建议：终端 UI 由用户并行设计；M6 的 Station 客户端按 `/api` 契约接入。
 
-进度：**S0/S1/S2/S3 已完成（2026-12-03）**；S4/S5 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
-接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（v0.3，共享给终端线）。
+进度：**S0–S4 已完成（2026-12-04）**；S5/S6 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
+接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（v0.4，共享给终端线）。
+
+S4 实现备注（2026-12-04）：
+- `engine.rs`：`EngineHub`（Bearer → 账号 → 懒建 `UserEngine`）；每账号独立
+  `conversations.db` / `settings.json` / `files/`，互不可见。
+- 路由：直接 merge `lw-server` 的 `api_routes`、`chat_api_routes`、`files_routes`、
+  `memory_routes`，另加 `GET /api/settings` 全树读取；SSE 原样透传。
+- provider：`/v1/providers` 仍是唯一真源；settings 投影 `apiKey` 恒空；
+  `StationAiProvider` 调用前从 secrets 注入 key；`/api/settings/provider*` → 403。
+- MCP：每账号 `McpManager` 随 settings 变更 reconcile；工具在电台执行。
+- 依赖：`vendor/lw-core`、`vendor/lw-server` 与 `vendor/lw-ai` 同为只读快照，
+  `scripts/sync-engine.ps1` 一次同步三个 crate。
+- 测试：70 项全绿（27 单元 + 11 管理面 + 8 AI 代理 + 16 WebDAV + 6 引擎 + 2 兼容）；
+  真 TCP 冒烟覆盖 `/api/settings`、`/api/conversations`、provider 投影与 key 落盘边界。
 
 S3 实现备注（2026-12-03）：
 - `providers.rs`：按账号隔离的 provider 元数据（`providers.json`）+ key 独立文件
@@ -184,7 +228,7 @@ S1 实现备注（2026-12-02）：
 
 ## 8. 决策状态
 
-拍板点已全部确认，见 §0.5 决策记录（D1–D16）。后续新决策继续追加到该表。
+拍板点已全部确认，见 §0.5 决策记录（D1–D19）。后续新决策继续追加到该表。
 
 ## 9. 随开工落实的细节（已定，无需再议）
 

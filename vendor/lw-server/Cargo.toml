@@ -1,0 +1,33 @@
+[package]
+name = "lw-server"
+version = "0.1.0-beta"
+edition = "2021"
+license = "MIT"
+description = "Longwave HTTP surface (vendored snapshot of rikkahub_windows/longwave/crates/lw-server)"
+
+# 只读快照：src/ 与 assets/ 由 `scripts/sync-engine.ps1` 从姊妹仓库同步。
+# station 复用其中的 axum 端点层（/conversations、/settings、/memory、/files、/events），
+# 每个账号一份 AppState/ChatState，由 station 的 Bearer 鉴权后分发。
+[dependencies]
+lw-ai = { path = "../lw-ai" }
+lw-core = { path = "../lw-core" }
+anyhow = "1"
+axum = { version = "0.8", features = ["macros", "multipart"] }
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+futures = "0.3"
+fancy-regex = "0.14"
+include_dir = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

@@ -12,6 +12,7 @@ pub mod admin;
 pub mod ai;
 pub mod config;
 pub mod dav;
+pub mod engine;
 pub mod providers;
 pub mod storage;
 pub mod tokens;
@@ -68,6 +69,14 @@ pub fn app(state: AppState) -> Router {
             .route("/v1", any(ai::handle))
             .route("/v1/", any(ai::handle))
             .route("/v1/{*path}", any(ai::handle));
+    }
+
+    // LW 终端模式：账号引擎面与终端本地 `/api/*` 契约同形，鉴权后按账号分发。
+    if state.ai.as_ref().is_some_and(|ai| ai.engine().is_some()) {
+        router = router
+            .route("/api", any(engine::handle))
+            .route("/api/", any(engine::handle))
+            .route("/api/{*path}", any(engine::handle));
     }
 
     router.with_state(state)
