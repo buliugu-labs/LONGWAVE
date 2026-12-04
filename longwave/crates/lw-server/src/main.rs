@@ -119,12 +119,18 @@ async fn main() -> anyhow::Result<()> {
         db: db.clone(),
         files_root,
     };
-    // provider 无状态（OpenAiConfig 每次调用从 settings 树传），全局一个就够
-    let chat = lw_core::ChatService::new(
-        Arc::new(db),
-        store,
-        Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
-    );
+    // provider 无状态（OpenAiConfig 每次调用从 settings 树传），全局一个就够。
+    // M5-6：settings 顶层 stationConfig.enabled → 切电台代理形态（重启生效；
+    // 登录即热切是 M6 同步体系的事）。providerRef = 本地树 provider.id（S4 同步镜像）
+    let provider: Arc<dyn lw_ai::agent::AiProvider> =
+        match lw_ai::provider::station::StationConfig::from_settings(&state.settings.snapshot()) {
+            Some(cfg) => {
+                tracing::info!("station mode: AI 流量代理到 {}", cfg.base_url);
+                Arc::new(lw_ai::provider::station::StationProxyProvider::new(cfg))
+            }
+            None => Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
+        };
+    let chat = lw_core::ChatService::new(Arc::new(db), store, provider);
     // MCP（M5-5）：连接池随 settings 变更对齐；配置驱动，启动先 reconcile 一次
     let mcp = lw_core::mcp::McpManager::new(state.settings.clone());
     chat.attach_mcp(Arc::clone(&mcp));

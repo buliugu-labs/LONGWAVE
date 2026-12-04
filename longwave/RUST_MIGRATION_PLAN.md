@@ -241,22 +241,17 @@ PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0
   + 6 工具进 agent 循环 + buildMemoryPrompt 拼 system）。乐观锁/48KB 上限/内容安检
   （身份证·SSN·银行卡 Luhn）齐。已知出入：整理调度器是桩（`{pendingTurns:0,running:false}`，
   organize 空操作），嵌套 frontmatter map 退化为行内 JSON。
-- **M5-5 MCP（WIP 起步）**：Kotlin 全规格已挖完（core/mcp 包 + ChatToolFactory + 路由）。
-  已落：`crates/lw-core/src/mcp/client.rs`（手写最小 JSON-RPC 双 transport：streamable_http
-  2025-03-26 + 经典 sse 2024-11-05；未挂模块树未编译）。选型=不用 rmcp（3.x 无 classic
-  SSE 客户端），手写只覆盖 initialize/tools/list/tools/call。
-  待做：① mcp/mod.rs（McpServerView 解析、connection key、resolvedHeaders、mergeTools
-  持久化回 settings blob、$ref inliner 移植 McpToolSchema.kt、McpManager：reconcile 订阅
-  settings.subscribe()、callTool content→UIMessagePart 转换【image 走 data-URI，Kotlin 存
-  文件——已定出入】、available_tools 过滤+`mcp__<serverName>__<tool>` 前缀+名字校验
-  `^[A-Za-z0-9]+$`，错误文案 "Invalid MCP server name (only alphanumeric characters allowed): …"）；
-  ② ChatService.run_turn 挂接（tool_prompts 长度改为 agent_tools.len()，memory 6 + mcp N）；
-  ③ ChatService 加 OnceLock<Arc<McpManager>> attach_mcp（ctor 签名不动保只读测试），main.rs
-  装配 + reconcile 后台任务；④ OAuth：只做 token 注入 + refresh 基本形，交互式授权流跳过；
-  ⑤ 出入声明：断线不自动重连（惰性重建）、status 不落 HTTP、tools/call 之外通知不处理。
-  已有基础设施：/settings/assistant/mcp 端点、normalize 过滤死 ID、AssistantView/
-  ConversationConfigView.mcp_servers、reqwest stream、base64。
-  lw-core 需加依赖：reqwest、base64、futures-util、url（client.rs 用了 url::Url）。
+- **M5-5 MCP ✅（`5d36f4b`）**：手写最小 JSON-RPC 双 transport 客户端（`mcp/client.rs`：
+  streamable_http 2025-03-26 含 SSE 响应体解析 + mcp-session-id 回传；经典 sse 2024-11-05
+  endpoint/message 事件）+ `mcp/mod.rs`（McpServerView 解析、resolvedHeaders+OAuth Bearer 注入、
+  连接键、$ref 内联器、mergeTools 持久化回 blob、McpManager reconcile/惰性重建、
+  `mcp__<server>__<tool>` 前缀 + `[A-Za-z0-9]+` 名字校验进 run_turn）。
+  tool_prompts = agent_tools.len()（memory 6 + MCP N），压缩路径同数保缓存字节一致。
+  对拍 = 7 单元 + `tests/mcp_e2e.rs` 打本地 axum 假服务器（session 头回传/blob 落库/data-URI 图）。
+  已声明出入：不自动重连（惰性）、status 不落 HTTP、交互式 OAuth 流跳过、image 走 data-URI、
+  未知 transport 宽容跳过。踩坑：SSE 事件只在**空行**处分派，假服务器裸发 data 行会死等到超时。
+- **M5-6 StationProvider（开工）**：station 线 S3 已冻结可用（`D:\dev\longwave_station` 只读）。
+  实现 lw-ai `StationProxyProvider` impl AiProvider，消费侧形状与本地 /stream 快照+seq 同构。
 - 小尾巴：`/api/ai-icon` ✅（`de2cbe4`）；`<a download>` WebView2 未实测。
 
 
