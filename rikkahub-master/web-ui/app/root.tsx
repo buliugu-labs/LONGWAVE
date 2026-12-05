@@ -15,6 +15,7 @@ import "./i18n";
 import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./components/theme-provider";
 import { SettingsThemeSync } from "./components/settings/theme-sync";
+import { SettingsZoomHost } from "./lib/settings-zoom";
 import { WebAuthGate } from "./components/web-auth-gate";
 
 const queryClient = new QueryClient();
@@ -48,6 +49,7 @@ function AppContent() {
       <SettingsThemeSync />
       <Outlet />
       <WebAuthGate />
+      <SettingsZoomHost />
       <Toaster position="top-center"/>
     </ThemeProvider>
   );

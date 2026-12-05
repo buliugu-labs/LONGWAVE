@@ -11,6 +11,7 @@ export default [
   route("settings/speech", "routes/settings.speech.tsx"),
   route("settings/assistants", "routes/settings.assistants.tsx"),
   route("settings/backup", "routes/settings.backup.tsx"),
+  route("settings/account", "routes/settings.account.tsx"),
   route("settings/theme", "routes/settings.theme.tsx"),
   route("settings/prefs", "routes/settings.prefs.tsx"),
   route("settings/about", "routes/settings.about.tsx"),

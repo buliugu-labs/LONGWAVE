@@ -1,10 +1,12 @@
 import * as React from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { ArrowLeft, ChevronRight } from "lucide-react";
+import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "~/components/ui/button";
+import { closeSettingsZoom, hasSettingsZoomOrigin, useZoomClosing } from "~/lib/settings-zoom";
 
 /** 二级设置页统一外壳：返回箭头 + 标题 + 内容列 */
 export function SettingsPageShell({
@@ -17,17 +19,41 @@ export function SettingsPageShell({
   backTo?: string;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  // 返回缩放动画前奏：灰块升起前，整版元素先缩小 20% + 淡出
+  const zoomClosing = useZoomClosing();
+
+  // 返回宫格：若有宫格图标的记录，色块从全屏缩回图标位置（打开动画的倒放）；否则裸导航
+  const goBack = () => {
+    const go = () => navigate(backTo);
+    if (backTo === "/settings" && hasSettingsZoomOrigin() && closeSettingsZoom(go)) return;
+    go();
+  };
+
   return (
     <div className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6">
-      <div className="mb-4 flex items-center gap-2">
-        <Button variant="ghost" size="icon" asChild aria-label={t("settings_page.back")}>
-          <Link to={backTo}>
+      <motion.div
+        style={{ transformOrigin: "50% 40%" }}
+        initial={{ opacity: 0, y: 14 }}
+        animate={
+          zoomClosing
+            ? { opacity: 0, y: 0, scale: 0.8 }
+            : { opacity: 1, y: 0, scale: 1 }
+        }
+        transition={
+          zoomClosing
+            ? { duration: 0.14, ease: [0.5, 1, 0.89, 1] }
+            : { duration: 0.28, ease: [0.32, 0.72, 0, 1] }
+        }
+      >
+        <div className="mb-4 flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={goBack} aria-label={t("settings_page.back")}>
             <ArrowLeft className="size-4" />
-          </Link>
-        </Button>
-        <h1 className="text-xl font-semibold">{title}</h1>
-      </div>
-      <div className="space-y-4 pb-8">{children}</div>
+          </Button>
+          <h1 className="text-xl font-semibold">{title}</h1>
+        </div>
+        <div className="space-y-4 pb-8">{children}</div>
+      </motion.div>
     </div>
   );
 }

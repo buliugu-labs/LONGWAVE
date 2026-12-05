@@ -606,7 +606,7 @@ const ConversationTimeline = React.memo(
     return (
       <Conversation className="flex-1 min-h-0">
         <ConversationContent
-          className={cn("mx-auto w-full max-w-3xl gap-4 px-4 py-6", contentClassName)}
+          className={cn("mx-auto w-full max-w-3xl gap-4 px-4 pt-16 pb-6", contentClassName)}
         >
           {!activeId && !isHomeRoute && (
             <ConversationEmptyState
@@ -1152,8 +1152,8 @@ function ConversationsPageInner() {
         onMoveToFolder={handleMoveConversationToFolder}
       />
       <SidebarInset className="flex min-h-svh flex-col overflow-hidden">
-        <div className="flex items-center gap-2 border-b px-4 py-3">
-          <SidebarTrigger />
+        <div className="longwave-topbar pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center gap-2 px-4 py-3">
+          <SidebarTrigger className="pointer-events-auto" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm text-muted-foreground">
               {activeConversation

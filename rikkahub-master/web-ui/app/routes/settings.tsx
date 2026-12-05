@@ -1,95 +1,321 @@
-import { ArrowLeft, Bot, Database, Globe, Info, MessagesSquare, Mic, Palette, Server, Settings2, SlidersHorizontal } from "lucide-react";
-import { Link } from "react-router";
+import * as React from "react";
+
+import {
+  ArrowLeft,
+  Bot,
+  Database,
+  Globe,
+  Info,
+  Mic,
+  Palette,
+  Radio,
+  Server,
+  Settings2,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
+import { AnimatePresence, motion } from "motion/react";
 
 import { Button } from "~/components/ui/button";
-import { MenuGroup, MenuLink } from "~/components/settings/menu";
+import { useSettingsStore } from "~/stores";
+import { openSettingsZoom } from "~/lib/settings-zoom";
 
 export function meta() {
   return [{ title: "Longwave Settings" }];
 }
 
+type CategoryKey = "account" | "models" | "assistants" | "data" | "general";
+
+type SettingsEntry = {
+  to: string;
+  icon: React.ComponentType<{ className?: string }>;
+  titleKey: string;
+  descKey: string;
+  /** 该条目显示终端模式启用状态徽标 */
+  statusBadge?: boolean;
+};
+
+/** 左栏栏目（account 常驻，未启用终端模式时条目上标"未启用"） */
+const CATEGORIES: Array<{ key: CategoryKey; titleKey: string }> = [
+  { key: "account", titleKey: "settings_page.category_account" },
+  { key: "models", titleKey: "settings_page.category_models" },
+  { key: "assistants", titleKey: "settings_page.category_assistants" },
+  { key: "data", titleKey: "settings_page.category_data" },
+  { key: "general", titleKey: "settings_page.category_general" },
+];
+
+/** 每个栏目一种颜色：红 / 青 / 蓝 / 橙 / 品红（沿用品牌三色再补两色） */
+const CATEGORY_COLORS = ["#ff3b3a", "#00cc94", "#3b82f6", "#fe6400", "#cc00c0"];
+
+/**
+ * 指标条里藏着的整条彩色带：每个栏目占一段，段内 80% 是纯色、
+ * 段间 20% 平滑过渡。滑条移动时靠内外两层弹簧的相位差让它"流光溢彩"，
+ * 落定后窗口恰好罩住目标栏目那一格，只露出那一格的颜色。
+ */
+const CATEGORY_STRIP_GRADIENT = `linear-gradient(180deg, ${CATEGORY_COLORS.map(
+  (color, i) =>
+    `${color} ${((i + 0.1) * 100) / CATEGORY_COLORS.length}%, ${color} ${((i + 0.9) * 100) / CATEGORY_COLORS.length}%`,
+).join(", ")})`;
+
+/** 右栏：当前栏目下的条目 */
+const ENTRIES: Record<CategoryKey, SettingsEntry[]> = {
+  account: [
+    {
+      to: "/settings/account",
+      icon: Radio,
+      titleKey: "settings_page.entry_account",
+      descKey: "settings_page.entry_account_desc",
+      statusBadge: true,
+    },
+  ],
+  models: [
+    {
+      to: "/settings/providers",
+      icon: Server,
+      titleKey: "settings_page.entry_providers",
+      descKey: "settings_page.entry_providers_desc",
+    },
+    {
+      to: "/settings/models",
+      icon: SlidersHorizontal,
+      titleKey: "settings_page.entry_models",
+      descKey: "settings_page.entry_models_desc",
+    },
+    {
+      to: "/settings/search",
+      icon: Globe,
+      titleKey: "settings_page.entry_search",
+      descKey: "settings_page.entry_search_desc",
+    },
+    {
+      to: "/settings/speech",
+      icon: Mic,
+      titleKey: "settings_page.entry_speech",
+      descKey: "settings_page.entry_speech_desc",
+    },
+  ],
+  assistants: [
+    {
+      to: "/settings/assistants",
+      icon: Bot,
+      titleKey: "settings_page.entry_assistants",
+      descKey: "settings_page.entry_assistants_desc",
+    },
+  ],
+  data: [
+    {
+      to: "/settings/backup",
+      icon: Database,
+      titleKey: "settings_page.entry_backup",
+      descKey: "settings_page.entry_backup_desc",
+    },
+  ],
+  general: [
+    {
+      to: "/settings/theme",
+      icon: Palette,
+      titleKey: "settings_page.entry_theme",
+      descKey: "settings_page.entry_theme_desc",
+    },
+    {
+      to: "/settings/prefs",
+      icon: Settings2,
+      titleKey: "settings_page.entry_prefs",
+      descKey: "settings_page.entry_prefs_desc",
+    },
+    {
+      to: "/settings/about",
+      icon: Info,
+      titleKey: "settings_page.entry_about",
+      descKey: "settings_page.entry_about_desc",
+    },
+  ],
+};
+
+/** 上次离开设置宫格时选中的栏目（返回键缩回动画的落点要跟着它，不能被重置成默认栏） */
+let rememberedActiveKey: CategoryKey = "models";
+
 export default function SettingsPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const settings = useSettingsStore((state) => state.settings);
+  // LW 终端模式判定：settings 顶层 stationConfig.enabled（当前无热切换，UI 只在终端模式下露出「账号」）
+  const terminalMode = Boolean(
+    (settings?.stationConfig as { enabled?: boolean } | undefined)?.enabled,
+  );
+
+  const [activeKey, setActiveKey] = React.useState<CategoryKey>(rememberedActiveKey);
+  const active = CATEGORIES.some((category) => category.key === activeKey)
+    ? activeKey
+    : CATEGORIES[0].key;
+  const activeIndex = CATEGORIES.findIndex((category) => category.key === active);
+  const entries = ENTRIES[active] ?? [];
+
+  // 右栏切换方向：往下选 = 旧内容向上退、新内容从下方进；往上选反之
+  const [direction, setDirection] = React.useState(1);
+  const selectCategory = (key: CategoryKey) => {
+    const to = CATEGORIES.findIndex((category) => category.key === key);
+    rememberedActiveKey = key;
+    setDirection(to >= activeIndex ? 1 : -1);
+    setActiveKey(key);
+  };
+
+  const panelVariants = React.useMemo(
+    () => ({
+      enter: (d: number) => ({ y: d * 36, opacity: 0 }),
+      center: { y: 0, opacity: 1 },
+      exit: (d: number) => ({ y: d * -36, opacity: 0 }),
+    }),
+    [],
+  );
+
+  // 指标条：单例覆盖在左栏上，位置/高度跟随选中按钮；色带窗口罩住哪格就露哪色
+  const navRef = React.useRef<HTMLElement>(null);
+  const buttonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const [markerBox, setMarkerBox] = React.useState<{ top: number; height: number } | null>(null);
+
+  React.useLayoutEffect(() => {
+    const el = buttonRefs.current[activeIndex];
+    if (el) setMarkerBox({ top: el.offsetTop, height: el.offsetHeight });
+  }, [activeIndex]);
 
   return (
-    <div className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6">
-      <div className="mb-6 flex items-center gap-2">
-        <Button variant="ghost" size="icon" asChild aria-label={t("settings_page.back")}>
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8">
+      <div className="mb-2 flex items-center gap-2">
+        <Button variant="ghost" size="icon-sm" asChild aria-label={t("settings_page.back")}>
           <Link to="/">
             <ArrowLeft className="size-4" />
           </Link>
         </Button>
-        <h1 className="text-2xl font-semibold">{t("settings_page.title")}</h1>
       </div>
 
-      <div className="space-y-6">
-        <MenuGroup title={t("settings_page.group_models")}>
-          <MenuLink
-            to="/settings/providers"
-            icon={Server}
-            title={t("settings_page.entry_providers")}
-            description={t("settings_page.entry_providers_desc")}
-          />
-          <MenuLink
-            to="/settings/models"
-            icon={SlidersHorizontal}
-            title={t("settings_page.entry_models")}
-            description={t("settings_page.entry_models_desc")}
-          />
-          <MenuLink
-            to="/settings/search"
-            icon={Globe}
-            title={t("settings_page.entry_search")}
-            description={t("settings_page.entry_search_desc")}
-          />
-          <MenuLink
-            to="/settings/speech"
-            icon={Mic}
-            title={t("settings_page.entry_speech")}
-            description={t("settings_page.entry_speech_desc")}
-          />
-        </MenuGroup>
+      <h1 className="longwave-settings-title">SETTINGS</h1>
 
-        <MenuGroup title={t("settings_page.group_assistants")}>
-          <MenuLink
-            to="/settings/assistants"
-            icon={Bot}
-            title={t("settings_page.entry_assistants")}
-            description={t("settings_page.entry_assistants_desc")}
-          />
-        </MenuGroup>
+      <div className="mt-12 flex gap-20">
+        {/* 左栏：栏目 */}
+        <nav ref={navRef} className="relative flex w-44 shrink-0 flex-col gap-4">
+          {CATEGORIES.map((category, index) => {
+            const selected = category.key === active;
+            return (
+              <button
+                key={category.key}
+                ref={(el) => {
+                  buttonRefs.current[index] = el;
+                }}
+                type="button"
+                onClick={() => selectCategory(category.key)}
+                className={
+                  selected
+                    ? "pl-3 text-left text-base text-foreground"
+                    : "pl-3 text-left text-base text-muted-foreground transition-colors hover:text-foreground"
+                }
+              >
+                {t(category.titleKey)}
+              </button>
+            );
+          })}
 
-        <MenuGroup title={t("settings_page.group_data")}>
-          <MenuLink
-            to="/settings/backup"
-            icon={Database}
-            title={t("settings_page.entry_backup")}
-            description={t("settings_page.entry_backup_desc")}
-          />
-          <MenuLink
-            to="/settings/theme"
-            icon={Palette}
-            title={t("settings_page.entry_theme")}
-            description={t("settings_page.entry_theme_desc")}
-          />
-          <MenuLink
-            to="/settings/prefs"
-            icon={Settings2}
-            title={t("settings_page.entry_prefs")}
-            description={t("settings_page.entry_prefs_desc")}
-          />
-          <MenuLink
-            to="/settings/about"
-            icon={Info}
-            title={t("settings_page.entry_about")}
-            description={t("settings_page.entry_about_desc")}
-          />
-        </MenuGroup>
+          {markerBox && (
+            <motion.span
+              className="pointer-events-none absolute left-0 w-[2px] overflow-hidden rounded-full"
+              initial={{ top: markerBox.top + 2, height: markerBox.height - 4, opacity: 0 }}
+              animate={{
+                top: markerBox.top + 2,
+                height: markerBox.height - 4,
+                opacity: 1,
+              }}
+              transition={{ type: "spring", stiffness: 550, damping: 42 }}
+            >
+              {/* 彩色带：弹簧比滑条慢，滑动瞬间色彩从条身流过；停稳后只剩目标栏目那一格 */}
+              <motion.span
+                className="absolute inset-x-0 top-0"
+                style={{
+                  height: `${CATEGORY_COLORS.length * 100}%`,
+                  background: CATEGORY_STRIP_GRADIENT,
+                }}
+                animate={{ y: `-${(activeIndex * 100) / CATEGORY_COLORS.length}%` }}
+                transition={{ type: "spring", stiffness: 180, damping: 26 }}
+              />
+            </motion.span>
+          )}
+        </nav>
 
-        <div className="flex items-center justify-center gap-2 pt-2 text-xs text-muted-foreground">
-          <MessagesSquare className="size-3.5" />
-          Longwave · Desktop
+        {/* 右栏：当前栏目下的选项（上下滑动过渡） */}
+        <div className="min-w-0 flex-1">
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
+            <motion.div
+              key={active}
+              variants={panelVariants}
+              custom={direction}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
+            >
+              <div className="mb-6 text-xs text-muted-foreground">{t(CATEGORIES.find((c) => c.key === active)!.titleKey)}</div>
+              <div className="flex flex-col gap-8">
+                {entries.map((entry) => {
+                  const Icon = entry.icon;
+                  return (
+                    <Link
+                      key={entry.to}
+                      to={entry.to}
+                      className="group flex items-center gap-6"
+                      onClick={(event) => {
+                        // 安卓「应用启动」式转场：拿右侧图标屏幕矩形，色块从它放大盖屏再切入子页
+                        event.preventDefault();
+                        const icon = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-zoom-icon]");
+                        const rect = icon?.getBoundingClientRect();
+                        // 色块 = 图标按钮那种灰（foreground/10 落在背景上的等效实色，放大后不透底）
+                        const color = "color-mix(in oklab, var(--foreground) 10%, var(--background))";
+                        if (!rect) {
+                          navigate(entry.to);
+                          return;
+                        }
+                        openSettingsZoom(
+                          { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+                          color,
+                          entry.icon,
+                          () => navigate(entry.to),
+                        );
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline gap-3">
+                          <span className="text-2xl text-foreground group-hover:underline">
+                            {t(entry.titleKey)}
+                          </span>
+                          {entry.statusBadge && (
+                            <span
+                              className={
+                                terminalMode
+                                  ? "text-xs text-primary"
+                                  : "text-xs text-muted-foreground"
+                              }
+                            >
+                              {terminalMode
+                                ? t("settings_page.enabled")
+                                : t("settings_page.account_not_enabled")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 truncate text-xs text-muted-foreground">
+                          {t(entry.descKey)}
+                        </div>
+                      </div>
+                      <div
+                        data-zoom-icon
+                        className="flex size-10 shrink-0 items-center justify-center rounded-[2px] bg-foreground/10 text-foreground"
+                      >
+                        <Icon className="size-4" />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </div>

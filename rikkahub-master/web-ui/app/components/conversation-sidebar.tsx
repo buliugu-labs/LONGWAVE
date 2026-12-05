@@ -63,6 +63,7 @@ import {
   SidebarMenuItem,
 } from "~/components/ui/sidebar";
 import { UIAvatar } from "~/components/ui/ui-avatar";
+import Logo from "~/components/logo";
 import {
   useTheme,
   type ColorTheme,
@@ -111,22 +112,6 @@ const COLOR_THEME_OPTIONS: Array<{
   {
     value: "default",
     labelKey: "color_default",
-  },
-  {
-    value: "claude",
-    labelKey: "color_claude",
-  },
-  {
-    value: "t3-chat",
-    labelKey: "color_t3_chat",
-  },
-  {
-    value: "mono",
-    labelKey: "color_mono",
-  },
-  {
-    value: "bubblegum",
-    labelKey: "color_bubblegum",
   },
   {
     value: "custom",
@@ -907,8 +892,24 @@ export const ConversationSidebar = React.memo(
     }, [conversations.length]);
 
     return (
-      <Sidebar collapsible="offcanvas" variant="sidebar">
+      <Sidebar
+        collapsible="offcanvas"
+        variant="floating"
+        className="longwave-sidebar-panel"
+      >
         <SidebarHeader>
+          {/* 品牌彩条：2px 高、315px 长（比面板内缩 2.5px 以免压到 3px 圆弧），三色横向渐变 */}
+          <div
+            className="-mx-[6.5px] -mt-[9px] h-[2px] w-[315px] rounded-t-[3px]"
+            style={{
+              background:
+                "linear-gradient(90deg, #cc00c0 0%, #cc00c0 20%, #fe6400 56%, #fe6400 68%, #00cc94 100%)",
+            }}
+          />
+          <div className="flex items-center gap-4 px-2.5 pt-2 pb-3">
+            <Logo className="size-10 shrink-0 text-black dark:text-white" />
+            <span className="longwave-wordmark shrink-0">LONGWAVE</span>
+          </div>
           <div className="flex items-center gap-3 rounded-lg px-2.5 py-2.5">
             <UIAvatar
               size="default"
@@ -1036,7 +1037,7 @@ export const ConversationSidebar = React.memo(
             )}
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter>
+        <SidebarFooter className="gap-[15px]">
           <Dialog
             open={pickerOpen}
             onOpenChange={(open) => {
@@ -1049,20 +1050,21 @@ export const ConversationSidebar = React.memo(
             <DialogTrigger asChild>
               <Button
                 variant="outline"
-                className="w-full justify-start gap-2 text-foreground"
+                className="ml-[6px] h-[60px] w-[290px] justify-between gap-2 rounded-[100px] pr-4 pl-5 text-foreground"
                 type="button"
               >
                 {currentAssistant ? (
                   <>
-                    <UIAvatar
-                      key={currentAssistant.id}
-                      size="sm"
-                      name={getAssistantDisplayName(currentAssistant.name)}
-                      avatar={currentAssistant.avatar}
-                    />
-                    <span className="truncate">
+                    <span className="min-w-0 flex-1 truncate">
                       {getAssistantDisplayName(currentAssistant.name)}
                     </span>
+                    <UIAvatar
+                      key={currentAssistant.id}
+                      size="default"
+                      name={getAssistantDisplayName(currentAssistant.name)}
+                      avatar={currentAssistant.avatar}
+                      className="size-10 shrink-0 rounded-full"
+                    />
                   </>
                 ) : (
                   <span className="truncate">{t("conversation_sidebar.select_assistant")}</span>
@@ -1147,7 +1149,7 @@ export const ConversationSidebar = React.memo(
             onSave={handleCustomThemeSave}
           />
 
-          <div className="flex items-center gap-2">
+          <div className="longwave-icon-row ml-[10px] flex items-center gap-[14px]">
             {webAuthEnabled && (
               <Button
                 variant="outline"
@@ -1247,15 +1249,6 @@ export const ConversationSidebar = React.memo(
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-
-            <a
-              href="https://rikka-ai.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-auto text-xs font-normal text-foreground/80 hover:text-foreground transition-colors"
-            >
-              Longwave
-            </a>
           </div>
         </SidebarFooter>
       </Sidebar>
