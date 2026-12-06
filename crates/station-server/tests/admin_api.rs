@@ -176,7 +176,8 @@ async fn status_and_webui_served() {
     assert_eq!(ui.status, StatusCode::OK);
     assert!(ui.text().contains("Longwave Station"));
     assert!(ui.text().contains("assets/logo.png"));
-    assert!(ui.text().contains("assets/harmonyos-sans-sc-bold.ttf"));
+    assert!(ui.text().contains("assets/geist-mono-latin.woff2"));
+    assert!(ui.text().contains("assets/harmonyos-sans-sc-regular.woff2"));
 
     // 品牌资源（logo/字体）免鉴权，随二进制内嵌
     let logo = h.get("/admin/assets/logo.png", None).await;
@@ -184,18 +185,28 @@ async fn status_and_webui_served() {
     assert_eq!(logo.header("content-type"), Some("image/png"));
     assert_eq!(&logo.body[..8], b"\x89PNG\r\n\x1a\n");
 
-    let geist = h.get("/admin/assets/geist-var.woff2", None).await;
+    let geist = h.get("/admin/assets/geist-mono-latin.woff2", None).await;
     assert_eq!(geist.status, StatusCode::OK);
     assert_eq!(geist.header("content-type"), Some("font/woff2"));
     assert_eq!(&geist.body[..4], b"wOF2");
 
     let harmony = h
-        .get("/admin/assets/harmonyos-sans-sc-bold.ttf", None)
+        .get("/admin/assets/harmonyos-sans-sc-regular.woff2", None)
         .await;
     assert_eq!(harmony.status, StatusCode::OK);
-    assert_eq!(harmony.header("content-type"), Some("font/ttf"));
-    assert_eq!(&harmony.body[..4], b"\x00\x01\x00\x00");
+    assert_eq!(harmony.header("content-type"), Some("font/woff2"));
+    assert_eq!(&harmony.body[..4], b"wOF2");
     assert!(harmony.body.len() > 1_000_000);
+
+    // 三档中文字重都随二进制分发
+    for name in [
+        "harmonyos-sans-sc-medium.woff2",
+        "harmonyos-sans-sc-bold.woff2",
+    ] {
+        let font = h.get(&format!("/admin/assets/{name}"), None).await;
+        assert_eq!(font.status, StatusCode::OK);
+        assert_eq!(&font.body[..4], b"wOF2");
+    }
 
     assert_eq!(
         h.get("/admin/assets/nope.png", None).await.status,
@@ -211,6 +222,11 @@ async fn status_and_webui_served() {
     assert_eq!(status.status, StatusCode::OK);
     assert_eq!(status.json()["openAccess"], Value::Bool(false));
     assert_eq!(status.json()["userCount"], Value::from(2));
+
+    // 尚未同步过任何文件的账号：命名空间根不存在时返回空列表，而不是 403
+    let files = h.admin_get("/admin/api/files?path=").await;
+    assert_eq!(files.status, StatusCode::OK);
+    assert_eq!(files.json()["entries"], Value::Array(Vec::new()));
 
     // 健康检查免鉴权
     assert_eq!(h.get("/healthz", None).await.status, StatusCode::OK);

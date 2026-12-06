@@ -52,9 +52,16 @@ use crate::users::{UserStore, atomic_write, now_ms, read_json_text};
 
 const INDEX_HTML: &str = include_str!("webui/index.html");
 /// WebUI 静态资源随二进制分发（含字体与 logo），无需额外文件。
+/// 拉丁字母/数字用 Geist Mono，中文用 HarmonyOS Sans SC；三档字重各自独立，
+/// 避免浏览器对单一字面做合成加粗。
 const LOGO_PNG: &[u8] = include_bytes!("webui/assets/logo.png");
-const HARMONYOS_SANS_SC_BOLD: &[u8] = include_bytes!("webui/assets/harmonyos-sans-sc-bold.ttf");
-const GEIST_VAR: &[u8] = include_bytes!("webui/assets/geist-var.woff2");
+const HARMONYOS_SANS_SC_REGULAR: &[u8] =
+    include_bytes!("webui/assets/harmonyos-sans-sc-regular.woff2");
+const HARMONYOS_SANS_SC_MEDIUM: &[u8] =
+    include_bytes!("webui/assets/harmonyos-sans-sc-medium.woff2");
+const HARMONYOS_SANS_SC_BOLD: &[u8] = include_bytes!("webui/assets/harmonyos-sans-sc-bold.woff2");
+const GEIST_MONO_LATIN: &[u8] = include_bytes!("webui/assets/geist-mono-latin.woff2");
+const GEIST_MONO_LATIN_EXT: &[u8] = include_bytes!("webui/assets/geist-mono-latin-ext.woff2");
 const USAGE_TTL: Duration = Duration::from_secs(15);
 const MAX_JSON_BODY: usize = 1024 * 1024;
 
@@ -309,10 +316,19 @@ impl AdminService {
         if method == Method::GET {
             match rel.as_str() {
                 "assets/logo.png" => return asset("image/png", LOGO_PNG),
-                "assets/harmonyos-sans-sc-bold.ttf" => {
-                    return asset("font/ttf", HARMONYOS_SANS_SC_BOLD);
+                "assets/harmonyos-sans-sc-regular.woff2" => {
+                    return asset("font/woff2", HARMONYOS_SANS_SC_REGULAR);
                 }
-                "assets/geist-var.woff2" => return asset("font/woff2", GEIST_VAR),
+                "assets/harmonyos-sans-sc-medium.woff2" => {
+                    return asset("font/woff2", HARMONYOS_SANS_SC_MEDIUM);
+                }
+                "assets/harmonyos-sans-sc-bold.woff2" => {
+                    return asset("font/woff2", HARMONYOS_SANS_SC_BOLD);
+                }
+                "assets/geist-mono-latin.woff2" => return asset("font/woff2", GEIST_MONO_LATIN),
+                "assets/geist-mono-latin-ext.woff2" => {
+                    return asset("font/woff2", GEIST_MONO_LATIN_EXT);
+                }
                 _ => {}
             }
         }
@@ -901,6 +917,19 @@ impl AdminService {
         let base = self.namespace_base(caller);
         let rel = query_param(req.uri(), "path").unwrap_or_default();
         let rel = rel.trim_matches('/').to_string();
+        // 新账号还没同步过任何文件：命名空间根不存在时直接给空列表。
+        // （safe_under 需要 base 可 canonicalize，缺失目录会先被判成越界。）
+        if rel.is_empty() && !base.exists() {
+            return json(
+                StatusCode::OK,
+                &FilesBrowseDto {
+                    path: String::new(),
+                    parent: None,
+                    entries: Vec::new(),
+                    truncated: false,
+                },
+            );
+        }
         let Some(dir) = safe_under(&base, &rel) else {
             return message(StatusCode::FORBIDDEN, "path escapes namespace");
         };

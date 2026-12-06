@@ -96,10 +96,11 @@ powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 浏览器打开 `/admin/`，用带 admin 标记的账号登录（Basic）。所有 `/admin/api/*` 都要求管理员身份；
 WebUI 静态页本身公开，敏感数据只在 API 侧。
 
-界面为纯黑白高对比主题（黑色侧边栏 + 白色内容区，橙色仅用于强调），logo 与字体随二进制内嵌：
-`/admin/assets/logo.png`、`/admin/assets/geist-var.woff2`（英文 Geist）、
-`/admin/assets/harmonyos-sans-sc-bold.ttf`（中文 HarmonyOS Sans SC Bold）。这些资源免鉴权、
-可缓存，自定义 `adminMount` 时用相对路径自动跟随。
+界面沿用终端参考的视觉语言：oklch 明暗主题（跟随系统，可手动切换）、无边框列表与
+下划线输入、Geist Mono + HarmonyOS Sans SC 字体。logo 与字体随二进制内嵌：
+`/admin/assets/logo.png`、`/admin/assets/geist-mono-latin.woff2` 与
+`geist-mono-latin-ext.woff2`、`/admin/assets/harmonyos-sans-sc-{regular,medium,bold}.woff2`。
+这些资源免鉴权、可缓存，自定义 `adminMount` 时用相对路径自动跟随。
 
 | 端点 | 作用 |
 |---|---|

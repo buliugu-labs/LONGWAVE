@@ -19,10 +19,10 @@ AGPL-3.0 的署名与开源义务（详见 STATION_PLAN.md D1）。
   MIT 许可文本见各目录 `LICENSE`。MIT 与 AGPL-3.0 兼容。
 
 WebUI 内嵌以下字体（未做字形修改，仅原样打包）：
-  HarmonyOS Sans SC Bold — Copyright 2021 Huawei Device Co., Ltd.
+  HarmonyOS Sans SC Regular / Medium / Bold — Copyright 2021 Huawei Device Co., Ltd.
     以 HarmonyOS Sans Fonts License Agreement 授权；
     许可全文见 `crates/station-server/src/webui/assets/harmonyos-sans-LICENSE.txt`。
-  Geist — Copyright (c) 2024 The Geist Project Authors
+  Geist Mono — Copyright (c) 2024 The Geist Project Authors
     以 SIL Open Font License 1.1 授权；
     许可全文见 `crates/station-server/src/webui/assets/geist-OFL.txt`。
 

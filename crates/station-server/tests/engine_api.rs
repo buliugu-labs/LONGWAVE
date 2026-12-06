@@ -6,11 +6,13 @@
 //! 不加载真实模型：只验证装配、持久化边界与隔离，上游调用由 S3 测试覆盖。
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
+use axum::routing::post;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use station_server::AppState;
@@ -131,11 +133,11 @@ impl Harness {
     }
 
     /// 走 `/v1/providers` 建号（真实终端的写路径，触发引擎投影热刷新）。
-    async fn provider_http(&self, token: &str, name: &str, key: &str) -> String {
+    async fn provider_http(&self, token: &str, name: &str, key: &str, base_url: &str) -> String {
         let body = json!({
             "name": name,
             "kind": "openai",
-            "baseUrl": "http://127.0.0.1:9/v1",
+            "baseUrl": base_url,
             "apiKey": key,
             "models": [{ "modelId": "mock-model", "displayName": "Mock" }],
         });
@@ -176,6 +178,67 @@ fn assistant_model(settings: &Value) -> &str {
         .expect("assistant chatModelId must be seeded from station model")
 }
 
+/// 从会话 DTO 里拼出助手可见文本（忽略 reasoning/tool 等 part）。
+fn assistant_text(conversation: &Value) -> String {
+    conversation
+        .get("messages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|node| {
+            node.get("messages")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .filter(|msg| msg.get("role").and_then(Value::as_str) == Some("ASSISTANT"))
+        .flat_map(|msg| {
+            msg.get("parts")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .filter(|part| part.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|part| part.get("text").and_then(Value::as_str))
+        .collect()
+}
+
+fn sse(data: &str) -> String {
+    format!("data: {data}\n\n")
+}
+
+/// 最小 OpenAI 兼容上游：返回固定 SSE 帧，并记录 Authorization 头。
+async fn spawn_openai_mock(frames: Vec<String>) -> (String, Arc<Mutex<Vec<String>>>) {
+    let auth = Arc::new(Mutex::new(Vec::new()));
+    let auth_for_handler = auth.clone();
+    let frames = Arc::new(frames);
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |headers: axum::http::HeaderMap, req: Request<Body>| {
+            let frames = frames.clone();
+            let auth = auth_for_handler.clone();
+            async move {
+                let _ = axum::body::to_bytes(req.into_body(), 10 * 1024 * 1024).await;
+                auth.lock().unwrap().push(
+                    headers
+                        .get("authorization")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("")
+                        .to_string(),
+                );
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    Body::from(frames.concat()),
+                )
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{addr}/v1"), auth)
+}
+
 #[tokio::test]
 async fn api_requires_bearer_and_exposes_engine() {
     let h = Harness::new();
@@ -213,7 +276,9 @@ async fn api_requires_bearer_and_exposes_engine() {
 #[tokio::test]
 async fn provider_metadata_projects_without_key() {
     let h = Harness::new();
-    let before = h.provider_http("lw_alice", "Before", "sk-before").await;
+    let before = h
+        .provider_http("lw_alice", "Before", "sk-before", "http://127.0.0.1:9/v1")
+        .await;
     // 引擎创建后的新增必须被热刷新投射进来。
     let settings = h
         .req(Method::GET, "/api/settings", Some("lw_alice"), None)
@@ -231,7 +296,9 @@ async fn provider_metadata_projects_without_key() {
             .unwrap()
     );
 
-    let after = h.provider_http("lw_alice", "After", "sk-after").await;
+    let after = h
+        .provider_http("lw_alice", "After", "sk-after", "http://127.0.0.1:9/v1")
+        .await;
     let refreshed = h
         .req(Method::GET, "/api/settings", Some("lw_alice"), None)
         .await
@@ -328,6 +395,91 @@ async fn concurrent_first_requests_share_one_engine() {
         std::fs::read_to_string(h.settings_file("alice")).expect("settings must be persisted once");
     let disk: Value = serde_json::from_str(&disk).expect("settings file must stay valid JSON");
     assert!(disk.get("providers").and_then(Value::as_array).is_some());
+}
+
+#[tokio::test]
+async fn chat_runs_on_station_with_injected_key() {
+    let h = Harness::new();
+    let (base_url, auth) = spawn_openai_mock(vec![
+        sse(r#"{"id":"cmpl-1","choices":[{"delta":{"content":"Hello"}}]}"#),
+        sse(r#"{"id":"cmpl-1","choices":[{"delta":{"content":" world"}}]}"#),
+        sse(r#"{"id":"cmpl-1","choices":[{"delta":{},"finish_reason":"stop"}]}"#),
+        sse("[DONE]"),
+    ])
+    .await;
+    let provider = h
+        .provider_http("lw_alice", "Mock", "sk-e2e", &base_url)
+        .await;
+
+    // 建引擎并让它把 provider 投影成助手默认模型；关掉自动标题/建议，避免额外上游调用。
+    let patch = json!({ "enableAutoTitle": false, "enableSuggestion": false });
+    let res = h
+        .req(
+            Method::POST,
+            "/api/settings/patch",
+            Some("lw_alice"),
+            Some(&patch),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    let settings = h
+        .req(Method::GET, "/api/settings", Some("lw_alice"), None)
+        .await
+        .json();
+    assert_eq!(find_provider(&settings, &provider)["apiKey"], "");
+
+    let conversation = "11111111-1111-1111-1111-111111111111";
+    let send = h
+        .req(
+            Method::POST,
+            &format!("/api/conversations/{conversation}/messages"),
+            Some("lw_alice"),
+            Some(&json!({
+                "parts": [{ "type": "text", "text": "hi", "metadata": null }],
+                "folderId": null
+            })),
+        )
+        .await;
+    assert_eq!(
+        send.status,
+        StatusCode::ACCEPTED,
+        "send: {} {}",
+        send.status,
+        String::from_utf8_lossy(&send.body)
+    );
+
+    // 轮询会话直到生成结束；验证 agent loop 在电台跑完并落库。
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let res = h
+            .req(
+                Method::GET,
+                &format!("/api/conversations/{conversation}"),
+                Some("lw_alice"),
+                None,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        let data = res.json();
+        let text = assistant_text(&data);
+        if !text.is_empty() && data["isGenerating"] == json!(false) {
+            assert_eq!(text, "Hello world");
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "generation timed out; last={data:#}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // key 只存在于 ProviderStore，调用上游前才注入。
+    let auth = auth.lock().unwrap();
+    assert!(!auth.is_empty(), "upstream must be called");
+    assert!(
+        auth.iter().all(|value| value == "Bearer sk-e2e"),
+        "every upstream call must carry the injected key: {auth:?}"
+    );
 }
 
 #[tokio::test]

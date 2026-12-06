@@ -259,6 +259,12 @@ pub async fn handle(State(state): State<AppState>, req: Request<Body>) -> Respon
         Ok(req) => req,
         Err(resp) => return resp,
     };
+    // 外层 `/api/{*path}` 的通配符参数会留在 request extensions；内层路由再插入
+    // `{id}` 后，`Path` 提取器会同时看到两个参数并报 500。进入引擎路由前清空，
+    // 让 lw-server 的路径参数从干净状态开始。
+    let (mut parts, body) = req.into_parts();
+    parts.extensions.clear();
+    let req = Request::from_parts(parts, body);
     let response = engine
         .router
         .clone()

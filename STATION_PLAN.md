@@ -37,6 +37,7 @@
 | D17 | **LW 终端模式：引擎整体在电台（覆盖 D7/D10 的旧红线）** | 账号登录电台后，会话树/存储、agent loop、MCP 工具、记忆、附件全部在电台执行。终端只保留 UI 与 `/api` 客户端；`/v1` 仍作为无状态代理保留给其他用途。LW only 形态仍用终端本地引擎 |
 | D18 | **引擎 API 复用 lw-server 端点层** | station 不重写 `/api/*` 契约：每账号一份 `lw_core::ChatService` + 独立 SQLite/settings/files，`lw-server` 路由经 Bearer 鉴权后按账号分发；终端两种形态看到同一套 `/api` 契约 |
 | D19 | **provider 单一真源仍在 `/v1/providers`** | 引擎 settings 里的 `providers` 是只读投影，`apiKey` 恒为空；`/api/settings/provider*` 返回 403；真正的 key 仅由 station 的 `AiProvider` 包装在调用上游前注入 |
+| D20 | **管理界面视觉语言与终端参考统一** | 放弃黑底白字 + 橙色的“路由器后台”观感；沿用终端参考的 oklch 明暗 token、无边框列表、下划线输入、Geist Mono + HarmonyOS Sans SC 三档字重；保留电台 logo 与品牌字标，功能与端点不变 |
 
 ## 1. 定位与边界（2026-12-04 更新：D17）
 
@@ -192,13 +193,19 @@ S4 实现备注（2026-12-04）：
   `conversations.db` / `settings.json` / `files/`，互不可见。
 - 路由：直接 merge `lw-server` 的 `api_routes`、`chat_api_routes`、`files_routes`、
   `memory_routes`，另加 `GET /api/settings` 全树读取；SSE 原样透传。
+  `/api/{*path}` 的外层通配符参数会在进入引擎路由前清空 request extensions，
+  避免内层 `{id}` 路径参数与 `Path` 提取器冲突（500）。
 - provider：`/v1/providers` 仍是唯一真源；settings 投影 `apiKey` 恒空；
   `StationAiProvider` 调用前从 secrets 注入 key；`/api/settings/provider*` → 403。
 - MCP：每账号 `McpManager` 随 settings 变更 reconcile；工具在电台执行。
 - 依赖：`vendor/lw-core`、`vendor/lw-server` 与 `vendor/lw-ai` 同为只读快照，
   `scripts/sync-engine.ps1` 一次同步三个 crate。
-- 测试：70 项全绿（27 单元 + 11 管理面 + 8 AI 代理 + 16 WebDAV + 6 引擎 + 2 兼容）；
+- 测试：71 项全绿（27 单元 + 11 管理面 + 8 AI 代理 + 16 WebDAV + 7 引擎 + 2 兼容）；
+  新增 mock 上游的端到端 chat 用例，验证 key 只在电台注入、终端拿不到明文；
   真 TCP 冒烟覆盖 `/api/settings`、`/api/conversations`、provider 投影与 key 落盘边界。
+- 管理界面（2026-12-06，D20）：单文件 WebUI 按终端参考重做视觉（oklch 明暗主题、
+  无边框列表/统计、下划线输入、Geist Mono + HarmonyOS Sans SC 三档字重），
+  端点与交互不变；顺带修复“账号尚无同步数据时文件页 403”的空列表行为。
 
 S3 实现备注（2026-12-03）：
 - `providers.rs`：按账号隔离的 provider 元数据（`providers.json`）+ key 独立文件
@@ -211,7 +218,8 @@ S3 实现备注（2026-12-03）：
 
 S2 实现备注（2026-12-02）：
 - `admin.rs`：状态/配置/用户/token/日志/文件/磁盘浏览；Basic 或管理员 Bearer 鉴权。
-- WebUI：内嵌单文件（`src/webui/index.html`），状态/用户/终端令牌/文件/日志/设置六页。
+- WebUI：内嵌单文件（`src/webui/index.html`），状态/用户/终端令牌/文件/日志/设置六页；
+  2026-12-06 按 D20 重做视觉。
 - 数据搬迁：`storage.rs` 热切换 + 失败回滚；配置合并写回保留 `adminUser` 等未知字段。
 - token：管理端签发（明文只返回一次）/ 吊销；删除用户连带吊销其 token（D9）。
 - 打包：多阶段 `Dockerfile` + `docker-compose.yml`；`scripts/package-windows.ps1` 出 zip。
