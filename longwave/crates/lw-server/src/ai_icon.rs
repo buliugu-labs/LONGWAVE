@@ -77,6 +77,10 @@ const PATTERN_TABLE: &[(&str, &str)] = &[
     ("firecrawl", "firecrawl.svg"),
     ("jina", "jina.svg"),
     ("searxng", "searxng.svg"),
+    // 以下为 longwave 侧扩充（本地 OpenAI 兼容软件），追加在 Kotlin 表之后，不影响对拍顺序。
+    ("lm.?studio", "lmstudio.svg"),
+    ("unsloth", "unsloth.svg"),
+    ("strata", "strata.svg"),
 ];
 
 fn compiled_patterns() -> &'static [(Regex, &'static str)] {

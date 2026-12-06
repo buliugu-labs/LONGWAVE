@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod conversation_routes;
 pub mod conversations;
 pub mod desktop_state;
