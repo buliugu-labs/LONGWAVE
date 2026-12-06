@@ -38,6 +38,7 @@
 | D18 | **引擎 API 复用 lw-server 端点层** | station 不重写 `/api/*` 契约：每账号一份 `lw_core::ChatService` + 独立 SQLite/settings/files，`lw-server` 路由经 Bearer 鉴权后按账号分发；终端两种形态看到同一套 `/api` 契约 |
 | D19 | **provider 单一真源仍在 `/v1/providers`** | 引擎 settings 里的 `providers` 是只读投影，`apiKey` 恒为空；`/api/settings/provider*` 返回 403；真正的 key 仅由 station 的 `AiProvider` 包装在调用上游前注入 |
 | D20 | **管理界面视觉语言与终端参考统一** | 放弃黑底白字 + 橙色的“路由器后台”观感；沿用终端参考的 oklch 明暗 token、无边框列表、下划线输入、Geist Mono + HarmonyOS Sans SC 三档字重；保留电台 logo 与品牌字标，功能与端点不变 |
+| D21 | **首次启动在 WebUI 注册管理员** | 无任何账号时 `/admin/` 直接显示注册页，创建第一个管理员并自动登录；`POST /admin/api/setup` 仅在用户表为空时可用（已初始化 409），与 `--admin` 引导并存，不开放自由注册（仍守 D4） |
 
 ## 1. 定位与边界（2026-12-04 更新：D17）
 
@@ -200,12 +201,14 @@ S4 实现备注（2026-12-04）：
 - MCP：每账号 `McpManager` 随 settings 变更 reconcile；工具在电台执行。
 - 依赖：`vendor/lw-core`、`vendor/lw-server` 与 `vendor/lw-ai` 同为只读快照，
   `scripts/sync-engine.ps1` 一次同步三个 crate。
-- 测试：71 项全绿（27 单元 + 11 管理面 + 8 AI 代理 + 16 WebDAV + 7 引擎 + 2 兼容）；
+- 测试：73 项全绿（28 单元 + 12 管理面 + 8 AI 代理 + 16 WebDAV + 7 引擎 + 2 兼容）；
   新增 mock 上游的端到端 chat 用例，验证 key 只在电台注入、终端拿不到明文；
   真 TCP 冒烟覆盖 `/api/settings`、`/api/conversations`、provider 投影与 key 落盘边界。
 - 管理界面（2026-12-06，D20）：单文件 WebUI 按终端参考重做视觉（oklch 明暗主题、
   无边框列表/统计、下划线输入、Geist Mono + HarmonyOS Sans SC 三档字重），
   端点与交互不变；顺带修复“账号尚无同步数据时文件页 403”的空列表行为。
+- 首次启动注册（2026-12-06，D21）：无账号时 `/admin/` 直接进入注册页，`POST /admin/api/setup`
+  原子创建第一个管理员并自动登录；已初始化后返回 409，入口永久关闭。
 
 S3 实现备注（2026-12-03）：
 - `providers.rs`：按账号隔离的 provider 元数据（`providers.json`）+ key 独立文件
@@ -236,7 +239,7 @@ S1 实现备注（2026-12-02）：
 
 ## 8. 决策状态
 
-拍板点已全部确认，见 §0.5 决策记录（D1–D19）。后续新决策继续追加到该表。
+拍板点已全部确认，见 §0.5 决策记录（D1–D21）。后续新决策继续追加到该表。
 
 ## 9. 随开工落实的细节（已定，无需再议）
 

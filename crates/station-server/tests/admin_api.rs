@@ -355,6 +355,70 @@ async fn weak_password_rejected() {
 }
 
 #[tokio::test]
+async fn first_run_setup_creates_admin_once() {
+    let h = Harness::new(&[]);
+
+    // 空电台：未鉴权也能读到 openAccess 状态（前端据此显示注册页）
+    let status = h.get("/admin/api/status", None).await;
+    assert_eq!(status.status, StatusCode::OK);
+    assert_eq!(status.json()["openAccess"], Value::from(true));
+
+    // 首次注册成功，固定创建管理员
+    let res = h
+        .req(
+            Method::POST,
+            "/admin/api/setup",
+            None,
+            Some(r#"{"name":"root","password":"rootpass1"}"#),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED);
+    assert_eq!(res.json()["name"], Value::from("root"));
+    assert_eq!(res.json()["admin"], Value::from(true));
+
+    // 注册后开放模式关闭：未鉴权 401，新账号可登录
+    let status = h.get("/admin/api/status", None).await;
+    assert_eq!(status.status, StatusCode::UNAUTHORIZED);
+    let status = h
+        .get("/admin/api/status", Some(&basic("root", "rootpass1")))
+        .await;
+    assert_eq!(status.status, StatusCode::OK);
+    assert_eq!(status.json()["openAccess"], Value::from(false));
+
+    // 已有用户后再次注册 → 409
+    let res = h
+        .req(
+            Method::POST,
+            "/admin/api/setup",
+            None,
+            Some(r#"{"name":"other","password":"otherpass1"}"#),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+
+    // 密码过短 / 用户名非法 → 400
+    let fresh = Harness::new(&[]);
+    let short = fresh
+        .req(
+            Method::POST,
+            "/admin/api/setup",
+            None,
+            Some(r#"{"name":"root","password":"123"}"#),
+        )
+        .await;
+    assert_eq!(short.status, StatusCode::BAD_REQUEST);
+    let bad_name = fresh
+        .req(
+            Method::POST,
+            "/admin/api/setup",
+            None,
+            Some(r#"{"name":"../evil","password":"rootpass1"}"#),
+        )
+        .await;
+    assert_eq!(bad_name.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn config_get_and_put_persists_to_file() {
     let h = Harness::with(
         &[("admin", ADMIN, true)],

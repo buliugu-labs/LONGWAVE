@@ -131,6 +131,34 @@ impl UserStore {
         Ok(entry)
     }
 
+    /// 首次启动注册：仅当用户表为空时创建管理员，检查与写入在同一把写锁内，
+    /// 并发请求只有一个能成功。返回 `None` 表示电台已完成初始化。
+    pub fn create_first_admin(
+        &self,
+        name: &str,
+        password: &str,
+    ) -> anyhow::Result<Option<UserEntry>> {
+        if !valid_username(name) {
+            anyhow::bail!("invalid username (allowed: [A-Za-z0-9_-]{{2,64}}): {name}");
+        }
+        let entry = {
+            let mut users = self.users.write().unwrap();
+            if !users.is_empty() {
+                return Ok(None);
+            }
+            let entry = UserEntry {
+                name: name.to_string(),
+                hash: hash_password(password)?,
+                admin: true,
+                created_at: now_ms(),
+            };
+            users.insert(name.to_string(), entry.clone());
+            entry
+        };
+        self.persist()?;
+        Ok(Some(entry))
+    }
+
     pub fn verify(&self, name: &str, password: &str) -> Option<UserEntry> {
         let entry = self.users.read().unwrap().get(name)?.clone();
         verify_password(password, &entry.hash).then_some(entry)
@@ -319,6 +347,31 @@ mod tests {
         assert!(s.import_plaintext(&map).unwrap());
         assert!(s.verify("bob", "plaintext").is_some());
         assert!(!s.import_plaintext(&map).unwrap());
+    }
+
+    #[test]
+    fn first_admin_only_once() {
+        let (_dir, s) = temp_store();
+        assert!(s.is_empty());
+
+        let first = s.create_first_admin("root", "rootpass1").unwrap();
+        assert_eq!(first.unwrap().name, "root");
+        assert!(s.has_admins());
+        assert!(s.verify("root", "rootpass1").is_some());
+
+        // 已有账号后不能再走首次注册
+        assert!(
+            s.create_first_admin("other", "otherpass1")
+                .unwrap()
+                .is_none()
+        );
+        assert!(s.verify("other", "otherpass1").is_none());
+        assert_eq!(s.list().len(), 1);
+
+        // 非法用户名同样拒绝
+        let (_dir2, empty) = temp_store();
+        assert!(empty.create_first_admin("../evil", "password1").is_err());
+        assert!(empty.is_empty());
     }
 
     #[test]

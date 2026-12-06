@@ -181,7 +181,7 @@
 
   /* ---------- 主区 ---------- */
   main { flex: 1; min-width: 0; padding: 40px 44px 72px; }
-  #app, #login { max-width: 1000px; margin: 0 auto; }
+  #app, #login, #setup { max-width: 1000px; margin: 0 auto; }
   .page-head { margin: 0 0 34px; }
   .page-title {
     font-family: "Geist Mono", ui-monospace, monospace;
@@ -336,8 +336,9 @@
   .m5xx { color: var(--destructive); }
   .num { font-variant-numeric: tabular-nums; }
 
-  /* ---------- 登录 ---------- */
-  #login { max-width: 360px; margin: 13vh auto 0; padding: 0 20px; }
+  /* ---------- 登录 / 首次启动 ---------- */
+  #login, #setup { max-width: 360px; margin: 13vh auto 0; padding: 0 20px; }
+  #setup { margin-top: 9vh; }
   .login-brand {
     display: flex; flex-direction: column; align-items: center; gap: 10px;
     margin-bottom: 30px; text-align: center;
@@ -347,8 +348,17 @@
     font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
     color: var(--muted-foreground); margin-top: 2px;
   }
-  #login .field { margin-bottom: 16px; }
-  #login .btn { width: 100%; height: 40px; margin-top: 8px; }
+  #login .field, #setup .field { margin-bottom: 16px; }
+  #login .btn, #setup .btn { width: 100%; height: 40px; margin-top: 8px; }
+  .setup-intro {
+    margin: 0 0 22px; text-align: center; font-size: 13px; line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+  .setup-badge {
+    display: flex; width: fit-content; align-items: center; gap: 6px; margin: 0 auto 18px;
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; letter-spacing: 0.08em;
+    color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
 
   /* ---------- 目录选择弹窗 ---------- */
   .modal {
@@ -395,7 +405,7 @@
     .stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
     .form-grid { grid-template-columns: 1fr; }
     thead th, tbody td { padding-left: 10px; padding-right: 10px; }
-    #login { margin-top: 8vh; }
+    #login, #setup { margin-top: 8vh; }
   }
 </style>
 </head>
@@ -464,6 +474,31 @@
       <p class="hint" style="text-align:center">使用带 admin 标记的账号登录；可用 <code style="white-space:nowrap">--admin name:pass</code> 建号。</p>
     </div>
 
+    <div id="setup" hidden>
+      <div class="login-brand">
+        <img src="assets/logo.png" alt="长波电台">
+        <span class="wordmark">LONGWAVE</span>
+        <span class="login-sub">Station Console · First Run</span>
+      </div>
+      <div class="setup-badge">首次启动</div>
+      <p class="setup-intro">创建第一个管理员账号，即可启用账号体系、终端令牌与 WebDAV 同步。<br>此页面仅在电台还没有任何账号时出现。</p>
+      <div class="field">
+        <label for="suUser">管理员用户名</label>
+        <input id="suUser" autocomplete="username" placeholder="2–64 位字母、数字、_ 或 -">
+      </div>
+      <div class="field">
+        <label for="suPass">密码</label>
+        <input id="suPass" type="password" autocomplete="new-password" placeholder="至少 6 位">
+      </div>
+      <div class="field">
+        <label for="suPass2">确认密码</label>
+        <input id="suPass2" type="password" autocomplete="new-password">
+      </div>
+      <div class="err" id="suErr"></div>
+      <button id="suBtn" class="btn">创建管理员并登录</button>
+      <p class="hint" style="text-align:center">创建成功后自动登录；之后可用此账号在「用户」页添加其他账号。</p>
+    </div>
+
     <div id="app" hidden>
       <header class="page-head">
         <h1 class="page-title" id="pageTitle">STATUS</h1>
@@ -471,7 +506,7 @@
       </header>
 
       <div id="openBanner" class="banner warn" hidden>
-        <span>当前没有任何用户（开放模式，无鉴权）。仅适合本机调试，请用 <code>--admin</code> 建号后重启。</span>
+        <span>当前没有任何用户（开放模式，无鉴权）。仅适合本机调试，请刷新页面完成首次管理员注册。</span>
       </div>
       <div id="apiErr" class="banner" hidden>
         <span>接口请求失败（<span id="apiErrText"></span>）——服务器可能正在重启，页面每 10 秒自动重试。</span>
@@ -711,12 +746,18 @@
   };
 
   function showLogin() {
-    $('login').hidden = false; $('app').hidden = true; $('sidebar').hidden = true;
+    $('login').hidden = false; $('setup').hidden = true; $('app').hidden = true; $('sidebar').hidden = true;
     sessionStorage.removeItem(AUTH_KEY); auth = '';
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
+  function showSetup() {
+    $('login').hidden = true; $('setup').hidden = false; $('app').hidden = true; $('sidebar').hidden = true;
+    sessionStorage.removeItem(AUTH_KEY); auth = '';
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    setTimeout(() => $('suUser').focus(), 0);
+  }
   function showApp() {
-    $('login').hidden = true; $('app').hidden = false; $('sidebar').hidden = false;
+    $('login').hidden = true; $('setup').hidden = true; $('app').hidden = false; $('sidebar').hidden = false;
     setPage(currentTab());
     refreshAll();
     if (pollTimer) clearInterval(pollTimer);
@@ -990,6 +1031,40 @@
   };
   $('lgPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('lgBtn').click(); });
 
+  // ---- 首次启动：注册第一个管理员 ----
+  async function submitSetup() {
+    $('suErr').textContent = '';
+    const name = $('suUser').value.trim();
+    const pass = $('suPass').value;
+    const pass2 = $('suPass2').value;
+    if (!name) { $('suErr').textContent = '请填写管理员用户名'; return; }
+    if (pass.length < 6) { $('suErr').textContent = '密码至少 6 位'; return; }
+    if (pass !== pass2) { $('suErr').textContent = '两次输入的密码不一致'; return; }
+    $('suBtn').disabled = true;
+    try {
+      const res = await fetch(BASE + '/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, password: pass }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $('suErr').textContent = data.message || ('创建失败（' + res.status + '）');
+        return;
+      }
+      if (await tryLogin(name, pass)) showApp();
+      else { showLogin(); $('lgErr').textContent = '账号已创建，请登录'; }
+    } catch (e) {
+      $('suErr').textContent = '网络错误：' + ((e && e.message) || e);
+    } finally {
+      $('suBtn').disabled = false;
+    }
+  }
+  $('suBtn').onclick = submitSetup;
+  ['suUser', 'suPass', 'suPass2'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') submitSetup(); });
+  });
+
   // ---- create/reset user ----
   $('nuBtn').onclick = async () => {
     $('nuErr').textContent = '';
@@ -1021,10 +1096,22 @@
   $('flRefresh').onclick = () => loadFiles().catch(apiFail);
 
   // ---- boot ----
-  if (auth) {
-    const [u, p] = authDecode(auth);
-    tryLogin(u, p).then(ok => ok ? showApp() : showLogin());
-  } else showLogin();
+  async function boot() {
+    if (auth) {
+      const [u, p] = authDecode(auth);
+      if (await tryLogin(u, p)) { showApp(); return; }
+    }
+    // 无任何用户时 /api/status 在开放模式下可直接读取 → 展示首次启动注册页
+    try {
+      const res = await fetch(BASE + '/api/status');
+      if (res.ok) {
+        const s = await res.json();
+        if (s.openAccess) { showSetup(); return; }
+      }
+    } catch (_) {}
+    showLogin();
+  }
+  boot();
   function authDecode(t) { return decodeURIComponent(escape(atob(t))).split(':'); }
 })();
 </script>

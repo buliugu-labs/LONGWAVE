@@ -96,6 +96,9 @@ powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
 浏览器打开 `/admin/`，用带 admin 标记的账号登录（Basic）。所有 `/admin/api/*` 都要求管理员身份；
 WebUI 静态页本身公开，敏感数据只在 API 侧。
 
+**首次启动**：电台还没有任何账号时，打开 `/admin/` 会直接进入注册页，创建第一个管理员并自动登录；
+注册成功后该入口永久关闭。也可以继续用 `--admin name:pass` 在启动时引导建号。
+
 界面沿用终端参考的视觉语言：oklch 明暗主题（跟随系统，可手动切换）、无边框列表与
 下划线输入、Geist Mono + HarmonyOS Sans SC 字体。logo 与字体随二进制内嵌：
 `/admin/assets/logo.png`、`/admin/assets/geist-mono-latin.woff2` 与
@@ -104,6 +107,7 @@ WebUI 静态页本身公开，敏感数据只在 API 侧。
 
 | 端点 | 作用 |
 |---|---|
+| `POST /admin/api/setup` | 首次启动注册第一个管理员（仅无账号时可用；已初始化返回 409） |
 | `GET /admin/api/status` | 版本、运行时长、存储占用、终端接入地址 |
 | `GET/PUT /admin/api/config` | 读写设置；改 `root` 立即切换并搬迁数据，其余重启生效 |
 | `GET/POST /admin/api/users` | 用户列表（含用量）/ 建号、重置密码 |

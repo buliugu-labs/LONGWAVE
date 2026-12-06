@@ -208,7 +208,8 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     tracing::info!("users     : {}", describe_users(&store));
     if store.is_empty() {
         tracing::warn!(
-            "no users configured; use --admin name:pass or station.json adminUser/adminPassword"
+            "no users configured; open {}/ to register the first admin (or use --admin name:pass)",
+            cfg.normalized_admin_mount()
         );
     }
     for url in station_server::admin::lan_urls(&cfg.host, cfg.port, &cfg.normalized_mount()) {

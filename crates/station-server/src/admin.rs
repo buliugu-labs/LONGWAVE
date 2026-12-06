@@ -48,7 +48,7 @@ use crate::access_log::{LogEntry, SyncAccessLog};
 use crate::config::{StationConfig, normalize_mount};
 use crate::storage::StorageRoot;
 use crate::tokens::TokenStore;
-use crate::users::{UserStore, atomic_write, now_ms, read_json_text};
+use crate::users::{UserStore, atomic_write, now_ms, read_json_text, valid_username};
 
 const INDEX_HTML: &str = include_str!("webui/index.html");
 /// WebUI 静态资源随二进制分发（含字体与 logo），无需额外文件。
@@ -176,6 +176,13 @@ struct UserUpsert {
     password: String,
     #[serde(default)]
     admin: bool,
+}
+
+/// 首次启动注册：只接受用户名与密码，创建的管理员标记固定为 true。
+#[derive(serde::Deserialize)]
+struct SetupRequest {
+    name: String,
+    password: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -334,6 +341,16 @@ impl AdminService {
         }
         if !rel.starts_with("api/") {
             return message(StatusCode::NOT_FOUND, "not found");
+        }
+
+        // 首次启动注册：仅在还没有任何用户时可用；成功创建第一个管理员后永久关闭。
+        // 放在 require_admin 之前，便于并发初始化时明确返回 409（而不是 401）。
+        if method == Method::POST && rel == "api/setup" {
+            let body: SetupRequest = match read_json(req).await {
+                Ok(v) => v,
+                Err(resp) => return resp,
+            };
+            return self.setup(body);
         }
 
         let caller = match self.require_admin(&req) {
@@ -792,6 +809,38 @@ impl AdminService {
                 bytes: 0,
             },
         )
+    }
+
+    /// 创建第一个管理员。用户表非空时返回 409；检查与写入在 UserStore 的写锁内完成。
+    fn setup(&self, body: SetupRequest) -> Resp {
+        let name = body.name.trim();
+        if body.password.len() < 6 {
+            return message(StatusCode::BAD_REQUEST, "password too short (>=6)");
+        }
+        if !valid_username(name) {
+            return message(
+                StatusCode::BAD_REQUEST,
+                "invalid username (allowed: [A-Za-z0-9_-]{2,64})",
+            );
+        }
+        match self.users.create_first_admin(name, &body.password) {
+            Ok(Some(entry)) => {
+                tracing::info!("first admin '{}' registered via setup", entry.name);
+                self.invalidate_usage(&entry.name);
+                json(
+                    StatusCode::CREATED,
+                    &UserDto {
+                        name: entry.name,
+                        admin: entry.admin,
+                        created_at: entry.created_at,
+                        objects: 0,
+                        bytes: 0,
+                    },
+                )
+            }
+            Ok(None) => message(StatusCode::CONFLICT, "station already initialized"),
+            Err(e) => message(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        }
     }
 
     fn change_password(&self, name: &str, body: PasswordRequest) -> Resp {
