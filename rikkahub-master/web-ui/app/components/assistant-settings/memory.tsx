@@ -19,6 +19,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { NumberFieldRow, SwitchRow, type AssistantEditorApi } from "~/lib/assistant-editor";
 import { patchErrorMessage } from "~/lib/settings-patch";
 import api from "~/services/api";
+import { motion } from "motion/react";
 import type {
   AssistantProfile,
   MemoryConsolidationStatusDto,
@@ -40,20 +41,27 @@ export function AssistantMemorySection({ editor }: { editor: AssistantEditorApi 
 
   return (
     <>
-      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+      <div className="flex gap-8">
         {(["files", "settings"] as MemoryTabId[]).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
+              "relative px-3 py-2 text-sm transition-colors " +
               (tab === tabId
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent")
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`assistant_page.memory_tab_${tabId}`)}
+            {tab === tabId && (
+              <motion.span
+                layoutId="tab-underline-memory"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>
@@ -310,7 +318,7 @@ function MemoryFilesTab({
       </div>
 
       {showConsolidation && (
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+        <div className="flex items-center gap-3 px-4 py-3 text-sm">
           <Brain className="size-4 shrink-0 text-muted-foreground" />
           <span className="flex-1 text-muted-foreground">
             {consolidation.running || organizing ? (

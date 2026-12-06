@@ -1,5 +1,7 @@
 import { Navigate, useParams } from "react-router";
 
+import { Loader2 } from "lucide-react";
+
 import { AssistantBasicSection } from "~/components/assistant-settings/basic";
 import { AssistantExtensionsSection } from "~/components/assistant-settings/extensions";
 import { AssistantLocalToolsSection } from "~/components/assistant-settings/local-tools";
@@ -25,7 +27,13 @@ export default function AssistantSectionPage() {
     return <Navigate to={assistantId ? assistantSectionPath(assistantId) : "/settings"} replace />;
   }
   if (!editor.assistant) {
-    return <Navigate to="/settings" replace />;
+    // 与详情页同款守卫：draft 冷启动比 settings 慢一帧，只有 notFound 才是真不存在，否则转圈等
+    if (editor.notFound) return <Navigate to="/settings" replace />;
+    return (
+      <div className="flex min-h-svh items-center justify-center text-muted-foreground">
+        <Loader2 className="size-5 animate-spin" />
+      </div>
+    );
   }
 
   return (

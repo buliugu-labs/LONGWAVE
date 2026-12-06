@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { motion } from "motion/react";
 import {
   Select,
   SelectContent,
@@ -108,9 +109,9 @@ export default function SettingsProviderDetailPage() {
   const customHeaders = (draft.customHeaders as { name: string; value: string }[] | undefined) ?? [];
 
   return (
-    <div className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6 pb-24">
-      <div className="mb-4 flex items-center gap-2">
-        <Button variant="ghost" size="icon" asChild aria-label={t("settings_page.back")}>
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8 pb-24">
+      <div className="mb-2 flex items-center gap-2">
+        <Button variant="ghost" size="icon-sm" asChild aria-label={t("settings_page.back")}>
           <Link to="/settings/providers">
             <ArrowLeft className="size-4" />
           </Link>
@@ -120,26 +121,33 @@ export default function SettingsProviderDetailPage() {
         </h1>
       </div>
 
-      <div className="mb-4 flex gap-1 rounded-xl border border-border bg-card p-1">
+      <div className="mb-4 mx-auto max-w-3xl flex gap-1">
         {(["config", "models"] as const).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
+              "relative px-3 py-2 text-sm transition-colors " +
               (tab === tabId
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent")
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`settings_page.provider_tab_${tabId}`)}
+            {tab === tabId && (
+              <motion.span
+                layoutId="tab-underline-provider"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>
 
       {tab === "config" && (
-        <div className="space-y-2 rounded-xl border border-border bg-card">
+        <div className="mx-auto max-w-3xl space-y-1">
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div className="text-sm">{t("settings_page.enabled")}</div>
             <SwitchRowInline checked={draft.enabled} onToggle={(v) => patch({ enabled: v })} />
@@ -225,7 +233,7 @@ export default function SettingsProviderDetailPage() {
       )}
 
       {tab === "models" && (
-        <div className="space-y-2 rounded-xl border border-border bg-card">
+        <div className="mx-auto max-w-3xl space-y-1">
           <div className="flex items-center justify-between px-4 py-3">
             <span className="text-sm text-muted-foreground">
               {t("settings_page.models")} · {models.length}
@@ -263,7 +271,7 @@ export default function SettingsProviderDetailPage() {
           {models.map((model, index) => (
             <div
               key={model.id}
-              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-accent/50"
+              className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 hover:bg-accent/50"
               onClick={() => setEditingModel({ index, model })}
             >
               <div className="min-w-0 flex-1">
@@ -479,10 +487,10 @@ function ChipGroup({
             key={option}
             type="button"
             className={
-              "rounded-full border px-3 py-1 text-xs transition-colors " +
+              "rounded-full px-3 py-1 text-xs transition-colors " +
               (isSelected
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border text-muted-foreground hover:bg-accent")
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground hover:bg-accent/50")
             }
             onClick={() => onToggle(option)}
           >

@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { motion } from "motion/react";
 
 function newId(): string {
   return crypto.randomUUID();
@@ -259,26 +260,33 @@ export default function SettingsSpeechPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_speech")}>
-      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+      <div className="flex gap-8">
         {(["tts", "asr"] as const).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
+              "relative px-3 py-2 text-sm transition-colors " +
               (tab === tabId
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent")
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`settings_page.speech_tab_${tabId}`)}
+            {tab === tabId && (
+              <motion.span
+                layoutId="tab-underline-speech"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>
 
       {tab === "tts" && (
-        <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+        <div className="space-y-1">
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div className="min-w-0 text-sm">{t("settings_page.tts_playback_speed")}</div>
             <div className="flex items-center gap-2">
@@ -313,7 +321,7 @@ export default function SettingsSpeechPage() {
         </Button>
       </div>
 
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      <div className="space-y-1">
         {providers.length === 0 && (
           <div className="px-4 py-3 text-sm text-muted-foreground">
             {t("settings_page.speech_no_providers")}
@@ -324,7 +332,7 @@ export default function SettingsSpeechPage() {
           return (
             <div
               key={provider.id}
-              className={"flex items-center gap-3 px-4 py-3 " + (isSelected ? "bg-primary/5" : "")}
+              className={"flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 " + (isSelected ? "bg-primary/5" : "")}
             >
               <button
                 type="button"
@@ -459,7 +467,7 @@ function ProviderEditDialog({
                   <label key={field.key} className="block">
                     <span className="mb-1 block text-sm text-muted-foreground">{labelOf(field.key)}</span>
                     <select
-                      className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm"
+                      className="lw-select w-full"
                       value={String(current ?? field.options?.[0])}
                       onChange={(event) => patch({ [field.key]: event.target.value })}
                     >
@@ -476,7 +484,7 @@ function ProviderEditDialog({
                   <label key={field.key} className="block">
                     <span className="mb-1 block text-sm text-muted-foreground">{labelOf(field.key)}</span>
                     <textarea
-                      className="w-full rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 font-mono text-xs outline-none hover:border-input focus-visible:border-primary"
                       rows={4}
                       defaultValue={String(current ?? "")}
                       key={`${field.key}-${draft.id}`}
@@ -544,7 +552,7 @@ function AddProviderDialog({
             <button
               key={def.serialName}
               type="button"
-              className="rounded-xl border border-border px-3 py-2.5 text-left text-sm hover:bg-accent"
+              className="rounded-xl px-3 py-2.5 text-left text-sm hover:bg-accent/50"
               onClick={() => onPick(def)}
             >
               {def.label}

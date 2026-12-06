@@ -74,7 +74,7 @@ function RegexField({
       <span className="mb-1 block text-xs text-muted-foreground">{label}</span>
       <input
         className={
-          "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 " +
+          "h-8 w-full rounded-none border-b border-input/50 bg-transparent px-2.5 text-sm outline-none hover:border-input focus-visible:border-primary " +
           (mono ? "font-mono text-xs" : "")
         }
         defaultValue={value}
@@ -134,7 +134,7 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
         <div className="px-4 py-3">
           <textarea
             ref={promptRef}
-            className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
             rows={8}
             value={systemPrompt}
             placeholder={t("assistant_page.system_prompt_placeholder")}
@@ -179,7 +179,7 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
         </div>
         <div className="px-4 pb-3 pt-2">
           <textarea
-            className="w-full rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 font-mono text-xs outline-none hover:border-input focus-visible:border-primary"
             rows={5}
             value={messageTemplate}
             onChange={(event) => editor.patch({ messageTemplate: event.target.value })}
@@ -203,7 +203,7 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
           <div key={message.id ?? index} className="space-y-2 px-4 py-3">
             <div className="flex items-center gap-2">
               <select
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-xs"
+                className="lw-select"
                 value={message.role}
                 onChange={(event) => updatePreset(index, { role: event.target.value }, true)}
               >
@@ -226,7 +226,7 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
               </Button>
             </div>
             <textarea
-              className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
               rows={3}
               value={presetText(message)}
               onChange={(event) => updatePreset(index, presetSetText(message, event.target.value), false)}

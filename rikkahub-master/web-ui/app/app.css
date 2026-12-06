@@ -87,6 +87,51 @@
   mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgba(0, 0, 0, 0) 100%);
 }
 
+/* 数字输入的 Chromium 原生 spinner 小方块，一并灭掉 */
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* 原生下拉：去框去原生外观，只留一条纯横杠 + 自绘箭头（"无边界"输入系） */
+.lw-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 2.25rem;
+  border: 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--input) 70%, transparent);
+  border-radius: 0;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  padding: 0 1.4rem 0 0.25rem;
+  font-size: 0.875rem;
+  color: inherit;
+  outline: none;
+  box-shadow: none;
+  transition: border-color 150ms;
+}
+
+.lw-select:hover {
+  border-bottom-color: var(--input);
+}
+
+.lw-select:focus-visible {
+  border-bottom-color: var(--primary);
+}
+
+.lw-select option {
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -268,6 +313,11 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* 常驻滚动槽：有没有滚动条都不改变视口宽度，
+     否则各设置页（内容高度不同）的居中列会错开半条滚动条宽，返回钮对不齐 */
+  html {
+    scrollbar-gutter: stable;
   }
 }
 

@@ -23,6 +23,14 @@ const PROVIDER_TEMPLATES: Array<{ type: string; name: string; baseUrl: string }>
   { type: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
   { type: "google", name: "Google", baseUrl: "https://generativelanguage.googleapis.com" },
   { type: "claude", name: "Claude", baseUrl: "https://api.anthropic.com" },
+  // 本地 OpenAI 兼容软件（longwave 运行时只走 openai 协议，见 lw-core request.rs openai_config）：
+  // Ollama 忽略鉴权（apiKey 可留空或填 ollama）；LM Studio 默认端口 1234；
+  // Unsloth Desktop/Studio 默认 8888，key 在 App 内 Settings→API 生成；
+  // Strata 默认 8080（`strata launch` 会打印实际地址），localhost 默认可免 key。
+  { type: "openai", name: "Ollama", baseUrl: "http://localhost:11434/v1" },
+  { type: "openai", name: "LM Studio", baseUrl: "http://localhost:1234/v1" },
+  { type: "openai", name: "Unsloth", baseUrl: "http://localhost:8888/v1" },
+  { type: "openai", name: "Strata", baseUrl: "http://127.0.0.1:8080/v1" },
 ];
 
 export default function SettingsProvidersPage() {
@@ -66,7 +74,7 @@ export default function SettingsProvidersPage() {
         {settings.providers.map((provider) => (
           <div
             key={provider.id}
-            className="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-card p-3 hover:bg-accent/50"
+            className="flex cursor-pointer items-center gap-3 rounded-xl p-3 transition-colors hover:bg-accent/50"
             onClick={() => navigate(`/settings/providers/${provider.id}`)}
           >
             <AIIcon name={provider.name} size={32} />
@@ -143,16 +151,22 @@ function AddProviderDialog({
   };
 
   return (
-    <div className={open ? "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" : "hidden"}>
+    <div
+      className={open ? "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" : "hidden"}
+      onClick={() => onOpenChange(false)}
+    >
       {open && (
-        <div className="w-full max-w-md rounded-2xl border border-border bg-background p-4 shadow-xl">
+        <div
+          className="w-full max-w-md rounded-2xl border border-border bg-background p-4 shadow-xl"
+          onClick={(event) => event.stopPropagation()}
+        >
           <div className="mb-3 text-base font-medium">{t("settings_page.select_provider_type")}</div>
           <div className="space-y-2">
             {PROVIDER_TEMPLATES.map((template) => (
               <button
-                key={template.type}
+                key={template.name}
                 type="button"
-                className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2.5 text-left hover:bg-accent"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent/50"
                 onClick={() => void handlePick(template)}
               >
                 <AIIcon name={template.name} size={28} />
@@ -164,7 +178,7 @@ function AddProviderDialog({
             ))}
           </div>
           <div className="mt-3 flex justify-end">
-            <Button variant="ghost" size="sm" onClick={() => navigate("/settings/providers")}>
+            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
               {t("settings_page.cancel")}
             </Button>
           </div>

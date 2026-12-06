@@ -27,6 +27,11 @@ export interface ExtensionPickerButtonProps {
   disabled?: boolean;
   className?: string;
   conversation?: ConversationDto | null;
+  /** 受控开关：由外部（加号二级菜单）驱动弹出 */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** 隐藏自身触发按钮，仅作为不可见锚点供外部菜单驱动 */
+  hideTrigger?: boolean;
 }
 
 function getModeInjections(source: unknown): ModeInjectionProfile[] {
@@ -71,6 +76,9 @@ export function ExtensionPickerButton({
   disabled = false,
   className,
   conversation = null,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }: ExtensionPickerButtonProps) {
   const { t } = useTranslation("input");
   const { settings, currentAssistant } = useCurrentAssistant();
@@ -78,7 +86,25 @@ export function ExtensionPickerButton({
   const [activeTab, setActiveTab] = React.useState<ActiveTab>("quickmessages");
 
   const canUse = Boolean(settings && currentAssistant && !disabled);
-  const { error, setError, popoverProps } = usePickerPopover(canUse);
+  const { open: internalOpen, setOpen: setInternalOpen, error, setError } = usePickerPopover(canUse);
+
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : internalOpen;
+  const setOpen = controlled ? (nextOpen: boolean) => onOpenChange?.(nextOpen) : setInternalOpen;
+  const popoverProps = {
+    open,
+    onOpenChange: (nextOpen: boolean) => {
+      if (!canUse) {
+        setOpen(false);
+        return;
+      }
+      setOpen(nextOpen);
+    },
+  };
+
+  React.useEffect(() => {
+    if (!open) setError(null);
+  }, [open]);
 
   const modeInjections = React.useMemo(
     () => getModeInjections(settings?.modeInjections),
@@ -333,6 +359,13 @@ export function ExtensionPickerButton({
           variant="ghost"
           size="sm"
           disabled={!canUse || isUpdating}
+          aria-hidden={hideTrigger || undefined}
+          tabIndex={hideTrigger ? -1 : undefined}
+          style={
+            hideTrigger
+              ? { width: 0, height: 0, padding: 0, borderWidth: 0, overflow: "hidden", pointerEvents: "none" }
+              : undefined
+          }
           className={cn(
             "h-8 rounded-full px-2 text-muted-foreground hover:text-foreground",
             selectedCount > 0 && "text-primary hover:bg-primary/10",
@@ -352,7 +385,15 @@ export function ExtensionPickerButton({
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent side="top" align="end" sideOffset={8} className="w-[min(92vw,20rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto space-y-3 p-4">
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        onFocusOutside={
+          hideTrigger ? (event) => event.preventDefault() : undefined
+        }
+        className="w-[min(92vw,20rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto space-y-3 p-4"
+      >
         <PopoverTitle className="text-sm">{t("injection.title")}</PopoverTitle>
 
         <div className="space-y-3">

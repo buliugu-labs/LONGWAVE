@@ -106,7 +106,7 @@ export function SettingsSelectRow({
     <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
       <div className="min-w-0 text-sm">{label}</div>
       <select
-        className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="lw-select"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >

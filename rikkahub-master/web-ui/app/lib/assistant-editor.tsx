@@ -149,18 +149,20 @@ export function SwitchRow({
   label,
   description,
   checked,
+  disabled = false,
   onCheckedChange,
 }: {
   label: string;
   description?: string;
   checked: boolean;
+  disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
     <SettingRow
       label={label}
       description={description}
-      control={<Switch checked={checked} onCheckedChange={onCheckedChange} />}
+      control={<Switch checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />}
     />
   );
 }
@@ -182,7 +184,7 @@ export function TextFieldRow({
     <div className="px-4 py-3">
       <span className="mb-1.5 block text-sm">{label}</span>
       <input
-        className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-9 w-full rounded-none border-b border-input/50 bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
         value={value}
         placeholder={placeholder}
         onChange={(event) => onDraftChange(event.target.value)}
@@ -211,7 +213,7 @@ export function TextAreaRow({
     <div className="px-4 py-3">
       <span className="mb-1.5 block text-sm">{label}</span>
       <textarea
-        className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
         rows={rows}
         value={value}
         placeholder={placeholder}
@@ -271,7 +273,7 @@ export function NumberFieldRow({
       <input
         type="number"
         min={min}
-        className="h-9 w-28 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-9 w-28 rounded-none border-b border-input/50 bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
         value={local}
         placeholder={placeholder}
         onChange={(event) => {

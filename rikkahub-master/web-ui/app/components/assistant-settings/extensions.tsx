@@ -7,6 +7,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import type { AssistantEditorApi } from "~/lib/assistant-editor";
 import { useSettingsStore } from "~/stores";
 import type { AssistantProfile } from "~/types";
+import { motion } from "motion/react";
 
 type ExtensionTabId = "quick_messages" | "mode_injections" | "lorebooks" | "skills";
 
@@ -50,7 +51,7 @@ function ToggleList({
         return (
           <label
             key={id}
-            className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-accent/50"
+            className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50"
           >
             <Checkbox checked={checked} onCheckedChange={(value) => onToggle(id, value === true)} />
             <div className="min-w-0 flex-1">
@@ -84,18 +85,27 @@ export function AssistantExtensionsSection({ editor }: { editor: AssistantEditor
 
   return (
     <>
-      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+      <div className="flex gap-8">
         {TABS.map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
-              (tab === tabId ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent")
+              "relative px-3 py-2 text-sm transition-colors " +
+              (tab === tabId
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`assistant_page.ext_${tabId}`)}
+            {tab === tabId && (
+              <motion.span
+                layoutId="tab-underline-extensions"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>

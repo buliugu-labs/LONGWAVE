@@ -23,16 +23,16 @@ export function SectionShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto min-h-svh w-full max-w-3xl px-4 py-6">
-      <div className="mb-6 flex items-center gap-2">
-        <Button variant="ghost" size="icon" asChild aria-label="back">
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8">
+      <div className="mb-2 flex items-center gap-2">
+        <Button variant="ghost" size="icon-sm" asChild aria-label="back">
           <Link to={assistantSectionPath(assistantId)}>
             <ArrowLeft className="size-4" />
           </Link>
         </Button>
         <h1 className="text-xl font-semibold">{title}</h1>
       </div>
-      <div className="space-y-6 pb-12">{children}</div>
+      <div className="mx-auto max-w-3xl space-y-6 pb-12">{children}</div>
     </div>
   );
 }
@@ -54,7 +54,7 @@ export function ComingSoon({ message }: { message: string }) {
   );
 }
 
-/** 卡片分组（对应 Android 的 CardGroup） */
+/** 分组（对应 Android 的 CardGroup，桌面端"无边界"：容器不画框，靠行 hover 界定） */
 export function SettingGroup({
   title,
   children,
@@ -67,7 +67,7 @@ export function SettingGroup({
   return (
     <section className="space-y-2">
       {title && <h2 className="px-1 text-sm font-medium text-muted-foreground">{title}</h2>}
-      <div className="divide-y divide-border rounded-xl border border-border bg-card">{children}</div>
+      <div className="space-y-1">{children}</div>
     </section>
   );
 }

@@ -1,7 +1,10 @@
-import { Github, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { SettingsPageShell } from "~/components/settings/menu";
+import Logo from "~/components/logo";
+
+const BRAND_GRADIENT =
+  "linear-gradient(90deg, #cc00c0 0%, #cc00c0 20%, #fe6400 56%, #fe6400 68%, #00cc94 100%)";
 
 export default function SettingsAboutPage() {
   const { t } = useTranslation();
@@ -9,37 +12,30 @@ export default function SettingsAboutPage() {
   return (
     <SettingsPageShell title={t("settings_page.entry_about")}>
       <div className="flex flex-col items-center gap-3 py-8">
-        <div className="flex size-20 items-center justify-center rounded-3xl bg-primary/15 text-3xl">
-          💜
+        {/* 品牌锁：与首页侧栏顶部同款——渐变发丝线 + 波纹标 + LONGWAVE 字标 */}
+        <div className="inline-flex flex-col items-stretch">
+          <div className="h-[2px] self-stretch rounded-t-[3px]" style={{ background: BRAND_GRADIENT }} />
+          <div className="flex items-center gap-4 px-2.5 pt-2 pb-3">
+            <Logo className="size-10 shrink-0 text-black dark:text-white" />
+            <span className="longwave-wordmark shrink-0">LONGWAVE</span>
+          </div>
         </div>
-        <div className="text-2xl font-semibold">Longwave</div>
         <div className="text-sm text-muted-foreground">
           {t("settings_page.about_version")}
         </div>
       </div>
 
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
-        <a
-          href="https://github.com/RikkaApps/RikkaHub"
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-3 px-4 py-3 hover:bg-accent/50"
-        >
-          <Github className="size-4 text-muted-foreground" />
-          <span className="flex-1 text-sm">GitHub</span>
-        </a>
-        <a
-          href="https://rikkahub.rerere.me"
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-3 px-4 py-3 hover:bg-accent/50"
-        >
-          <Globe className="size-4 text-muted-foreground" />
-          <span className="flex-1 text-sm">{t("settings_page.about_website")}</span>
-        </a>
+      {/* 链接位占位：后续放 Longwave 自己的仓库/官网地址 */}
+      <div className="space-y-1">
+        <div className="flex items-center gap-3 rounded-xl px-4 py-3">
+          <div className="h-4 w-44 rounded bg-muted/40" />
+        </div>
+        <div className="flex items-center gap-3 rounded-xl px-4 py-3">
+          <div className="h-4 w-44 rounded bg-muted/40" />
+        </div>
       </div>
 
-      <div className="space-y-1 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
+      <div className="space-y-1 px-4 py-3 text-xs text-muted-foreground">
         <div>UA: {navigator.userAgent}</div>
         <div>Platform: {navigator.platform}</div>
       </div>

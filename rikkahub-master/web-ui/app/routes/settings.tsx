@@ -19,7 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { Button } from "~/components/ui/button";
 import { useSettingsStore } from "~/stores";
-import { openSettingsZoom } from "~/lib/settings-zoom";
+import { openSettingsZoom, closeSettingsZoom, armZoomShrink, useZoomClosing, ZOOM_BLOCK_COLOR } from "~/lib/settings-zoom";
 
 export function meta() {
   return [{ title: "Longwave Settings" }];
@@ -180,13 +180,38 @@ export default function SettingsPage() {
     if (el) setMarkerBox({ top: el.offsetTop, height: el.offsetHeight });
   }, [activeIndex]);
 
+  // 返回主页动画飞行中（session.from = "/settings"）：本宫格是源页，先整版缩小淡出等灰块升起
+  const zoomClosing = useZoomClosing("/settings");
+
+  // 返回动画飞行中本页作为目标页（重）挂载：实测落点图标当前矩形并发射缩回段。
+  // 这样即使打开后用户调过窗口大小，灰块也精确缩回当前真实的图标位置。
+  React.useLayoutEffect(() => {
+    armZoomShrink();
+  });
+
   return (
     <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8">
+      <motion.div
+        style={{ transformOrigin: "50% 40%" }}
+        animate={zoomClosing ? { opacity: 0, scale: 0.8 } : { opacity: 1, scale: 1 }}
+        transition={
+          zoomClosing
+            ? { duration: 0.14, ease: [0.5, 1, 0.89, 1] }
+            : { duration: 0.28, ease: [0.32, 0.72, 0, 1] }
+        }
+      >
       <div className="mb-2 flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" asChild aria-label={t("settings_page.back")}>
-          <Link to="/">
-            <ArrowLeft className="size-4" />
-          </Link>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("settings_page.back")}
+          onClick={() => {
+            // 返回主页：有打开记录就走缩放倒放（目的地取自 origin.backTo），否则裸导航
+            if (closeSettingsZoom(navigate, "/settings")) return;
+            navigate("/");
+          }}
+        >
+          <ArrowLeft className="size-4" />
         </Button>
       </div>
 
@@ -267,17 +292,17 @@ export default function SettingsPage() {
                         event.preventDefault();
                         const icon = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-zoom-icon]");
                         const rect = icon?.getBoundingClientRect();
-                        // 色块 = 图标按钮那种灰（foreground/10 落在背景上的等效实色，放大后不透底）
-                        const color = "color-mix(in oklab, var(--foreground) 10%, var(--background))";
                         if (!rect) {
                           navigate(entry.to);
                           return;
                         }
                         openSettingsZoom(
                           { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-                          color,
+                          ZOOM_BLOCK_COLOR,
                           entry.icon,
-                          () => navigate(entry.to),
+                          entry.to,
+                          navigate,
+                          "/settings", // 子页返回动画回宫格
                         );
                       }}
                     >
@@ -318,6 +343,7 @@ export default function SettingsPage() {
           </AnimatePresence>
         </div>
       </div>
+      </motion.div>
     </div>
   );
 }

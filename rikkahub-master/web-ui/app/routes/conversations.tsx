@@ -16,6 +16,7 @@ import {
 import { ChatInput } from "~/components/input/chat-input";
 import { ChatMessage } from "~/components/message/chat-message";
 import { Button } from "~/components/ui/button";
+import { armZoomShrink } from "~/lib/settings-zoom";
 import { Drawer, DrawerContent } from "~/components/ui/drawer";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "~/components/ui/resizable";
 import { TypingIndicator } from "~/components/ui/typing-indicator";
@@ -715,6 +716,11 @@ function ConversationsPageInner() {
   const isHomeRoute = !routeId;
   const isMobile = useIsMobile();
   const { panel, closePanel } = useWorkbench();
+
+  // 从设置宫格按返回的缩放动画飞行中：本页（重）挂载后实测左下角设置按钮的新矩形并发射缩回段
+  React.useLayoutEffect(() => {
+    armZoomShrink();
+  });
 
   const { settings, assistants, currentAssistantId, currentAssistant } = useCurrentAssistant();
   const {

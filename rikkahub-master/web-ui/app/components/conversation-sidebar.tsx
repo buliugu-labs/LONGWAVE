@@ -23,6 +23,7 @@ import {
   LogOut,
   Settings2,
   Sun,
+  Terminal,
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -31,6 +32,7 @@ import { useNavigate } from "react-router";
 import { InfiniteScrollArea } from "~/components/extended/infinite-scroll-area";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { openSettingsZoom, ZOOM_BLOCK_COLOR } from "~/lib/settings-zoom";
 import {
   Dialog,
   DialogContent,
@@ -552,11 +554,24 @@ function SettingsButton() {
   const { t } = useTranslation();
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon-sm"
       className="text-foreground"
       type="button"
-      onClick={() => navigate("/settings")}
+      onClick={(event) => {
+        // 安卓「应用启动」式转场：灰块 + Settings2 图标从这个按钮放大盖屏 → 切入设置宫格
+        const rect = event.currentTarget.getBoundingClientRect();
+        openSettingsZoom(
+          { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          ZOOM_BLOCK_COLOR,
+          Settings2,
+          "/settings",
+          navigate,
+          "/", // 从宫格返回主页时缩回这个按钮
+          "button[data-zoom-icon]", // 从宫格返回主页时，在主页重挂载后实测这个按钮的新矩形
+        );
+      }}
+      data-zoom-icon
       aria-label={t("settings_page.title")}
       title={t("settings_page.title")}
     >
@@ -575,7 +590,7 @@ function LanguageSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon-sm"
           className="text-foreground"
           type="button"
@@ -788,6 +803,7 @@ export const ConversationSidebar = React.memo(
     const { t, i18n } = useTranslation();
     const { theme, setTheme, colorTheme, setColorTheme, customThemeCss, setCustomThemeCss } =
       useTheme();
+    const navigate = useNavigate();
 
     const [pickerOpen, setPickerOpen] = React.useState(false);
     const [customThemeOpen, setCustomThemeOpen] = React.useState(false);
@@ -923,6 +939,29 @@ export const ConversationSidebar = React.memo(
                 {t("conversation_sidebar.welcome_back")}
               </div>
             </div>
+            {/* 快速链接：直达「终端账号」页（忽略边界语言，隐形 ghost，hover 才出底色）；
+                走缩放转场栈：灰块从图标爆发直达子页，页内返回键倒放缩回这颗图标（backTo="/"） */}
+            <button
+              type="button"
+              aria-label={t("settings_page.entry_account")}
+              title={t("settings_page.entry_account")}
+              data-zoom-hero="account"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                openSettingsZoom(
+                  { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+                  ZOOM_BLOCK_COLOR,
+                  Terminal,
+                  "/settings/account",
+                  navigate,
+                  "/",
+                  "[data-zoom-hero='account']",
+                );
+              }}
+            >
+              <Terminal className="size-4" />
+            </button>
           </div>
         </SidebarHeader>
         <SidebarContent className="min-h-0">
@@ -1047,30 +1086,52 @@ export const ConversationSidebar = React.memo(
               }
             }}
           >
-            <DialogTrigger asChild>
-              <Button
-                variant="outline"
-                className="ml-[6px] h-[60px] w-[290px] justify-between gap-2 rounded-[100px] pr-4 pl-5 text-foreground"
-                type="button"
-              >
-                {currentAssistant ? (
-                  <>
-                    <span className="min-w-0 flex-1 truncate">
-                      {getAssistantDisplayName(currentAssistant.name)}
-                    </span>
-                    <UIAvatar
-                      key={currentAssistant.id}
-                      size="default"
-                      name={getAssistantDisplayName(currentAssistant.name)}
-                      avatar={currentAssistant.avatar}
-                      className="size-10 shrink-0 rounded-full"
-                    />
-                  </>
-                ) : (
-                  <span className="truncate">{t("conversation_sidebar.select_assistant")}</span>
-                )}
-              </Button>
-            </DialogTrigger>
+            {/* 助手选项：对齐上方用户行的样式语言——无边框无底色，头像+名字直接摆在侧栏上；
+                整行隐形可点开切换器，头像圆钮独立跳该助手的三级设置页 */}
+            <div className="relative ml-[6px] h-[48px] w-[260px]">
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  className="absolute inset-0 flex items-center gap-3 rounded-lg pl-[54px] pr-4 text-left text-sm font-medium leading-none text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    {currentAssistant
+                      ? getAssistantDisplayName(currentAssistant.name)
+                      : t("conversation_sidebar.select_assistant")}
+                  </span>
+                </button>
+              </DialogTrigger>
+              {currentAssistant && (
+                <button
+                  type="button"
+                  aria-label={t("settings_page.assistants")}
+                  title={t("settings_page.assistants")}
+                  data-zoom-hero="assistant"
+                  className="absolute top-1/2 left-2.5 size-[38px] -translate-y-1/2 rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                  onClick={(event) => {
+                    // 走缩放转场栈：灰块从头像圆钮爆发直达该助手的三级页，页内返回键缩回这枚头像（backTo="/"）
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const heroName = getAssistantDisplayName(currentAssistant.name);
+                    const heroAvatar = currentAssistant.avatar;
+                    openSettingsZoom(
+                      { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+                      ZOOM_BLOCK_COLOR,
+                      () => <UIAvatar name={heroName} avatar={heroAvatar} className="size-4 rounded-full" />,
+                      `/settings/assistants/${currentAssistant.id}`,
+                      navigate,
+                      "/",
+                      "[data-zoom-hero='assistant']",
+                    );
+                  }}
+                >
+                  <UIAvatar
+                    name={getAssistantDisplayName(currentAssistant.name)}
+                    avatar={currentAssistant.avatar}
+                    className="size-full rounded-full ring-1 ring-sidebar-border/70"
+                  />
+                </button>
+              )}
+            </div>
             <DialogContent className="max-h-[80svh] max-w-xl overflow-hidden p-0">
               <DialogHeader className="border-b px-6 py-4">
                 <DialogTitle>{t("conversation_sidebar.select_assistant")}</DialogTitle>
@@ -1152,7 +1213,7 @@ export const ConversationSidebar = React.memo(
           <div className="longwave-icon-row ml-[10px] flex items-center gap-[14px]">
             {webAuthEnabled && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="icon-sm"
                 className="text-foreground"
                 type="button"
@@ -1171,7 +1232,7 @@ export const ConversationSidebar = React.memo(
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon-sm"
                   className="text-foreground"
                   type="button"
@@ -1209,7 +1270,7 @@ export const ConversationSidebar = React.memo(
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon-sm"
                   className="text-foreground"
                   type="button"

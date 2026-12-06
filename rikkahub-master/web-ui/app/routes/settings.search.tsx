@@ -186,7 +186,7 @@ export default function SettingsSearchPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_search")}>
-      <div className="space-y-2 rounded-xl border border-border bg-card">
+      <div className="space-y-1">
         <NumberRow
           label={t("settings_page.search_result_size")}
           value={settings.searchCommonOptions?.resultSize ?? 10}
@@ -201,7 +201,7 @@ export default function SettingsSearchPage() {
         </Button>
       </div>
 
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      <div className="space-y-1">
         {services.length === 0 && (
           <div className="px-4 py-3 text-sm text-muted-foreground">
             {t("settings_page.search_no_services")}
@@ -213,7 +213,7 @@ export default function SettingsSearchPage() {
           return (
             <div
               key={service.id}
-              className={"flex items-center gap-3 px-4 py-3 " + (isSelected ? "bg-primary/5" : "")}
+              className={"flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 " + (isSelected ? "bg-primary/5" : "")}
             >
               <button
                 type="button"
@@ -380,7 +380,7 @@ const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
                   <label key={field.key} className="block">
                     <span className="mb-1 block text-sm text-muted-foreground">{labelOf(field.key)}</span>
                     <select
-                      className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm"
+                      className="lw-select w-full"
                       value={String(current ?? field.options?.[0])}
                       onChange={(event) => patch({ [field.key]: event.target.value })}
                     >
@@ -399,7 +399,7 @@ const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
                       {labelOf(field.key)}
                     </span>
                     <textarea
-                      className="w-full rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 font-mono text-xs outline-none hover:border-input focus-visible:border-primary"
                       rows={5}
                       defaultValue={String(current ?? "")}
                       key={`${field.key}-${draft.id}`}
@@ -474,7 +474,7 @@ function AddServiceDialog({
             <button
               key={def.serialName}
               type="button"
-              className="rounded-xl border border-border px-3 py-2.5 text-left text-sm hover:bg-accent"
+              className="rounded-xl px-3 py-2.5 text-left text-sm hover:bg-accent/50"
               onClick={() => onPick(def)}
             >
               {def.label}

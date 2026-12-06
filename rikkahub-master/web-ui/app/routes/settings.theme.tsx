@@ -75,10 +75,10 @@ export default function SettingsThemePage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_theme")}>
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      <div className="space-y-1">
         <div className="flex items-center justify-between px-4 py-3">
           <span className="text-sm">{t("settings_page.color_mode")}</span>
-          <div className="flex gap-1 rounded-lg border border-border p-0.5">
+          <div className="flex gap-1">
             {COLOR_MODES.map((mode) => (
               <button
                 key={mode}
@@ -86,8 +86,8 @@ export default function SettingsThemePage() {
                 className={
                   "rounded-md px-3 py-1 text-xs transition-colors " +
                   (theme === mode
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent")
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent/50")
                 }
                 onClick={() => {
                   setTheme(mode);

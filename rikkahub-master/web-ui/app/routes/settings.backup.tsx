@@ -11,21 +11,28 @@ import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import api from "~/services/api";
 import { useSettingsStore } from "~/stores";
 import type { BackupItemConfig } from "~/types";
-import { Input } from "~/components/ui/input";
+import { motion } from "motion/react";
 
-type BackupTabId = "webdav" | "local" | "s3" | "reminder";
+// WebDAV 仅在 LW 终端模式下提供；S3 备份整条链路已移除
+type BackupTabId = "webdav" | "local" | "reminder";
 
-const BACKUP_TABS: BackupTabId[] = ["webdav", "local", "s3", "reminder"];
-
-const BACKUP_ITEMS = ["DATABASE", "FILES"] as const;
 const INTERVAL_OPTIONS = [1, 3, 7, 14, 30];
 
 export default function SettingsBackupPage() {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
-  const [tab, setTab] = React.useState<BackupTabId>("webdav");
+  // LW 终端模式判定：settings 顶层 stationConfig.enabled（无热切换，LW ONLY 下不露出 WebDAV）
+  const terminalMode = Boolean(
+    (settings?.stationConfig as { enabled?: boolean } | undefined)?.enabled,
+  );
+  const tabs: BackupTabId[] = terminalMode
+    ? ["webdav", "local", "reminder"]
+    : ["local", "reminder"];
+  const [tab, setTab] = React.useState<BackupTabId>("local");
 
   if (!settings) return null;
+
+  const activeTab: BackupTabId = tabs.includes(tab) ? tab : tabs[0];
 
   const patch = async (fields: Record<string, unknown>) => {
     try {
@@ -37,55 +44,47 @@ export default function SettingsBackupPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_backup")}>
-      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
-        {BACKUP_TABS.map((tabId) => (
+      <div className="flex gap-8">
+        {tabs.map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
-              (tab === tabId
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent")
+              "relative px-3 py-2 text-sm transition-colors " +
+              (activeTab === tabId
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`settings_page.backup_tab_${tabId}`)}
+            {activeTab === tabId && (
+              <motion.span
+                layoutId="tab-underline-backup"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>
 
-      {tab === "local" && <LocalBackupCard />}
+      {activeTab === "local" && <LocalBackupCard />}
 
-      {tab === "webdav" && (
-        <ConfigCard
+      {activeTab === "webdav" && (
+        <LongwaveSyncPanel
           config={settings.webDavConfig ?? {}}
-          textFields={["url", "username", "password"]}
-          passwordFields={["password"]}
-          onPatch={(fields) => void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })}
-          footer={
-            <LiveSyncPanel
-              enabled={Boolean(settings.webDavConfig?.liveSyncEnabled)}
-              onToggle={(checked) =>
-                void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), liveSyncEnabled: checked } })
-              }
-            />
+          stationBaseUrl={
+            ((settings.stationConfig as { baseUrl?: string } | undefined)?.baseUrl ?? "").trim()
+          }
+          onPatch={(fields) =>
+            void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })
           }
         />
       )}
 
-      {tab === "s3" && (
-        <ConfigCard
-          config={settings.s3Config ?? {}}
-          textFields={["endpoint", "accessKeyId", "secretAccessKey", "bucket", "region"]}
-          passwordFields={["secretAccessKey"]}
-          boolFields={["pathStyle"]}
-          onPatch={(fields) => void patch({ s3Config: { ...(settings.s3Config ?? {}), ...fields } })}
-        />
-      )}
-
-      {tab === "reminder" && (
-        <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      {activeTab === "reminder" && (
+        <div className="space-y-1">
           <SwitchRow
             label={t("settings_page.backup_reminder_enabled")}
             description={t("settings_page.backup_reminder_enabled_desc")}
@@ -99,7 +98,7 @@ export default function SettingsBackupPage() {
           <div className="flex items-center justify-between px-4 py-3">
             <span className="text-sm">{t("settings_page.backup_reminder_interval")}</span>
             <select
-              className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm"
+              className="lw-select"
               value={String(settings.backupReminderConfig?.intervalDays ?? 7)}
               onChange={(event) =>
                 void patch({
@@ -194,7 +193,7 @@ function LocalBackupCard() {
           {t("settings_page.backup_local_pending_restore")}
         </div>
       )}
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      <div className="space-y-1">
         <div className="px-4 py-3 text-sm text-muted-foreground">
           {t("settings_page.backup_local_desc")}
         </div>
@@ -234,67 +233,72 @@ function LocalBackupCard() {
   );
 }
 
-/** 通用远程存储配置卡片（对应安卓端 s3ConnectionItems / WebDAV 表单） */
-function ConfigCard({
+/** Longwave Sync：终端形态下的 station 同步面板。
+ *  路径仅限 station（地址取账户页的 baseUrl，不给手输），账号体系自带认证（无账密项），
+ *  只留「备份内容」与「同步间隔」两组选项。后端在 M6 落地，此处先把 UI 定下来。 */
+const SYNC_ITEMS = ["SETTINGS", "CONVERSATIONS", "FILES"] as const;
+const SYNC_INTERVALS = [0, 5, 15, 30, 60] as const; // 分钟，0 = 仅手动
+
+function normalizeSyncItems(items: unknown): string[] {
+  const list = Array.isArray(items) ? items.map((item) => String(item)) : null;
+  // 兼容旧 WebDAV 表单的 DATABASE/FILES 口径
+  const mapped = (list ?? [...SYNC_ITEMS]).map((item) => (item === "DATABASE" ? "SETTINGS" : item));
+  const valid = mapped.filter((item) => (SYNC_ITEMS as readonly string[]).includes(item));
+  return valid.length > 0 ? Array.from(new Set(valid)) : [...SYNC_ITEMS];
+}
+
+function LongwaveSyncPanel({
   config,
-  textFields,
-  passwordFields = [],
-  boolFields = [],
+  stationBaseUrl,
   onPatch,
-  footer,
 }: {
   config: BackupItemConfig;
-  textFields: string[];
-  passwordFields?: string[];
-  boolFields?: string[];
+  stationBaseUrl: string;
   onPatch: (fields: Record<string, unknown>) => void;
-  footer?: React.ReactNode;
 }) {
   const { t } = useTranslation();
-  const items = (config.items as string[] | undefined) ?? [...BACKUP_ITEMS];
+  const items = normalizeSyncItems(config.items);
+  const interval = Number(config.syncIntervalMinutes ?? 0);
+  const ready = stationBaseUrl.length > 0;
 
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
-      {textFields.map((field) => (
-        <div key={field} className="flex items-center justify-between gap-4 px-4 py-2.5">
-          <span className="shrink-0 text-sm text-muted-foreground">
-            {t(`settings_page.backup_field_${field}`, field)}
-          </span>
-          <Input
-            type={passwordFields.includes(field) ? "password" : "text"}
-            className="max-w-72"
-            defaultValue={String(config[field] ?? "")}
-            key={`${field}-${String(config[field] ?? "")}`}
-            onBlur={(event) => {
-              if (event.target.value !== String(config[field] ?? "")) {
-                onPatch({ [field]: event.target.value });
-              }
-            }}
-          />
-        </div>
-      ))}
-      {boolFields.map((field) => (
-        <SwitchRow
-          key={field}
-          label={t(`settings_page.backup_field_${field}`, field)}
-          checked={Boolean(config[field])}
-          onCheckedChange={(checked) => onPatch({ [field]: checked })}
-        />
-      ))}
+    <div className="space-y-1">
+      <SwitchRow
+        label={t("settings_page.backup_sync_enabled")}
+        description={
+          ready
+            ? t("settings_page.backup_sync_enabled_desc")
+            : t("settings_page.backup_sync_target_unset")
+        }
+        checked={Boolean(config.liveSyncEnabled) && ready}
+        disabled={!ready}
+        onCheckedChange={(checked) => onPatch({ liveSyncEnabled: checked })}
+      />
+
+      <div className="flex items-center justify-between gap-4 px-4 py-3">
+        <span className="shrink-0 text-sm text-muted-foreground">
+          {t("settings_page.backup_sync_target")}
+        </span>
+        <span className="truncate font-mono text-sm">
+          {ready ? stationBaseUrl : "-"}
+        </span>
+      </div>
+
       <div className="px-4 py-3">
         <div className="mb-2 text-sm text-muted-foreground">{t("settings_page.backup_items")}</div>
         <div className="flex gap-2">
-          {BACKUP_ITEMS.map((item) => {
+          {SYNC_ITEMS.map((item) => {
             const selected = items.includes(item);
             return (
               <button
                 key={item}
                 type="button"
+                disabled={!ready}
                 className={
-                  "rounded-full border px-3 py-1 text-xs transition-colors " +
+                  "rounded-full px-3 py-1 text-xs transition-colors disabled:opacity-50 " +
                   (selected
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border text-muted-foreground hover:bg-accent")
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent/50")
                 }
                 onClick={() =>
                   onPatch({
@@ -302,17 +306,35 @@ function ConfigCard({
                   })
                 }
               >
-                {t(`settings_page.backup_item_${item}`, item)}
+                {t(`settings_page.backup_sync_item_${item}`)}
               </button>
             );
           })}
         </div>
       </div>
-      {footer ?? (
-        <div className="px-4 py-3 text-xs text-muted-foreground">
-          {t("settings_page.backup_remote_placeholder")}
-        </div>
-      )}
+
+      <div className="flex items-center justify-between px-4 py-3">
+        <span className="text-sm">{t("settings_page.backup_sync_interval")}</span>
+        <select
+          className="lw-select"
+          disabled={!ready}
+          value={String(interval)}
+          onChange={(event) => onPatch({ syncIntervalMinutes: Number(event.target.value) })}
+        >
+          {SYNC_INTERVALS.map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {minutes === 0
+                ? t("settings_page.backup_sync_interval_manual")
+                : t("settings_page.backup_sync_minutes", { count: minutes })}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <LiveSyncPanel
+        enabled={Boolean(config.liveSyncEnabled) && ready}
+        configured={ready}
+      />
     </div>
   );
 }
@@ -326,8 +348,15 @@ type SyncStatus = {
   manifestRevision: number | null;
 };
 
-/** WebDAV 实时同步面板：开关 + 状态轮询 + 测试/立即同步 */
-function LiveSyncPanel({ enabled, onToggle }: { enabled: boolean; onToggle: (checked: boolean) => void }) {
+/** station 同步状态面板：开关 + 状态探测 + 测试/立即同步。
+ *  后端 M6 才落地：探一次拿不到状态就不再轮询，避免每 5 秒刷 404。 */
+function LiveSyncPanel({
+  enabled,
+  configured,
+}: {
+  enabled: boolean;
+  configured: boolean;
+}) {
   const { t } = useTranslation();
   const [status, setStatus] = React.useState<SyncStatus | null>(null);
   const [busy, setBusy] = React.useState<"test" | "run" | null>(null);
@@ -335,15 +364,23 @@ function LiveSyncPanel({ enabled, onToggle }: { enabled: boolean; onToggle: (che
   const refresh = React.useCallback(async () => {
     try {
       setStatus(await api.get<SyncStatus>("sync/status"));
+      return true;
     } catch {
-      // sync service 未挂载时静默
+      return false;
     }
   }, []);
 
   React.useEffect(() => {
-    void refresh();
-    const id = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(id);
+    let cancelled = false;
+    let id: number | null = null;
+    void refresh().then((ok) => {
+      if (cancelled || !ok) return;
+      id = window.setInterval(() => void refresh(), 5000);
+    });
+    return () => {
+      cancelled = true;
+      if (id !== null) window.clearInterval(id);
+    };
   }, [refresh]);
 
   const onTest = async () => {
@@ -394,30 +431,33 @@ function LiveSyncPanel({ enabled, onToggle }: { enabled: boolean; onToggle: (che
 
   return (
     <>
-      <SwitchRow
-        label={t("settings_page.backup_live_sync_enabled")}
-        description={t("settings_page.backup_live_sync_enabled_desc")}
-        checked={enabled}
-        onCheckedChange={onToggle}
-      />
       <div className="px-4 py-3 text-sm">
         <span className={phaseColor}>
-          {t(`settings_page.backup_live_sync_phase_${phase}`, status?.phase ?? "-")}
+          {status
+            ? t(`settings_page.backup_live_sync_phase_${phase}`, status.phase)
+            : t("settings_page.backup_sync_not_wired")}
         </span>
-        <span className="text-muted-foreground">
-          {" · "}
-          {t("settings_page.backup_live_sync_last")}
-          {": "}
-          {status?.lastSyncAt
-            ? new Date(status.lastSyncAt).toLocaleString()
-            : t("settings_page.backup_live_sync_never")}
-        </span>
+        {status && (
+          <span className="text-muted-foreground">
+            {" · "}
+            {t("settings_page.backup_live_sync_last")}
+            {": "}
+            {status.lastSyncAt
+              ? new Date(status.lastSyncAt).toLocaleString()
+              : t("settings_page.backup_live_sync_never")}
+          </span>
+        )}
         {status?.lastError && phase === "error" && (
           <div className="mt-1 break-all text-xs text-red-500">{status.lastError}</div>
         )}
       </div>
       <div className="flex gap-2 px-4 py-3">
-        <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void onTest()}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={busy !== null || !configured}
+          onClick={() => void onTest()}
+        >
           <PlugZap className="size-4" />
           {t("settings_page.backup_live_sync_test")}
         </Button>

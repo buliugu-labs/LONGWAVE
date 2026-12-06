@@ -9,6 +9,7 @@ import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { useSettingsStore } from "~/stores";
 import type { Settings } from "~/types";
 import { Input } from "~/components/ui/input";
+import { motion } from "motion/react";
 
 type PrefsTabId = "general" | "ui" | "network";
 
@@ -41,26 +42,33 @@ export default function SettingsPrefsPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_prefs")}>
-      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+      <div className="flex gap-8">
         {(["general", "ui", "network"] as PrefsTabId[]).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
+              "relative px-3 py-2 text-sm transition-colors " +
               (tab === tabId
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent")
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`settings_page.prefs_tab_${tabId}`)}
+            {tab === tabId && (
+              <motion.span
+                layoutId="tab-underline-prefs"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>
 
       {tab === "general" && (
-        <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+        <div className="space-y-1">
           <SwitchRow
             label={t("settings_page.send_on_enter")}
             checked={Boolean(settings.displaySetting.sendOnEnter)}
@@ -92,7 +100,7 @@ export default function SettingsPrefsPage() {
               </div>
             </div>
             <select
-              className="h-9 shrink-0 rounded-lg border border-input bg-transparent px-3 text-sm"
+              className="lw-select shrink-0"
               value={settings.desktopCloseBehavior ?? "ASK"}
               onChange={(event) =>
                 void patch({ desktopCloseBehavior: event.target.value })
@@ -112,7 +120,7 @@ export default function SettingsPrefsPage() {
 
       {tab === "network" && (
         <>
-          <div className="space-y-2 rounded-xl border border-border bg-card">
+          <div className="space-y-1">
             <NetworkTextField
               label="User-Agent"
               value={network.userAgent}
@@ -141,7 +149,7 @@ export default function SettingsPrefsPage() {
               }
             />
           </div>
-          <div className="rounded-xl border border-border bg-card">
+          <div className="space-y-1">
             <SwitchRow
               label={t("settings_page.auto_retry")}
               description={t("settings_page.auto_retry_desc")}
@@ -199,7 +207,7 @@ function UiSection({
 
   return (
     <>
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      <div className="space-y-1">
         {UI_SWITCHES.map((field) => (
           <SwitchRow
             key={field}
@@ -212,11 +220,11 @@ function UiSection({
         ))}
       </div>
 
-      <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+      <div className="space-y-1">
         <div className="flex items-center justify-between px-4 py-3">
           <span className="text-sm">{t("settings_page.background_effect_type")}</span>
           <select
-            className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm"
+            className="lw-select"
             value={String(display.backgroundEffectType ?? "BLUR")}
             onChange={(event) => void patchDisplay("backgroundEffectType", event.target.value)}
           >

@@ -8,8 +8,10 @@ import {
   Image,
   LoaderCircle,
   Mic,
+  PackageIcon,
   Plus,
   Square,
+  Terminal,
   Video,
   X,
   Zap,
@@ -29,6 +31,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Textarea } from "~/components/ui/textarea";
@@ -227,6 +230,8 @@ function ChatInputInner({
   const [submitting, setSubmitting] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [uploadMenuOpen, setUploadMenuOpen] = React.useState(false);
+  const [mcpMenuOpen, setMcpMenuOpen] = React.useState(false);
+  const [extensionMenuOpen, setExtensionMenuOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [dragActive, setDragActive] = React.useState(false);
   const dragDepthRef = React.useRef(0);
@@ -499,9 +504,9 @@ function ChatInputInner({
       <div className="mx-auto w-full max-w-3xl px-4 py-4">
         <div
           className={cn(
-            "relative flex flex-col gap-2 rounded-3xl border border-border/60 bg-muted/50 p-2.5 transition-colors focus-within:border-border",
+            "relative flex flex-col gap-1",
             dragActive &&
-              "border-primary/40 bg-primary/5 ring-2 ring-primary/30",
+              "rounded-2xl ring-2 ring-primary/30",
           )}
           onDragEnter={handleDragEnter}
           onDragOver={handleDragOver}
@@ -607,21 +612,37 @@ function ChatInputInner({
             </div>
           ) : null}
 
-          <Textarea
-            ref={textareaRef}
-            value={value}
-            onChange={handleTextChange}
-            onKeyDown={handleKeyDown}
-            onPaste={(event) => {
-                void handlePaste(event);
-              }}
-            placeholder={placeholder}
-            disabled={!ready || disabled}
-            className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0"
-            rows={2}
-          />
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-0.5">
+          <div className="border-b border-input/50 transition-colors focus-within:border-primary">
+            <Textarea
+              ref={textareaRef}
+              value={value}
+              onChange={handleTextChange}
+              onKeyDown={handleKeyDown}
+              onPaste={(event) => {
+                  void handlePaste(event);
+                }}
+              placeholder={placeholder}
+              disabled={!ready || disabled}
+              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0"
+              rows={2}
+            />
+          </div>
+          <div className="flex min-w-0 items-center gap-1">
+            {/* 高频工具靠左，与模型/加号/发送同一行 */}
+              <div className="flex shrink-0 items-center gap-0.5">
+                <SearchPickerButton disabled={!canSwitchModel} conversation={conversation} />
+                <QuickMessageButton
+                  quickMessages={quickMessages}
+                  disabled={!canUseQuickMessage}
+                  onSelect={handleQuickMessageSelect}
+                />
+              </div>
+              <div className="min-w-0 flex-1" />
+              <ModelList
+                disabled={!canSwitchModel}
+                className="max-w-[120px] sm:max-w-56"
+                conversation={conversation}
+              />
               <DropdownMenu
                 open={uploadMenuOpen}
                 onOpenChange={setUploadMenuOpen}
@@ -697,25 +718,42 @@ function ChatInputInner({
                       {t("chat.export_conversation_with_reasoning")}
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      setUploadMenuOpen(false);
+                      setMcpMenuOpen(true);
+                    }}
+                  >
+                    <Terminal className="size-4" />
+                    {t("mcp.title")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setUploadMenuOpen(false);
+                      setExtensionMenuOpen(true);
+                    }}
+                  >
+                    <PackageIcon className="size-4" />
+                    {t("injection.title")}
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <SearchPickerButton disabled={!canSwitchModel} conversation={conversation} />
-              <McpPickerButton disabled={!canSwitchModel} conversation={conversation} />
+              {/* 加号菜单的隐形锚点：面板从加号位置弹出 */}
+              <McpPickerButton
+                disabled={!canSwitchModel}
+                conversation={conversation}
+                hideTrigger
+                open={mcpMenuOpen}
+                onOpenChange={setMcpMenuOpen}
+              />
               <ExtensionPickerButton
                 conversation={conversation}
                 disabled={!canSwitchModel}
-              />
-              <QuickMessageButton
-                quickMessages={quickMessages}
-                disabled={!canUseQuickMessage}
-                onSelect={handleQuickMessageSelect}
-              />
-            </div>
-            <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1">
-              <ModelList
-                disabled={!canSwitchModel}
-                className="max-w-[120px] sm:max-w-56"
-                conversation={conversation}
+                hideTrigger
+                open={extensionMenuOpen}
+                onOpenChange={setExtensionMenuOpen}
               />
               <ReasoningPickerButton disabled={!canSwitchModel} conversation={conversation} />
               <Button
@@ -743,8 +781,7 @@ function ChatInputInner({
               </Button>
             </div>
           </div>
-        </div>
-        <p className="sr-only">
+          <p className="sr-only">
           {sendHint}
         </p>
         {error ? (

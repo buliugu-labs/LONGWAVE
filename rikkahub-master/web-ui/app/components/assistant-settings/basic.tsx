@@ -3,6 +3,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { SettingGroup } from "~/components/assistant-settings/shell";
+import { Switch } from "~/components/ui/switch";
 import { UIAvatar } from "~/components/ui/ui-avatar";
 import {
   NumberFieldRow,
@@ -37,7 +38,7 @@ function SelectRow({
         {description && <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>}
       </div>
       <select
-        className="h-9 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="lw-select"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
@@ -80,7 +81,7 @@ function OptionalFloatRow({
               min={0}
               max={max}
               step={0.1}
-              className="h-9 w-24 rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="h-9 w-24 rounded-none border-b border-input/50 bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
               defaultValue={String(value)}
               key={String(value)}
               onBlur={(event) => {
@@ -91,11 +92,9 @@ function OptionalFloatRow({
               }}
             />
           )}
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
+          <Switch
             checked={enabled}
-            onChange={(event) => onSave(event.target.checked ? 1 : null)}
+            onCheckedChange={(checked) => onSave(checked ? 1 : null)}
           />
         </label>
       </div>
@@ -136,7 +135,7 @@ export function AssistantBasicSection({ editor }: { editor: AssistantEditorApi }
           className="size-24 rounded-3xl"
         />
         <input
-          className="h-9 w-40 rounded-lg border border-input bg-transparent px-3 text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="h-9 w-40 rounded-none border-b border-input/50 bg-transparent px-3 text-center text-sm outline-none hover:border-input focus-visible:border-primary"
           placeholder={t("assistant_page.avatar_emoji_placeholder")}
           defaultValue={avatarToEmojiInput(assistant.avatar)}
           key={avatarToEmojiInput(assistant.avatar)}
@@ -165,10 +164,10 @@ export function AssistantBasicSection({ editor }: { editor: AssistantEditorApi }
                     key={tag.id}
                     type="button"
                     className={
-                      "rounded-full border px-3 py-1 text-xs transition-colors " +
+                      "rounded-full px-3 py-1 text-xs transition-colors " +
                       (selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border text-muted-foreground hover:bg-accent")
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-accent/50")
                     }
                     onClick={() =>
                       update({

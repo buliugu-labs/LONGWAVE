@@ -19,6 +19,7 @@ import {
 } from "~/lib/default-prompts";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { useSettingsStore } from "~/stores";
+import { motion } from "motion/react";
 
 type PromptSlot = {
   key: string;
@@ -58,27 +59,34 @@ export default function SettingsModelsPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_models")}>
-      <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+      <div className="flex gap-8">
         {(["model", "prompt"] as const).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors " +
+              "relative px-3 py-2 text-sm transition-colors " +
               (tab === tabId
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent")
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
             {t(`settings_page.models_tab_${tabId}`)}
+            {tab === tabId && (
+              <motion.span
+                layoutId="tab-underline-models"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              />
+            )}
           </button>
         ))}
       </div>
 
       {tab === "model" && (
         <>
-          <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+          <div className="space-y-1">
             <ModelRow
               label={t("settings_page.default_chat_model")}
               description={t("settings_page.default_chat_model_desc")}
@@ -147,7 +155,7 @@ export default function SettingsModelsPage() {
             </ModelRow>
           </div>
 
-          <div className="space-y-2 rounded-xl border border-border bg-card divide-y divide-border">
+          <div className="space-y-1">
             <SwitchRow
               label={t("settings_page.auto_title")}
               description={t("settings_page.auto_title_desc")}
@@ -171,7 +179,7 @@ export default function SettingsModelsPage() {
               <PromptCard key={slot.key} slot={slot} settings={settings} patch={patch} />
             ))}
           </div>
-          <div className="rounded-xl border border-border bg-card">
+          <div>
             <SettingsSelectRow
               label={t("settings_page.translate_thinking_budget")}
               value={String(settings.translateThinkingBudget ?? 0)}
@@ -229,7 +237,7 @@ function PromptCard({
   const isDefault = value.trim() === slot.defaultPrompt.trim();
 
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div>
       <div className="flex items-center justify-between px-4 pt-3">
         <div className="space-y-0.5">
           <div className="text-sm">{t(`settings_page.prompt_${slot.key}`)}</div>
@@ -255,7 +263,7 @@ function PromptCard({
       </div>
       <div className="px-4 pb-3 pt-2">
         <textarea
-          className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
           rows={6}
           defaultValue={value}
           key={`${slot.key}-${isDefault}`}
