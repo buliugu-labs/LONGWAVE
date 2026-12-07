@@ -1323,6 +1323,33 @@ mod tests {
         assert_eq!(rebound.config.unwrap()["chatModelId"].as_str(), Some("m2"));
     }
 
+    // M6-c 注入判定（shouldUseExternalWebSearch 等价）
+    #[test]
+    fn external_web_search_flag() {
+        // 关搜索 → 不注入
+        let settings = settings_with_model();
+        let conv = Conversation::new("c1", "a1");
+        assert!(!create_turn(&settings, &conv).unwrap().external_web_search);
+
+        // 开搜索 + 模型无原生 search → 注入
+        let mut s2 = settings_with_model();
+        s2["assistants"][0]["enableWebSearch"] = json!(true);
+        assert!(create_turn(&s2, &conv).unwrap().external_web_search);
+
+        // 开搜索 + 模型原生 tools:["search"] → 不注入
+        let mut s3 = s2.clone();
+        s3["providers"][0]["models"][0]["tools"] = json!(["search"]);
+        assert!(!create_turn(&s3, &conv).unwrap().external_web_search);
+
+        // 会话已绑定 builtInSearch=true（绑定时的快照）→ 即便当前模型没标 search 也不注入
+        let mut conv_bound = Conversation::new("c2", "a1");
+        conv_bound.config = Some(json!({ "chatModelId": "m1", "builtInSearch": true }));
+        assert!(!create_turn(&s2, &conv_bound).unwrap().external_web_search);
+        // 绑定快照 false + 当前模型也没标 → 注入
+        conv_bound.config = Some(json!({ "chatModelId": "m1", "builtInSearch": false }));
+        assert!(create_turn(&s2, &conv_bound).unwrap().external_web_search);
+    }
+
     #[test]
     fn placeholders_case_insensitive_double_then_single() {
         let out = apply_placeholders(
