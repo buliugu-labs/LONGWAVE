@@ -16,8 +16,10 @@ use serde_json::Value;
 use station_server::AppState;
 use station_server::access_log::SyncAccessLog;
 use station_server::admin::AdminService;
+use station_server::ai::V1Service;
 use station_server::config::StationConfig;
 use station_server::dav::DavService;
+use station_server::providers::ProviderStore;
 use station_server::storage::StorageRoot;
 use station_server::tokens::TokenStore;
 use station_server::users::UserStore;
@@ -65,6 +67,13 @@ impl Harness {
             root: root.display().to_string(),
             users_file: dir.path().join("users.json").display().to_string(),
             tokens_file: dir.path().join("tokens.json").display().to_string(),
+            providers_file: dir.path().join("providers.json").display().to_string(),
+            provider_secrets_file: dir
+                .path()
+                .join("provider-secrets.json")
+                .display()
+                .to_string(),
+            engine_dir: dir.path().join("engine").display().to_string(),
             log_file: String::new(),
             ..Default::default()
         };
@@ -81,6 +90,11 @@ impl Harness {
         let tokens = Arc::new(TokenStore::load(&cfg.tokens_file).unwrap());
         let log = Arc::new(SyncAccessLog::new(""));
         let storage = Arc::new(StorageRoot::new(&root));
+        let providers =
+            Arc::new(ProviderStore::load(&cfg.providers_file, &cfg.provider_secrets_file).unwrap());
+        let ai = Arc::new(
+            V1Service::new(providers, store.clone(), tokens.clone()).with_engine(&cfg.engine_dir),
+        );
 
         let dav = Arc::new(DavService::new(
             "/dav",
@@ -89,16 +103,16 @@ impl Harness {
             log.clone(),
             storage.clone(),
         ));
-        let admin = Arc::new(AdminService::new(
-            &cfg_file, &cfg, store, tokens, log, storage,
-        ));
+        let admin = Arc::new(
+            AdminService::new(&cfg_file, &cfg, store, tokens, log, storage).with_ai(ai.clone()),
+        );
 
         Self {
             dir,
             router: station_server::app(AppState {
                 dav,
                 admin: Some(admin),
-                ai: None,
+                ai: Some(ai),
             }),
             root,
             cfg_file,
@@ -794,6 +808,136 @@ async fn tokens_issue_use_list_and_revoke() {
         h.get("/admin/api/tokens", Some(&basic("plain", "userpass12")))
             .await
             .status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn ai_engine_providers_and_settings_are_per_user() {
+    let h = Harness::new(&[
+        ("admin", ADMIN, true),
+        ("plain", "userpass12", false),
+        ("other", "otherpass12", false),
+    ]);
+
+    // 新增 provider：key 只回 hasKey，不回明文。
+    let create = h
+        .admin_json(
+            Method::POST,
+            "/admin/api/ai/providers?user=plain",
+            r#"{"name":"OpenAI","kind":"openai","baseUrl":"https://api.openai.com/v1",
+                "apiKey":"sk-test-secret","models":[{"modelId":"gpt-4o","displayName":"GPT-4o"}]}"#,
+        )
+        .await;
+    assert_eq!(create.status, StatusCode::CREATED, "{}", create.text());
+    let created = create.json();
+    let id = created["id"].as_str().unwrap().to_string();
+    let model_id = created["models"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(created["hasKey"], Value::Bool(true));
+    assert_eq!(created["capabilities"][0], Value::from("chat"));
+    assert!(!create.text().contains("sk-test-secret"));
+
+    // 列表按账号隔离。
+    let list = h.admin_get("/admin/api/ai/providers?user=plain").await;
+    assert_eq!(list.status, StatusCode::OK);
+    assert_eq!(list.json()["providers"].as_array().unwrap().len(), 1);
+    let other = h.admin_get("/admin/api/ai/providers?user=other").await;
+    assert_eq!(other.status, StatusCode::OK);
+    assert_eq!(other.json()["providers"], Value::Array(Vec::new()));
+
+    // 打开设置页会创建账号引擎；settings.json 只含无 key 投影。
+    let settings = h.admin_get("/admin/api/ai/settings?user=plain").await;
+    assert_eq!(settings.status, StatusCode::OK);
+    let settings_file = h.dir.path().join("engine/plain/settings.json");
+    let text = std::fs::read_to_string(&settings_file).unwrap();
+    assert!(text.contains(&id), "{text}");
+    assert!(text.contains("\"apiKey\": \"\""), "{text}");
+    assert!(!text.contains("sk-test-secret"), "{text}");
+
+    // 默认模型 / 提示词 patch 生效。
+    let patch = h
+        .admin_json(
+            Method::PUT,
+            "/admin/api/ai/settings?user=plain",
+            &format!(
+                r#"{{"chatModelId":"{model_id}","fastModelId":"{model_id}",
+                    "enableAutoTitle":false,"enableSuggestion":true,
+                    "fastModelReasoningLevel":"low","titlePrompt":"custom title prompt"}}"#
+            ),
+        )
+        .await;
+    assert_eq!(patch.status, StatusCode::OK, "{}", patch.text());
+    assert_eq!(patch.json()["chatModelId"], Value::from(model_id.clone()));
+    assert_eq!(patch.json()["enableAutoTitle"], Value::Bool(false));
+    assert_eq!(patch.json()["fastModelReasoningLevel"], Value::from("low"));
+    assert_eq!(
+        patch.json()["titlePrompt"],
+        Value::from("custom title prompt")
+    );
+
+    // 非白名单字段（providers 真源在 /v1/providers）拒绝。
+    let reserved = h
+        .admin_json(
+            Method::PUT,
+            "/admin/api/ai/settings?user=plain",
+            r#"{"providers":[]}"#,
+        )
+        .await;
+    assert_eq!(reserved.status, StatusCode::BAD_REQUEST);
+    let bad_level = h
+        .admin_json(
+            Method::PUT,
+            "/admin/api/ai/settings?user=plain",
+            r#"{"fastModelReasoningLevel":"turbo"}"#,
+        )
+        .await;
+    assert_eq!(bad_level.status, StatusCode::BAD_REQUEST);
+
+    // 修改保留 key（apiKey 缺省 = 不变）。
+    let update = h
+        .admin_json(
+            Method::PUT,
+            &format!("/admin/api/ai/providers/{id}?user=plain"),
+            r#"{"name":"Renamed"}"#,
+        )
+        .await;
+    assert_eq!(update.status, StatusCode::OK, "{}", update.text());
+    assert_eq!(update.json()["name"], Value::from("Renamed"));
+    assert_eq!(update.json()["hasKey"], Value::Bool(true));
+
+    // 删除后投影同步移除。
+    let del = h
+        .req(
+            Method::DELETE,
+            &format!("/admin/api/ai/providers/{id}?user=plain"),
+            Some(&basic("admin", ADMIN)),
+            None,
+        )
+        .await;
+    assert_eq!(del.status, StatusCode::OK);
+    let list = h.admin_get("/admin/api/ai/providers?user=plain").await;
+    assert_eq!(list.json()["providers"], Value::Array(Vec::new()));
+    let text = std::fs::read_to_string(&settings_file).unwrap();
+    assert!(!text.contains(&id), "{text}");
+
+    // 参数 / 权限校验。
+    assert_eq!(
+        h.admin_get("/admin/api/ai/providers?user=ghost")
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        h.admin_get("/admin/api/ai/providers").await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        h.get(
+            "/admin/api/ai/providers?user=plain",
+            Some(&basic("plain", "userpass12"))
+        )
+        .await
+        .status,
         StatusCode::UNAUTHORIZED
     );
 }

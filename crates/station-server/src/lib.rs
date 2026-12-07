@@ -9,6 +9,7 @@
 
 pub mod access_log;
 pub mod admin;
+mod admin_ai;
 pub mod ai;
 pub mod config;
 pub mod dav;

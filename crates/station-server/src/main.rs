@@ -190,14 +190,10 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
         access_log.clone(),
         storage.clone(),
     ));
-    let admin = Arc::new(AdminService::new(
-        config_path,
-        cfg,
-        store.clone(),
-        tokens,
-        access_log,
-        storage,
-    ));
+    let admin = Arc::new(
+        AdminService::new(config_path, cfg, store.clone(), tokens, access_log, storage)
+            .with_ai(ai.clone()),
+    );
 
     tracing::info!("version   : {VERSION}");
     tracing::info!("root      : {}", cfg.root);

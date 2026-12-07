@@ -45,6 +45,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::AppState;
 use crate::access_log::{LogEntry, SyncAccessLog};
+use crate::admin_ai::AiAdminService;
 use crate::config::{StationConfig, normalize_mount};
 use crate::storage::StorageRoot;
 use crate::tokens::TokenStore;
@@ -79,6 +80,8 @@ pub struct AdminService {
     tokens: Arc<TokenStore>,
     log: Arc<SyncAccessLog>,
     storage: Arc<StorageRoot>,
+    /// 管理端 AI 引擎面；`None` = 纯存储/代理形态（测试或未启用）。
+    ai: Option<AiAdminService>,
     started_at: i64,
     usage: Arc<Mutex<HashMap<PathBuf, UsageHit>>>,
 }
@@ -287,9 +290,20 @@ impl AdminService {
             tokens,
             log,
             storage,
+            ai: None,
             started_at: now_ms(),
             usage: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// 挂上管理端 AI 引擎面（provider 管理 / 默认模型 / 提示词）。
+    pub fn with_ai(mut self, ai: Arc<crate::ai::V1Service>) -> Self {
+        self.ai = Some(AiAdminService::new(
+            ai.providers().clone(),
+            self.users.clone(),
+            ai.engine().cloned(),
+        ));
+        self
     }
 
     pub fn mount(&self) -> &str {
@@ -357,6 +371,13 @@ impl AdminService {
             Ok(c) => c,
             Err(resp) => return resp,
         };
+
+        if let Some(rel) = rel.strip_prefix("api/ai/") {
+            let Some(ai) = self.ai.as_ref() else {
+                return message(StatusCode::NOT_FOUND, "AI engine is disabled");
+            };
+            return ai.dispatch(req, rel).await;
+        }
 
         if method == Method::GET {
             match rel.as_str() {

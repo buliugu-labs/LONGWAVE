@@ -336,6 +336,78 @@
   .m5xx { color: var(--destructive); }
   .num { font-variant-numeric: tabular-nums; }
 
+  /* ---------- AI 引擎 ---------- */
+  .provider-list { display: flex; flex-direction: column; gap: 2px; }
+  .provider-row {
+    display: flex; align-items: center; gap: 14px; padding: 11px 16px;
+    border-radius: 12px; cursor: pointer; transition: background-color 150ms;
+  }
+  .provider-row:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
+  .provider-avatar {
+    width: 38px; height: 38px; flex: none; display: grid; place-items: center;
+    border-radius: 11px; font-size: 13px; font-weight: 600;
+    background: color-mix(in oklab, var(--primary) 9%, transparent);
+    color: var(--foreground);
+  }
+  .provider-main { flex: 1; min-width: 0; }
+  .provider-name { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+  .provider-sub {
+    margin-top: 1px; font-size: 12px; color: var(--muted-foreground);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tag.warn { background: color-mix(in oklab, var(--warn) 18%, transparent); color: var(--warn); }
+  .empty-hint {
+    padding: 26px 16px; border-radius: 12px; text-align: center;
+    font-size: 13px; color: var(--muted-foreground);
+    background: color-mix(in oklab, var(--muted) 45%, transparent);
+  }
+  .ai-model-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 18px; align-items: center; padding: 10px 16px; border-radius: 12px;
+    transition: background-color 150ms;
+  }
+  .ai-model-row:hover { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+  .ai-model-row .lbl { font-size: 13.5px; }
+  .ai-model-row .desc { margin-top: 1px; font-size: 11.5px; color: var(--muted-foreground); }
+  .ai-model-row select { font-size: 13px; }
+  .ai-prompt { padding: 12px 16px 16px; border-radius: 12px; }
+  .ai-prompt + .ai-prompt { margin-top: 4px; }
+  .ai-prompt .section-head { margin-bottom: 4px; }
+  textarea {
+    width: 100%; min-height: 90px; resize: vertical;
+    border: 0; border-bottom: 1px solid color-mix(in oklab, var(--input) 70%, transparent);
+    background: transparent; color: var(--foreground);
+    padding: 8px 2px; font: inherit; font-size: 13px; line-height: 1.6;
+    outline: none; transition: border-color 150ms;
+  }
+  textarea:hover { border-bottom-color: var(--input); }
+  textarea:focus { border-bottom-color: var(--primary); }
+  .ai-tabs {
+    display: flex; gap: 6px; margin: 8px 0 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ai-tabs button {
+    position: relative; border: 0; background: transparent; padding: 8px 10px;
+    color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .ai-tabs button.on { color: var(--foreground); }
+  .ai-tabs button.on::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px;
+    height: 2px; border-radius: 2px; background: var(--primary);
+  }
+  .ai-modal-card { width: min(720px, 94vw); max-height: 90vh; overflow: auto; }
+  .ai-model-list {
+    max-height: 260px; overflow: auto; margin-top: 6px; padding: 2px;
+    border-radius: 10px; background: color-mix(in oklab, var(--muted) 45%, transparent);
+  }
+  .ai-model-item {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    border-radius: 8px; font-size: 13px;
+  }
+  .ai-model-item:hover { background: color-mix(in oklab, var(--accent) 65%, transparent); }
+  .ai-model-item .grow { flex: 1; min-width: 0; }
+  .ai-model-item .mid { font-size: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+
   /* ---------- 登录 / 首次启动 ---------- */
   #login, #setup { max-width: 360px; margin: 13vh auto 0; padding: 0 20px; }
   #setup { margin-top: 9vh; }
@@ -404,6 +476,7 @@
     .page-title { font-size: 26px; letter-spacing: 7px; margin-right: -7px; margin-left: 0; }
     .stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
     .form-grid { grid-template-columns: 1fr; }
+    .ai-model-row { grid-template-columns: 1fr; gap: 6px; }
     thead th, tbody td { padding-left: 10px; padding-right: 10px; }
     #login, #setup { margin-top: 8vh; }
   }
@@ -422,6 +495,10 @@
         <button id="tabStatus" class="on" style="--nav-c:#00cc94">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
           <span>状态</span>
+        </button>
+        <button id="tabAi" style="--nav-c:#8b5cf6">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.6 4.9a4 4 0 0 1-2.5 2.5L3 12l4.9 1.6a4 4 0 0 1 2.5 2.5L12 21l1.6-4.9a4 4 0 0 1 2.5-2.5L21 12l-4.9-1.6a4 4 0 0 1-2.5-2.5Z"/><path d="M5 3v3M3.5 4.5h3M19 18v3M17.5 19.5h3"/></svg>
+          <span>AI 引擎</span>
         </button>
         <button id="tabUsers" style="--nav-c:#3b82f6">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -520,6 +597,45 @@
         <section class="section">
           <div class="section-head"><h2 class="section-title">存储</h2></div>
           <div class="stats" id="storageGrid"></div>
+        </section>
+      </div>
+
+      <div id="paneAi" hidden>
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">账号</h2>
+            <span class="section-note">provider、默认模型与提示词按账号隔离</span>
+          </div>
+          <div class="form-grid" style="grid-template-columns:minmax(220px,320px) auto">
+            <div class="field">
+              <label for="aiUser">选择账号</label>
+              <select id="aiUser"></select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <div class="field-line">
+                <button id="aiReload" class="btn ghost sm">刷新</button>
+                <span class="hint" id="aiMsg" style="margin:0"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">提供商</h2>
+            <button id="aiAdd" class="btn sm">新增提供商</button>
+          </div>
+          <div id="aiProviders" class="provider-list"></div>
+          <p class="hint">provider 元数据与 key 分开保存：key 只落在电台的 <code>provider-secrets.json</code>（Unix 0600），终端与 <code>settings.json</code> 永远拿不到明文。支持任意 OpenAI 兼容服务（OpenAI、Ollama、LM Studio、Unsloth、Strata、自建网关）。</p>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">模型管理</h2>
+            <span class="section-note">终端「模型与服务」中的默认模型与自动任务</span>
+          </div>
+          <div id="aiModelRows"></div>
         </section>
       </div>
 
@@ -724,6 +840,90 @@
   </div>
 </div>
 
+<div id="aiAddModal" class="modal" hidden>
+  <div class="modal-card" style="width:min(460px,94vw)">
+    <div class="modal-head">
+      <h2>新增提供商</h2>
+      <button class="btn ghost sm" id="aiAddClose">取消</button>
+    </div>
+    <p class="hint" style="margin-top:0">选择预设后填写 API Key 与模型；也可以从「自定义」开始。</p>
+    <div id="aiTemplates" class="dirlist"></div>
+  </div>
+</div>
+
+<div id="aiProviderModal" class="modal" hidden>
+  <div class="modal-card ai-modal-card">
+    <div class="modal-head">
+      <h2 id="aiProviderTitle">编辑提供商</h2>
+      <button class="btn ghost sm" id="aiProviderClose">关闭</button>
+    </div>
+    <div class="ai-tabs">
+      <button type="button" data-aitab="config" class="on">配置</button>
+      <button type="button" data-aitab="models">模型</button>
+    </div>
+
+    <div id="aiTabConfig">
+      <div class="form-grid">
+        <div class="field">
+          <label for="aiPName">名称</label>
+          <input id="aiPName" autocomplete="off" placeholder="OpenAI">
+        </div>
+        <div class="field">
+          <label for="aiPKind">协议</label>
+          <input id="aiPKind" value="OpenAI 兼容" disabled>
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label for="aiPBase">Base URL</label>
+          <input id="aiPBase" autocomplete="off" placeholder="https://api.openai.com/v1">
+        </div>
+        <div class="field">
+          <label for="aiPPath">Chat 路径</label>
+          <input id="aiPPath" autocomplete="off" placeholder="/chat/completions">
+        </div>
+        <div class="field">
+          <label for="aiPKey">API Key</label>
+          <input id="aiPKey" type="password" autocomplete="new-password" placeholder="sk-...">
+        </div>
+        <div class="field" style="grid-column:1/-1; gap:10px">
+          <label class="check"><input type="checkbox" id="aiPClearKey"> 清除已保存的 key</label>
+          <label class="check"><input type="checkbox" id="aiPReasoning"> 回传历史 reasoning</label>
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label for="aiPHeaders">自定义请求头（每行 <code>Name: Value</code>）</label>
+          <textarea id="aiPHeaders" rows="3" placeholder="X-Proxy-Token: ..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div id="aiTabModels" hidden>
+      <div class="section-head" style="padding:0">
+        <span class="section-note" id="aiModelCount">模型</span>
+        <button id="aiFetchModels" class="btn ghost sm">获取模型</button>
+      </div>
+      <div id="aiModelList" class="ai-model-list"></div>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr auto; align-items:end; margin-top:14px">
+        <div class="field">
+          <label for="aiNewModel">模型 ID</label>
+          <input id="aiNewModel" autocomplete="off" placeholder="gpt-4o">
+        </div>
+        <div class="field">
+          <label for="aiNewModelName">显示名（可选）</label>
+          <input id="aiNewModelName" autocomplete="off">
+        </div>
+        <button id="aiAddModel" class="btn ghost sm" style="margin-bottom:2px">添加</button>
+      </div>
+      <p class="hint">「获取模型」读取上游 <code>/models</code>，不会立即落盘；点「保存」后才写入。</p>
+    </div>
+
+    <div class="actions">
+      <span class="err" id="aiProviderErr"></span>
+      <span class="spacer"></span>
+      <button id="aiProviderDelete" class="btn danger" hidden>删除</button>
+      <button id="aiProviderSave" class="btn">保存</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function () {
   const BASE = location.pathname.replace(/\/+$/, ''); // 管理挂载点，如 /admin
@@ -796,6 +996,7 @@
   // ---- 页面标题 ----
   const PAGE_META = {
     tabStatus: ['STATUS', '服务器运行状态与存储概览'],
+    tabAi: ['AI ENGINE', '账号级 AI 提供商、模型与提示词'],
     tabUsers: ['USERS', '账号、角色与容量'],
     tabTokens: ['TOKENS', '终端 Bearer 令牌'],
     tabFiles: ['FILES', '当前登录账号的 WebDAV 同步数据'],
@@ -996,8 +1197,421 @@
     if (r.rootChanged) loadSettings().catch(apiFail);
   };
 
+  // ---- AI 引擎（模型与服务） ----
+  const AI_REASONING = ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const AI_TEMPLATES = [
+    { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+    { name: 'Ollama', baseUrl: 'http://localhost:11434/v1' },
+    { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1' },
+    { name: 'Unsloth', baseUrl: 'http://localhost:8888/v1' },
+    { name: 'Strata', baseUrl: 'http://127.0.0.1:8080/v1' },
+    { name: '自定义', baseUrl: '' },
+  ];
+  // 与 lw-core request.rs 的 DEFAULT_* 保持一致；留空会显式覆盖为默认文本。
+  const AI_PROMPTS = {
+    titlePrompt: [
+      'I will give you some dialogue content in the `<content>` block.',
+      'You need to summarize the conversation between user and assistant into a short title.',
+      "1. The title language should be consistent with the user's primary language",
+      '2. Do not use punctuation or other special symbols',
+      '3. Reply directly with the title',
+      '4. Summarize using {locale} language',
+      '5. The title should not exceed 10 characters',
+      '',
+      '<content>',
+      '{content}',
+      '</content>',
+    ].join('\n'),
+    suggestionPrompt: [
+      'I will provide you with some chat content in the `<content>` block, including conversations between the User and the AI assistant.',
+      'You need to act as the **User** to reply to the assistant, generating 3~5 appropriate and contextually relevant responses to help the assistant improve its answers.',
+      '',
+      'Rules:',
+      '1. Reply directly with suggestions, do not add any formatting, and separate suggestions with newlines, no need to add markdown list formats.',
+      '2. Use {locale} language.',
+      '3. Ensure each suggestion is valid.',
+      '4. Each suggestion should not exceed 10 characters.',
+      "5. Imitate the user's previous conversational style.",
+      '6. Act as a User, not an Assistant!',
+      '',
+      '<content>',
+      '{content}',
+      '</content>',
+    ].join('\n'),
+  };
+  const AI_MODEL_SLOTS = [
+    ['chatModelId', '默认对话模型', '新会话未指定模型时使用', false],
+    ['fastModelId', '快速模型', '标题、建议等轻量任务', false],
+    ['memoryModelId', '记忆模型', '留空跟随默认对话模型', true],
+    ['imageGenerationModelId', '图像模型', '图像生成任务', true],
+    ['translateModeId', '翻译模型', '划词翻译', true],
+    ['ocrModelId', 'OCR 模型', '图片文字识别', true],
+  ];
+
+  let aiUser = '';
+  let aiProviders = [];
+  let aiSettings = {};
+  let aiEditing = null;
+
+  function aiSetMsg(text, ok) {
+    const el = $('aiMsg');
+    el.textContent = text || '';
+    el.style.color = ok === false ? 'var(--destructive)' : ok === true ? 'var(--ok)' : '';
+  }
+
+  async function aiCall(method, path, body) {
+    const opts = { method };
+    if (body !== undefined) {
+      opts.headers = { 'Content-Type': 'application/json' };
+      opts.body = JSON.stringify(body);
+    }
+    const res = await api('/ai/' + path + '?user=' + encodeURIComponent(aiUser), opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+    return data;
+  }
+
+  async function loadAiUsers() {
+    const users = await (await api('/users')).json();
+    const sel = $('aiUser');
+    if (!users.length) {
+      sel.innerHTML = '<option value="">（暂无账号）</option>';
+      aiUser = '';
+      $('aiProviders').innerHTML = '<div class="empty-hint">先在「用户」页创建账号。</div>';
+      $('aiModelRows').innerHTML = '';
+      return;
+    }
+    let saved = '';
+    try { saved = localStorage.getItem('lw-ai-user') || ''; } catch (_) {}
+    const pick = users.some(u => u.name === saved) ? saved : (users.find(u => u.admin) || users[0]).name;
+    sel.innerHTML = users.map(u => `<option value="${esc(u.name)}">${esc(u.name)}${u.admin ? ' · 管理员' : ''}</option>`).join('');
+    sel.value = pick;
+    aiUser = pick;
+    await loadAi();
+  }
+
+  async function loadAi() {
+    if (!aiUser) return;
+    aiSetMsg('');
+    const [providers, settings] = await Promise.all([
+      aiCall('GET', 'providers'),
+      aiCall('GET', 'settings'),
+    ]);
+    aiProviders = providers.providers || [];
+    aiSettings = settings || {};
+    renderAiProviders();
+    renderAiModels();
+    apiOk();
+  }
+
+  function renderAiProviders() {
+    const box = $('aiProviders');
+    if (!aiProviders.length) {
+      box.innerHTML = '<div class="empty-hint">该账号还没有 provider。点右上角「新增提供商」开始。</div>';
+      return;
+    }
+    box.innerHTML = aiProviders.map(p => {
+      const initial = (p.name || '?').trim().slice(0, 2).toUpperCase();
+      return `<div class="provider-row" data-ai-open="${esc(p.id)}">
+        <div class="provider-avatar">${esc(initial)}</div>
+        <div class="provider-main">
+          <div class="provider-name"><span>${esc(p.name)}</span><span class="tag">${esc(p.kind)}</span>${p.hasKey ? '' : '<span class="tag warn">未设置 key</span>'}</div>
+          <div class="provider-sub">${esc(p.baseUrl)} · ${p.models.length} 个模型</div>
+        </div>
+        <span class="tag">${p.models.length} 模型</span>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-ai-open]').forEach(row => {
+      row.onclick = () => {
+        const provider = aiProviders.find(p => p.id === row.dataset.aiOpen);
+        if (provider) openAiProvider(provider);
+      };
+    });
+  }
+
+  function aiModelOptions() {
+    const out = [];
+    aiProviders.forEach(p => (p.models || []).forEach(m => {
+      out.push({ value: m.id, label: p.name + ' · ' + (m.displayName || m.modelId) });
+    }));
+    return out;
+  }
+
+  function aiModelSelect(key, allowClear) {
+    const current = aiSettings[key] || '';
+    const options = aiModelOptions();
+    let html = `<option value=""${current ? '' : ' selected'}>${allowClear ? '跟随默认' : '未设置'}</option>`;
+    let found = !current;
+    options.forEach(option => {
+      const on = option.value === current;
+      if (on) found = true;
+      html += `<option value="${esc(option.value)}"${on ? ' selected' : ''}>${esc(option.label)}</option>`;
+    });
+    if (!found) html += `<option value="${esc(current)}" selected>（缺失）${esc(current)}</option>`;
+    return `<select data-ai-model="${key}">${html}</select>`;
+  }
+
+  function renderAiModels() {
+    const box = $('aiModelRows');
+    if (!aiProviders.length) {
+      box.innerHTML = '<div class="empty-hint">先添加 provider 与模型，默认模型下拉框才会有候选。</div>';
+      return;
+    }
+    let html = '';
+    AI_MODEL_SLOTS.forEach(([key, label, desc, allowClear]) => {
+      html += `<div class="ai-model-row"><div><div class="lbl">${label}</div><div class="desc">${desc}</div></div>${aiModelSelect(key, allowClear)}</div>`;
+    });
+    ['fastModelReasoningLevel', 'memoryModelReasoningLevel'].forEach((key, index) => {
+      const current = aiSettings[key] || 'auto';
+      const opts = AI_REASONING.map(level => `<option value="${level}"${level === current ? ' selected' : ''}>${level}</option>`).join('');
+      html += `<div class="ai-model-row"><div><div class="lbl">${index ? '记忆模型' : '快速模型'}推理级别</div><div class="desc">auto 跟随模型能力</div></div><select data-ai-level="${key}">${opts}</select></div>`;
+    });
+    [['enableAutoTitle', '自动生成标题', '会话稳定后自动生成短标题'], ['enableSuggestion', '自动生成建议', '生成 3–5 条快捷回复']].forEach(([key, label, desc]) => {
+      const on = aiSettings[key] !== false;
+      html += `<div class="ai-model-row"><div><div class="lbl">${label}</div><div class="desc">${desc}</div></div><label class="check"><input type="checkbox" data-ai-toggle="${key}"${on ? ' checked' : ''}></label></div>`;
+    });
+    [['titlePrompt', '标题提示词', '{content} {locale}'], ['suggestionPrompt', '建议提示词', '{content} {locale}']].forEach(([key, label, hint]) => {
+      const value = aiSettings[key] || AI_PROMPTS[key];
+      html += `<div class="ai-prompt">
+        <div class="section-head" style="padding:0">
+          <div><div class="lbl">${label}</div><div class="desc">${hint}</div></div>
+          <button class="btn ghost sm" data-ai-reset="${key}">恢复默认</button>
+        </div>
+        <textarea rows="5" data-ai-prompt="${key}">${esc(value)}</textarea>
+      </div>`;
+    });
+    box.innerHTML = html;
+
+    box.querySelectorAll('[data-ai-model]').forEach(sel => {
+      sel.onchange = () => saveAiSettings({ [sel.dataset.aiModel]: sel.value || null });
+    });
+    box.querySelectorAll('[data-ai-level]').forEach(sel => {
+      sel.onchange = () => saveAiSettings({ [sel.dataset.aiLevel]: sel.value });
+    });
+    box.querySelectorAll('[data-ai-toggle]').forEach(cb => {
+      cb.onchange = () => saveAiSettings({ [cb.dataset.aiToggle]: cb.checked });
+    });
+    box.querySelectorAll('[data-ai-prompt]').forEach(area => {
+      area.onblur = () => {
+        const key = area.dataset.aiPrompt;
+        const current = aiSettings[key] || AI_PROMPTS[key];
+        if (area.value !== current) saveAiSettings({ [key]: area.value });
+      };
+    });
+    box.querySelectorAll('[data-ai-reset]').forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.aiReset;
+        const area = box.querySelector(`[data-ai-prompt="${key}"]`);
+        area.value = AI_PROMPTS[key];
+        saveAiSettings({ [key]: AI_PROMPTS[key] });
+      };
+    });
+  }
+
+  async function saveAiSettings(fields) {
+    try {
+      aiSettings = await aiCall('PUT', 'settings', fields);
+      aiSetMsg('已保存', true);
+      setTimeout(() => { if ($('aiMsg').textContent === '已保存') aiSetMsg(''); }, 1600);
+    } catch (e) {
+      aiSetMsg('保存失败：' + e.message, false);
+    }
+  }
+
+  function setAiTab(tab) {
+    document.querySelectorAll('[data-aitab]').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.aitab === tab);
+    });
+    $('aiTabConfig').hidden = tab !== 'config';
+    $('aiTabModels').hidden = tab !== 'models';
+  }
+
+  function openAiProvider(provider) {
+    aiEditing = provider
+      ? JSON.parse(JSON.stringify(provider))
+      : {
+        id: '', name: '', kind: 'openai', baseUrl: '',
+        chatCompletionsPath: '/chat/completions', includeHistoryReasoning: true,
+        customHeaders: [], models: [], hasKey: false,
+      };
+    $('aiProviderTitle').textContent = provider ? '编辑提供商' : '新增提供商';
+    $('aiPName').value = aiEditing.name || '';
+    $('aiPBase').value = aiEditing.baseUrl || '';
+    $('aiPPath').value = aiEditing.chatCompletionsPath || '/chat/completions';
+    $('aiPReasoning').checked = aiEditing.includeHistoryReasoning !== false;
+    $('aiPKey').value = '';
+    $('aiPKey').placeholder = aiEditing.hasKey ? '已保存（留空保持不变）' : 'sk-...';
+    $('aiPClearKey').checked = false;
+    $('aiPHeaders').value = (aiEditing.customHeaders || []).map(h => h.name + ': ' + h.value).join('\n');
+    $('aiProviderErr').textContent = '';
+    $('aiProviderDelete').hidden = !provider;
+    setAiTab('config');
+    renderAiEditorModels();
+    $('aiProviderModal').hidden = false;
+    setTimeout(() => $('aiPName').focus(), 0);
+  }
+
+  function renderAiEditorModels() {
+    const models = aiEditing.models || [];
+    $('aiModelCount').textContent = '模型 · ' + models.length;
+    const box = $('aiModelList');
+    box.innerHTML = models.map((m, index) => `<div class="ai-model-item">
+      <div class="grow"><div>${esc(m.displayName || m.modelId)}</div><div class="mid">${esc(m.modelId)}</div></div>
+      <button class="btn danger sm" data-ai-rm="${index}">移除</button>
+    </div>`).join('') || '<div class="empty-hint">还没有模型。点「获取模型」或手动添加。</div>';
+    box.querySelectorAll('[data-ai-rm]').forEach(btn => {
+      btn.onclick = () => {
+        aiEditing.models.splice(Number(btn.dataset.aiRm), 1);
+        renderAiEditorModels();
+      };
+    });
+  }
+
+  function parseAiHeaders(text) {
+    const out = [];
+    text.split('\n').map(line => line.trim()).filter(Boolean).forEach(line => {
+      const index = line.indexOf(':');
+      if (index <= 0) throw new Error('请求头格式应为 Name: Value');
+      out.push({ name: line.slice(0, index).trim(), value: line.slice(index + 1).trim() });
+    });
+    return out;
+  }
+
+  async function saveAiProvider() {
+    const err = $('aiProviderErr');
+    err.textContent = '';
+    let headers;
+    try {
+      headers = parseAiHeaders($('aiPHeaders').value);
+    } catch (e) {
+      err.textContent = e.message;
+      return;
+    }
+    const body = {
+      name: $('aiPName').value.trim(),
+      kind: 'openai',
+      baseUrl: $('aiPBase').value.trim(),
+      chatCompletionsPath: $('aiPPath').value.trim(),
+      includeHistoryReasoning: $('aiPReasoning').checked,
+      customHeaders: headers,
+      models: (aiEditing.models || []).map(m => ({
+        id: m.id || undefined,
+        modelId: m.modelId,
+        displayName: m.displayName || m.modelId,
+      })),
+    };
+    const key = $('aiPKey').value;
+    if ($('aiPClearKey').checked) body.apiKey = '';
+    else if (key !== '') body.apiKey = key;
+    $('aiProviderSave').disabled = true;
+    try {
+      const saved = aiEditing.id
+        ? await aiCall('PUT', 'providers/' + encodeURIComponent(aiEditing.id), body)
+        : await aiCall('POST', 'providers', body);
+      $('aiProviderModal').hidden = true;
+      aiSetMsg('已保存 provider「' + saved.name + '」', true);
+      await loadAi();
+    } catch (e) {
+      err.textContent = e.message;
+    } finally {
+      $('aiProviderSave').disabled = false;
+    }
+  }
+
+  async function deleteAiProvider() {
+    if (!aiEditing || !aiEditing.id) return;
+    if (!confirm('确认删除 provider「' + aiEditing.name + '」？其模型与 key 会一并删除。')) return;
+    try {
+      await aiCall('DELETE', 'providers/' + encodeURIComponent(aiEditing.id));
+      $('aiProviderModal').hidden = true;
+      aiSetMsg('已删除 provider', true);
+      await loadAi();
+    } catch (e) {
+      $('aiProviderErr').textContent = e.message;
+    }
+  }
+
+  async function fetchAiModels() {
+    if (!aiEditing || !aiEditing.id) {
+      $('aiProviderErr').textContent = '请先保存 provider，再获取模型';
+      return;
+    }
+    $('aiProviderErr').textContent = '';
+    $('aiFetchModels').disabled = true;
+    try {
+      const result = await aiCall('POST', 'providers/' + encodeURIComponent(aiEditing.id) + '/fetch-models');
+      const existing = new Map((aiEditing.models || []).map(m => [m.modelId, m]));
+      aiEditing.models = (result.models || []).map(m => existing.get(m.modelId) || {
+        modelId: m.modelId,
+        displayName: m.displayName || m.modelId,
+      });
+      renderAiEditorModels();
+    } catch (e) {
+      $('aiProviderErr').textContent = e.message;
+    } finally {
+      $('aiFetchModels').disabled = false;
+    }
+  }
+
+  function addAiModel() {
+    const modelId = $('aiNewModel').value.trim();
+    if (!modelId) {
+      $('aiProviderErr').textContent = '请填写模型 ID';
+      return;
+    }
+    if ((aiEditing.models || []).some(m => m.modelId === modelId)) {
+      $('aiProviderErr').textContent = '模型已存在';
+      return;
+    }
+    const displayName = $('aiNewModelName').value.trim();
+    aiEditing.models = aiEditing.models || [];
+    aiEditing.models.push({ modelId, displayName: displayName || modelId });
+    $('aiNewModel').value = '';
+    $('aiNewModelName').value = '';
+    $('aiProviderErr').textContent = '';
+    renderAiEditorModels();
+  }
+
+  function openAiTemplates() {
+    const box = $('aiTemplates');
+    box.innerHTML = AI_TEMPLATES.map((tpl, index) => `<div class="drow" data-ai-tpl="${index}">
+      <div>${esc(tpl.name)}</div>
+      <div class="mid" style="font-size:12px;color:var(--muted-foreground)">${esc(tpl.baseUrl || '手动填写 Base URL')}</div>
+    </div>`).join('');
+    box.querySelectorAll('[data-ai-tpl]').forEach(row => {
+      row.onclick = () => {
+        const tpl = AI_TEMPLATES[Number(row.dataset.aiTpl)];
+        $('aiAddModal').hidden = true;
+        openAiProvider(null);
+        aiEditing.name = tpl.name === '自定义' ? '' : tpl.name;
+        aiEditing.baseUrl = tpl.baseUrl;
+        $('aiPName').value = aiEditing.name;
+        $('aiPBase').value = aiEditing.baseUrl;
+      };
+    });
+    $('aiAddModal').hidden = false;
+  }
+
+  $('aiUser').onchange = () => {
+    aiUser = $('aiUser').value;
+    try { localStorage.setItem('lw-ai-user', aiUser); } catch (_) {}
+    loadAi().catch(apiFail);
+  };
+  $('aiReload').onclick = () => loadAiUsers().catch(apiFail);
+  $('aiAdd').onclick = openAiTemplates;
+  $('aiAddClose').onclick = () => { $('aiAddModal').hidden = true; };
+  $('aiAddModal').addEventListener('click', e => { if (e.target === $('aiAddModal')) $('aiAddModal').hidden = true; });
+  document.querySelectorAll('[data-aitab]').forEach(btn => btn.onclick = () => setAiTab(btn.dataset.aitab));
+  $('aiProviderClose').onclick = () => { $('aiProviderModal').hidden = true; };
+  $('aiProviderModal').addEventListener('click', e => { if (e.target === $('aiProviderModal')) $('aiProviderModal').hidden = true; });
+  $('aiProviderSave').onclick = saveAiProvider;
+  $('aiProviderDelete').onclick = deleteAiProvider;
+  $('aiFetchModels').onclick = fetchAiModels;
+  $('aiAddModel').onclick = addAiModel;
+  $('aiNewModel').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addAiModel(); } });
+
   // ---- tabs ----
-  const tabs = { tabStatus: 'paneStatus', tabUsers: 'paneUsers', tabTokens: 'paneTokens', tabFiles: 'paneFiles', tabLogs: 'paneLogs', tabSettings: 'paneSettings' };
+  const tabs = { tabStatus: 'paneStatus', tabAi: 'paneAi', tabUsers: 'paneUsers', tabTokens: 'paneTokens', tabFiles: 'paneFiles', tabLogs: 'paneLogs', tabSettings: 'paneSettings' };
   const currentTab = () => Object.keys(tabs).find(k => $(k).classList.contains('on')) || 'tabStatus';
   Object.keys(tabs).forEach(id => $(id).onclick = () => {
     Object.keys(tabs).forEach(k => { $(k).classList.toggle('on', k === id); $(tabs[k]).hidden = k !== id; });
@@ -1005,14 +1619,15 @@
     if (id === 'tabSettings') loadSettings().catch(apiFail);
     if (id === 'tabFiles') loadFiles().catch(apiFail);
     if (id === 'tabTokens') loadTokens().catch(apiFail);
+    if (id === 'tabAi') loadAiUsers().catch(apiFail);
   });
 
-  // 当前可见页每 10s 自动刷新
+  // 当前可见页每 10s 自动刷新（AI 页不轮询，避免覆盖正在编辑的表单）
   function refreshActive() {
     if ($('app').hidden) return;
     const cur = currentTab();
-    const f = cur === 'tabUsers' ? loadUsers : cur === 'tabTokens' ? loadTokens : cur === 'tabFiles' ? loadFiles : cur === 'tabLogs' ? loadLogs : cur === 'tabSettings' ? () => loadSettings(false) : loadStatus;
-    f().catch(apiFail);
+    const f = cur === 'tabUsers' ? loadUsers : cur === 'tabTokens' ? loadTokens : cur === 'tabFiles' ? loadFiles : cur === 'tabLogs' ? loadLogs : cur === 'tabSettings' ? () => loadSettings(false) : cur === 'tabAi' ? null : loadStatus;
+    if (f) f().catch(apiFail);
   }
   let pollTimer = null;
 

@@ -105,6 +105,11 @@ impl V1Service {
         self.engine.get()
     }
 
+    /// provider 真源；管理端 AI 引擎页与 `/v1` 共用。
+    pub fn providers(&self) -> &Arc<ProviderStore> {
+        &self.providers
+    }
+
     /// provider 元数据变更后刷新该账号 settings 投影（key 永不进入 settings）。
     async fn refresh_engine(&self, user: &str) {
         if let Some(hub) = self.engine.get() {
