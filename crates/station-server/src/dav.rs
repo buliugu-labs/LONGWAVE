@@ -572,7 +572,8 @@ async fn handle_put(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "object".into());
-    let tmp = file.with_file_name(format!("{name}.syncsrv-tmp"));
+    // 唯一临时名：多设备可能同时 PUT 同一对象（LiveSync LWW），共享 tmp 会互相截断。
+    let tmp = file.with_file_name(format!("{name}.syncsrv-tmp-{}", tmp_suffix()));
 
     let mut out = match tokio::fs::File::create(&tmp).await {
         Ok(f) => f,
@@ -614,17 +615,23 @@ async fn handle_put(
     }
     drop(out);
 
-    // 替换目标（Windows 上 rename 不能覆盖已存在文件）
+    // 原子替换：同目录 rename 在 Windows 也会覆盖目标（MoveFileEx replace）。
+    // 先直接 rename，读端只会看到旧内容或新内容；失败再退化为删除+rename / copy。
     let replace = async {
-        if file.exists() {
-            tokio::fs::remove_file(&file).await?;
-        }
         match tokio::fs::rename(&tmp, &file).await {
             Ok(()) => Ok::<(), io::Error>(()),
             Err(_) => {
-                tokio::fs::copy(&tmp, &file).await?;
-                let _ = tokio::fs::remove_file(&tmp).await;
-                Ok(())
+                if file.exists() {
+                    let _ = tokio::fs::remove_file(&file).await;
+                }
+                match tokio::fs::rename(&tmp, &file).await {
+                    Ok(()) => Ok(()),
+                    Err(_) => {
+                        tokio::fs::copy(&tmp, &file).await?;
+                        let _ = tokio::fs::remove_file(&tmp).await;
+                        Ok(())
+                    }
+                }
             }
         }
     }
@@ -787,16 +794,19 @@ async fn handle_move(
         {
             return xml_error(StatusCode::METHOD_NOT_ALLOWED, "Destination exists");
         }
-        let remove = if dest.is_dir() {
-            tokio::fs::remove_dir_all(&dest).await
-        } else {
-            tokio::fs::remove_file(&dest).await
-        };
-        if let Err(e) = remove {
-            return xml_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                &format!("MOVE failed: {e}"),
-            );
+        // 文件→文件保留目标，用 rename 原子替换；目录或类型不同才必须先删。
+        if dest.is_dir() || source.is_dir() {
+            let remove = if dest.is_dir() {
+                tokio::fs::remove_dir_all(&dest).await
+            } else {
+                tokio::fs::remove_file(&dest).await
+            };
+            if let Err(e) = remove {
+                return xml_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &format!("MOVE failed: {e}"),
+                );
+            }
         }
     }
     if let Some(parent) = dest.parent() {
@@ -823,6 +833,15 @@ async fn handle_move(
         bytes: 0,
     });
     empty(StatusCode::CREATED)
+}
+
+/// PUT 临时文件后缀：随机 8 字节，避免并发 PUT 同一对象时共用 tmp。
+fn tmp_suffix() -> String {
+    let mut raw = [0u8; 8];
+    match getrandom::fill(&mut raw) {
+        Ok(()) => hex::encode(raw),
+        Err(_) => now_ms().to_string(),
+    }
 }
 
 fn destination_path(header: &str) -> String {

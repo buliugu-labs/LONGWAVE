@@ -182,6 +182,7 @@ curl -H "Authorization: Bearer lw_..." http://127.0.0.1:19080/v1/providers
 - 电台 `/v1` 代理不落盘对话内容，日志只记账号/provider/model。
 - `lw-ai` 以只读快照 `vendor/lw-ai/` 引入（CI 自包含）；本地升级用
   `pwsh scripts/sync-engine.ps1` 从姊妹仓库同步（lw-ai + lw-core + lw-server）。
+  上游不强制 rustfmt，脚本同步后会跑 `cargo fmt --all` 让 CI 的格式检查保持绿色。
 
 ## 账号引擎（`/api`，S4）
 
@@ -220,6 +221,8 @@ LW 终端模式（账号登录电台）下，**会话树、消息、agent loop�
 
 明确不做：WebDAV 锁、多区间 Range、PROPFIND infinity。manifest 并发正确性靠客户端
 tmp+MOVE 单写者 + 服务端条件写双保险。
+2026-12-07：终端 M6-b 的真实 `lw_core::sync::SyncEngine` 已直接打电台 `/dav`
+跑通完整闭环（推送/拉取/冲突/零变更/删除）；PUT 临时名唯一、PUT/MOVE 文件原子替换。
 
 ## 测试
 
@@ -234,9 +237,11 @@ cargo test --workspace
 AI 代理：Bearer/协议版本、provider CRUD 与账号隔离、key 不落元数据、chat SSE
 归一化（seq/事件形状/上游 header）、上游错误、Tavily/Brave/SerpAPI 搜索归一化；
 账号引擎：Bearer 鉴权、每账号独立会话库/settings、provider 无 key 投影与热刷新、
-settings 账号隔离、provider 写端点 403。
+settings 账号隔离、provider 写端点 403；
+LiveSync：真实终端客户端 ↔ 电台 `/dav` 首推/全量拉/冲突/零变更/删除闭环。
 
-当前 **70 项全绿**（27 单元 + 11 管理面黑盒 + 8 AI 代理黑盒 + 16 WebDAV 黑盒 + 6 引擎黑盒 + 2 存量兼容）。
+当前 **76 项全绿**（28 单元 + 13 管理面黑盒 + 8 AI 代理黑盒 + 16 WebDAV 黑盒 + 7 引擎黑盒 +
+2 LiveSync 客户端集成 + 2 存量兼容）。
 `cargo fmt --check` / `cargo clippy --workspace --all-targets -- -D warnings` 同样全绿。
 
 ## 开机自启（Windows 常驻）

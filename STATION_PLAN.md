@@ -177,7 +177,7 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 | 阶段 | 内容 | 验收 | 依赖 |
 |---|---|---|---|
 | **S0** ✅ | 立仓库：git init + 现状提交 + Cargo workspace + CI(cargo test) + .gitignore | 骨架编译过（2026-12-02 完成：fmt/clippy/test 全绿，v4/v6 冒烟通过） | 无 |
-| **S1** ✅ | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6） | 无 |
+| **S1** ✅ | WebDAV 子集 + users + 开放模式（RikkaSync 数据面移植） | **黑盒对拍**：同一套协议测试集（从 Kotlin 测试移植）打 Kotlin/Rust 两个实现，输出语义一致；用 rikkahub/curl 作**测试夹具**跑 LiveSync 全循环（不是兼容承诺，真机验收等长波接收器 M6；2026-12-07 已用 M6-b 真实客户端跑通闭环） | 无 |
 | **S2** ✅ | 管理 API + WebUI + 数据搬迁 + 打包（exe/Docker）；沿用 users.json/存储布局（迁移便利，非兼容承诺） | 存量 users.json/数据目录直接启动（2026-12-02 完成：11 项管理面黑盒 + exe/Docker 产物） | S1 |
 | **S3** ✅ | AI 代理：/v1 协议冻结（chat + providers CRUD + search）+ lw-ai 接线 + station 侧 provider/key 存储 | longwave 侧 StationProvider e2e：真 key 经电台对话成功；无 key 终端可用（2026-12-03 完成：/v1 冻结 + provider/key 落盘 + 61 项测试 + mock 上游真 TCP 冒烟；真 key e2e 等终端接入验收） | S0（可与 S1/S2 并行，longwave M6 前置） |
 | **S4** ✅ | 账号引擎面 `/api`：复用 lw-core/lw-server，每账号会话库/settings/MCP/记忆/附件；provider 投影与 key 注入 | 终端在 LW 终端模式下走 `/api` 完成对话（2026-12-04 完成：6 项引擎黑盒 + 全量 70 项测试 + 真 TCP 冒烟；真实模型 e2e 等终端接入） | S0–S3 |
@@ -188,7 +188,7 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 双线节奏建议：终端 UI 由用户并行设计；M6 的 Station 客户端按 `/api` 契约接入。
 
 进度：**S0–S4 已完成（2026-12-04）**；S5/S6 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
-接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（v0.4，共享给终端线）。
+接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（v0.7，共享给终端线）。
 
 S4 实现备注（2026-12-04）：
 - `engine.rs`：`EngineHub`（Bearer → 账号 → 懒建 `UserEngine`）；每账号独立
@@ -214,6 +214,10 @@ S4 实现备注（2026-12-04）：
   `/admin/api/ai/settings`，按 `?user=` 隔离并复用 `ProviderStore`；key 只回 `hasKey`，
   settings 仅开放默认模型/提示词白名单，写 provider 后同步该账号引擎投影；语音服务不做。
   同批用 `scripts/sync-engine.ps1` 刷新 lw-ai/lw-core/lw-server 快照。
+- M6-b 联调（2026-12-07）：终端 `lw_core::sync::SyncEngine` 直接打真实电台 `/dav`
+  （TCP + Bearer + 真实磁盘）跑全闭环测试；`/dav` PUT 改唯一临时名、PUT/MOVE 文件→文件
+  原子 rename，协议语义不变。结论：电台数据面满足 M6-b，终端 LW only 可直接开同步；
+  电台 `/api` 不挂终端本地控制面 `/api/sync/*`、`/api/backup/*`。
 
 S3 实现备注（2026-12-03）：
 - `providers.rs`：按账号隔离的 provider 元数据（`providers.json`）+ key 独立文件
