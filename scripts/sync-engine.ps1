@@ -63,4 +63,8 @@ foreach ($crate in $crates) {
     }
 }
 
-Write-Host 'Vendored snapshots updated. Run: cargo check --workspace'
+Write-Host 'Vendored snapshots updated. Formatting and checking...'
+# 上游不强制 rustfmt；vendor 是 path 依赖，会被 `cargo fmt --all` / CI 覆盖检查。
+& cargo fmt --all
+if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed" }
+Write-Host 'Run: cargo check --workspace'

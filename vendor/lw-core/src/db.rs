@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
 /// schema 版本，写入 PRAGMA user_version。
 /// v4：+memory_file 表（M5-4 记忆库）。
@@ -287,6 +287,38 @@ impl Db {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// 全量 folder 行（LiveSync folders.json 对象用）
+    pub fn all_folders(&self) -> Result<Vec<FolderRow>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, assistant_id, name, sort_index, created_at FROM folder ORDER BY sort_index ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(FolderRow {
+                id: r.get(0)?,
+                assistant_id: r.get(1)?,
+                name: r.get(2)?,
+                sort_index: r.get(3)?,
+                created_at: r.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// folders.json LWW 全量替换
+    pub fn replace_all_folders(&self, folders: Vec<FolderRow>) -> Result<()> {
+        self.in_tx(|tx| {
+            tx.execute("DELETE FROM folder", [])?;
+            for f in &folders {
+                tx.execute(
+                    "INSERT INTO folder (id, assistant_id, name, sort_index, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![f.id, f.assistant_id, f.name, f.sort_index, f.created_at],
+                )?;
+            }
+            Ok(())
+        })
     }
 
     pub fn get_conversation(&self, id: &str) -> Result<Option<ConversationFull>> {
@@ -635,6 +667,55 @@ impl Db {
         let mut stmt = conn.prepare(&sql)?;
         let mut rows = stmt.query_map([relative_path], Self::row_to_managed_file)?;
         Ok(rows.next().transpose()?)
+    }
+
+    /// 全量 managed_files 行（LiveSync files.json 对象用）
+    pub fn all_managed_files(&self) -> Result<Vec<ManagedFileRow>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = format!(
+            "SELECT {} FROM managed_files ORDER BY id ASC",
+            Self::MANAGED_FILE_COLS
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map([], Self::row_to_managed_file)?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// LiveSync files.json 合并写：relative_path 冲突则覆盖元数据并保留本地 id
+    pub fn upsert_managed_file(&self, row: &ManagedFileRow) -> Result<()> {
+        self.in_tx(|tx| {
+            let existing: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM managed_files WHERE relative_path = ?1",
+                    params![row.relative_path],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match existing {
+                Some(id) => {
+                    tx.execute(
+                        "UPDATE managed_files SET folder = ?2, display_name = ?3, mime_type = ?4, size_bytes = ?5, created_at = ?6, updated_at = ?7 WHERE id = ?1",
+                        params![id, row.folder, row.display_name, row.mime_type, row.size_bytes, row.created_at, row.updated_at],
+                    )?;
+                }
+                None => {
+                    tx.execute(
+                        "INSERT INTO managed_files (folder, relative_path, display_name, mime_type, size_bytes, created_at, updated_at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        params![
+                            row.folder,
+                            row.relative_path,
+                            row.display_name,
+                            row.mime_type,
+                            row.size_bytes,
+                            row.created_at,
+                            row.updated_at
+                        ],
+                    )?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// 返回是否有行被删（对齐 Room deleteById > 0）

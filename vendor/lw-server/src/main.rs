@@ -74,6 +74,20 @@ async fn main() -> anyhow::Result<()> {
     let static_root = args.static_root.unwrap();
     let settings_path = args.settings.unwrap();
     let db_path = args.db.unwrap();
+    // 托管文件根目录：默认 <db 所在目录>/files（对齐 Kotlin AppPaths.filesDir），可 --files-dir 覆盖
+    let files_root = args
+        .files_dir
+        .clone()
+        .unwrap_or_else(|| db_path.parent().unwrap_or(Path::new(".")).join("files"));
+    // M6 本地备份：暂存恢复必须在打开 SettingsStore/Db 之前安装（对齐安卓 applyPendingRestore）
+    let backup_paths = Arc::new(lw_core::backup::BackupPaths {
+        settings: settings_path.clone(),
+        db: db_path.clone(),
+        files_root: files_root.clone(),
+    });
+    if lw_core::backup::apply_pending_restore(&backup_paths)? {
+        tracing::info!("applied pending backup restore before startup");
+    }
     // settings.json 不存在时才从老 DataStore 做一次 seed（幂等，不覆盖已有配置）
     let seed = match &args.import_pb {
         Some(pb) if !settings_path.exists() => settings_seed_from_pb(pb)?,
@@ -111,13 +125,9 @@ async fn main() -> anyhow::Result<()> {
         settings: store.clone(),
         db: db.clone(),
     });
-    // 托管文件根目录：默认 <db 所在目录>/files（对齐 Kotlin AppPaths.filesDir），可 --files-dir 覆盖
-    let files_root = args
-        .files_dir
-        .unwrap_or_else(|| db_path.parent().unwrap_or(Path::new(".")).join("files"));
     let files_state = FilesState {
         db: db.clone(),
-        files_root,
+        files_root: files_root.clone(),
     };
     // provider 无状态（OpenAiConfig 每次调用从 settings 树传），全局一个就够。
     // M5-6：settings 顶层 stationConfig.enabled → 切电台代理形态（重启生效；
@@ -149,6 +159,18 @@ async fn main() -> anyhow::Result<()> {
         app: Arc::clone(&state),
         chat,
     });
+    // M6-b：Longwave Sync（LiveSync 客户端）。常驻循环自己按 settings 里的
+    // stationConfig + webDavConfig.liveSyncEnabled 决定跑不跑，配置不齐就纯空转。
+    let sync_engine = Arc::new(lw_core::sync::SyncEngine::new(
+        state.db.clone(),
+        state.settings.clone(),
+        files_root.clone(),
+        settings_path
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("livesync"),
+    ));
+    sync_engine.clone().spawn_loop();
     // /api 命名空间独立子 trie（未匹配 → 404 壳）；其余路径静态文件 → index.html（SPA）。
     // /api/* 绝不落进 SPA 壳，对齐 Kotlin StatusPages。
     let app = Router::new()
@@ -163,7 +185,19 @@ async fn main() -> anyhow::Result<()> {
                         db: state.db.clone(),
                         settings: state.settings.clone(),
                     },
-                )),
+                ))
+                .merge(api::backup::backup_routes().with_state(Arc::new(
+                    api::backup::BackupState {
+                        app: Arc::clone(&state),
+                        paths: Arc::clone(&backup_paths),
+                        busy: Arc::new(tokio::sync::Mutex::new(())),
+                    },
+                )))
+                .merge(
+                    api::sync::sync_routes().with_state(Arc::new(api::sync::SyncState {
+                        engine: Arc::clone(&sync_engine),
+                    })),
+                ),
         )
         .fallback_service(
             ServeDir::new(&static_root).fallback(ServeFile::new(static_root.join("index.html"))),

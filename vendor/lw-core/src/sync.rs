@@ -1,0 +1,1179 @@
+//! Longwave Sync（LiveSync v1 客户端，M6-b）：与 station `/dav` 的对象级三向合并同步。
+//!
+//! 协议要点（LIVE_SYNC_PROTOCOL.md，认证走终端 Bearer token = station D9）：
+//! - 枚举入口 `live/manifest.json`（path → {hash,size,updatedAt}），每轮一个 GET 知全集；
+//! - 对象粒度冲突仲裁：两边都改 → updatedAt 大者赢，输家文本对象复制进 conflicts/；
+//! - manifest 原子写 tmp+MOVE（服务器不支持 MOVE 时降级覆盖 PUT）；
+//! - **零变更周期绝不写 manifest**；baseline 持久化在本地，重启后仍能感知"本地删除"。
+//!
+//! 与安卓桌面端的差异（Longwave 自立门户）：
+//! - 对象形状是自定 JSON（非 kotlinx），LW 终端 ↔ station ↔ LW 终端闭环即可；
+//! - settings.json 恒不含 stationConfig（凭据不进同步面，STATION_PLAN 决策）；
+//! - 附件元数据单独成 `files.json` 对象（managed_files 表整包），files/<rel> 只放原始字节。
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{anyhow, bail, Context, Result};
+use chrono::Local;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+use crate::db::{ConversationFull, ConversationRow, Db, FolderRow, ManagedFileRow, NodeRow};
+use crate::SettingsStore;
+
+pub const LIVE_DIR: &str = "live";
+pub const MANIFEST_NAME: &str = "manifest.json";
+
+/// 备份内容功能项（webDavConfig.items，对齐 UI 的 SETTINGS/CONVERSATIONS/FILES）
+pub const ITEM_SETTINGS: &str = "SETTINGS";
+pub const ITEM_CONVERSATIONS: &str = "CONVERSATIONS";
+pub const ITEM_FILES: &str = "FILES";
+
+// ---------------------------------------------------------------------------
+// manifest / baseline 形状
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectMeta {
+    pub hash: String,
+    pub size: u64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Manifest {
+    version: u32,
+    revision: i64,
+    updated_at: i64,
+    writer: String,
+    objects: BTreeMap<String, ObjectMeta>,
+}
+
+impl Manifest {
+    fn empty(writer: &str) -> Self {
+        Self {
+            version: 1,
+            revision: 0,
+            updated_at: 0,
+            writer: writer.to_string(),
+            objects: BTreeMap::new(),
+        }
+    }
+}
+
+/// 本地基线：path -> 上轮收敛后的对象表。持久化 JSON。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct Baseline {
+    objects: BTreeMap<String, ObjectMeta>,
+}
+
+// ---------------------------------------------------------------------------
+// 状态
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStatus {
+    pub phase: String, // disabled | idle | syncing | error
+    pub last_sync_at: Option<i64>,
+    pub last_error: Option<String>,
+    pub pushed_objects: u32,
+    pub pulled_objects: u32,
+    pub manifest_revision: Option<i64>,
+}
+
+impl Default for SyncStatus {
+    fn default() -> Self {
+        Self {
+            phase: "disabled".into(),
+            last_sync_at: None,
+            last_error: None,
+            pushed_objects: 0,
+            pulled_objects: 0,
+            manifest_revision: None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WebDAV 传输（station /dav 子集：GET/PUT/DELETE/MKCOL/MOVE）
+// ---------------------------------------------------------------------------
+
+struct DavClient {
+    http: reqwest::Client,
+    base: String, // 已含 /dav，无尾斜杠
+    token: String,
+}
+
+impl DavClient {
+    fn url(&self, path: &str) -> String {
+        format!("{}/{}", self.base, path.trim_start_matches('/'))
+    }
+
+    fn auth(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        req.header("Authorization", format!("Bearer {}", self.token))
+    }
+
+    /// GET → Some(bytes)；404 → None（不存在）
+    async fn get(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        let resp = self
+            .auth(self.http.get(self.url(path)))
+            .send()
+            .await
+            .with_context(|| format!("GET {}", path))?;
+        let status = resp.status();
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            bail!("station auth failed (HTTP {})", status.as_u16());
+        }
+        if !status.is_success() {
+            bail!("GET {} -> HTTP {}", path, status.as_u16());
+        }
+        Ok(Some(resp.bytes().await?.to_vec()))
+    }
+
+    async fn put(&self, path: &str, bytes: &[u8]) -> Result<()> {
+        let resp = self
+            .auth(self.http.put(self.url(path)).body(bytes.to_vec()))
+            .send()
+            .await
+            .with_context(|| format!("PUT {}", path))?;
+        let status = resp.status();
+        if !(status.is_success() || status == reqwest::StatusCode::CREATED) {
+            bail!("PUT {} -> HTTP {}", path, status.as_u16());
+        }
+        Ok(())
+    }
+
+    async fn delete(&self, path: &str) -> Result<()> {
+        let resp = self
+            .auth(self.http.delete(self.url(path)))
+            .send()
+            .await
+            .with_context(|| format!("DELETE {}", path))?;
+        let status = resp.status();
+        // 204/200 ok；404 = 已被别人删过，幂等成功
+        if !(status.is_success() || status == reqwest::StatusCode::NOT_FOUND) {
+            bail!("DELETE {} -> HTTP {}", path, status.as_u16());
+        }
+        Ok(())
+    }
+
+    /// MKCOL 建集合；已存在（405）按成功吞掉
+    async fn mkcol(&self, path: &str) {
+        let _ = self
+            .auth(self.http.request(
+                reqwest::Method::from_bytes(b"MKCOL").unwrap(),
+                self.url(path),
+            ))
+            .send()
+            .await;
+    }
+
+    /// MOVE；服务器不支持（405/501）→ false，调用方降级覆盖 PUT
+    async fn mov(&self, from: &str, to: &str) -> Result<bool> {
+        let resp = self
+            .auth(
+                self.http
+                    .request(
+                        reqwest::Method::from_bytes(b"MOVE").unwrap(),
+                        self.url(from),
+                    )
+                    .header("Destination", self.url(to)),
+            )
+            .send()
+            .await
+            .with_context(|| format!("MOVE {} -> {}", from, to))?;
+        let status = resp.status();
+        if status == reqwest::StatusCode::METHOD_NOT_ALLOWED
+            || status == reqwest::StatusCode::NOT_IMPLEMENTED
+        {
+            return Ok(false);
+        }
+        if !(status.is_success() || status == reqwest::StatusCode::CREATED) {
+            bail!("MOVE {} -> {} HTTP {}", from, to, status.as_u16());
+        }
+        Ok(true)
+    }
+
+    /// 确保 path 所有祖先集合存在（MKCOL 幂等容错）
+    async fn ensure_dirs(&self, path: &str) {
+        let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+        let mut acc = String::new();
+        for seg in &segments[..segments.len().saturating_sub(1)] {
+            if seg.is_empty() {
+                continue;
+            }
+            acc.push('/');
+            acc.push_str(seg);
+            self.mkcol(&acc).await;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 本地对象枚举
+// ---------------------------------------------------------------------------
+
+/// 一轮里一个本地对象：廉价 marker 先行；正文只在 marker 变了或真要推时读
+struct LocalEntry {
+    meta: ObjectMeta,
+    bytes: Option<Vec<u8>>,
+    load: Box<dyn FnOnce() -> Result<Vec<u8>> + Send>,
+}
+
+impl LocalEntry {
+    fn ensure_bytes(&mut self) -> Result<&Vec<u8>> {
+        if self.bytes.is_none() {
+            let load = std::mem::replace(&mut self.load, Box::new(|| Ok(Vec::new())));
+            let bytes = load()?;
+            self.bytes = Some(bytes);
+        }
+        Ok(self.bytes.as_ref().unwrap())
+    }
+}
+
+pub struct SyncEngine {
+    pub db: Db,
+    pub settings: SettingsStore,
+    pub files_root: PathBuf,
+    pub baseline_path: PathBuf,
+    device_id: String,
+    pub status: Arc<Mutex<SyncStatus>>,
+    /// 同一时刻只跑一轮（循环轮抢不到就跳过，手动轮排队等）
+    busy: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl SyncEngine {
+    pub fn new(
+        db: Db,
+        settings: SettingsStore,
+        files_root: PathBuf,
+        baseline_dir: PathBuf,
+    ) -> Self {
+        Self {
+            db,
+            settings,
+            files_root,
+            baseline_path: baseline_dir.join("baseline.json"),
+            device_id: format!("win-{}", &uuid::Uuid::new_v4().to_string()[..8]),
+            status: Arc::new(Mutex::new(SyncStatus::default())),
+            busy: Arc::new(tokio::sync::Mutex::new(())),
+        }
+    }
+
+    fn set_status(&self, f: impl FnOnce(&mut SyncStatus)) {
+        let mut s = self.status.lock().unwrap();
+        f(&mut s);
+    }
+
+    pub fn status_snapshot(&self) -> SyncStatus {
+        self.status.lock().unwrap().clone()
+    }
+
+    /// 从 settings 树解析同步配置（终端模式 + baseUrl + token 都齐才跑）
+    fn config(&self) -> Option<(String, String, Vec<String>, bool)> {
+        let tree = self.settings.snapshot();
+        let station = tree.get("stationConfig")?;
+        let enabled = station.get("enabled")?.as_bool()?;
+        if !enabled {
+            return None;
+        }
+        let base = station
+            .get("baseUrl")?
+            .as_str()?
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
+        let token = station.get("token")?.as_str()?.trim().to_string();
+        if base.is_empty() || token.is_empty() {
+            return None;
+        }
+        let webdav = tree.get("webDavConfig");
+        let items: Vec<String> = webdav
+            .and_then(|w| w.get("items"))
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_else(|| {
+                vec![
+                    ITEM_SETTINGS.into(),
+                    ITEM_CONVERSATIONS.into(),
+                    ITEM_FILES.into(),
+                ]
+            });
+        let live = webdav
+            .and_then(|w| w.get("liveSyncEnabled"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        Some((format!("{base}/dav"), token, items, live))
+    }
+
+    // ------------------------------------------------------------------
+    // 本地枚举
+    // ------------------------------------------------------------------
+
+    fn enumerate_local(&self, items: &[String]) -> Result<BTreeMap<String, LocalEntry>> {
+        let mut out: BTreeMap<String, LocalEntry> = BTreeMap::new();
+
+        if items.iter().any(|i| i == ITEM_SETTINGS) {
+            let (mtime, size) = file_meta(&self.settings.path_marker())?;
+            let settings = self.settings.clone();
+            out.insert(
+                "settings.json".into(),
+                LocalEntry {
+                    meta: ObjectMeta {
+                        hash: String::new(),
+                        size,
+                        updated_at: mtime,
+                    },
+                    bytes: None,
+                    load: Box::new(move || {
+                        let mut tree = settings.snapshot().as_object().cloned().unwrap_or_default();
+                        // 凭据面绝不进同步（stationConfig 不进 settings 对象）
+                        tree.remove("stationConfig");
+                        Ok(serde_json::to_vec(&Value::Object(tree))?)
+                    }),
+                },
+            );
+        }
+
+        if items.iter().any(|i| i == ITEM_CONVERSATIONS) {
+            // 会话逐个对象：marker = conversation.updated_at
+            let metas = self.db.with_conn(|conn| {
+                let mut stmt = conn.prepare("SELECT id, updated_at FROM conversation")?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(rows)
+            })?;
+            for (id, updated_at) in metas {
+                let db = self.db.clone();
+                out.insert(
+                    format!("conversations/{id}.json"),
+                    LocalEntry {
+                        meta: ObjectMeta {
+                            hash: String::new(),
+                            size: 0,
+                            updated_at,
+                        },
+                        bytes: None,
+                        load: Box::new(move || {
+                            let full = db
+                                .get_conversation(&id)?
+                                .ok_or_else(|| anyhow!("conversation {id} vanished"))?;
+                            let nodes = db.load_nodes(&id)?;
+                            Ok(serde_json::to_vec(&conversation_json(&full, &nodes))?)
+                        }),
+                    },
+                );
+            }
+            // folders.json 整包对象（LWW 全量替换）
+            let rows = self.db.all_folders()?;
+            let updated = rows.iter().map(|f| f.created_at).max().unwrap_or(0);
+            let json_rows = folders_json(rows);
+            out.insert(
+                "folders.json".into(),
+                LocalEntry {
+                    meta: ObjectMeta {
+                        hash: String::new(),
+                        size: 0,
+                        updated_at: updated,
+                    },
+                    bytes: Some(serde_json::to_vec(&json!({ "folders": json_rows }))?),
+                    load: Box::new(|| Ok(Vec::new())),
+                },
+            );
+            // memories/<assistantId>.json
+            let assistant_ids = self.db.with_conn(|conn| {
+                let mut stmt =
+                    conn.prepare("SELECT DISTINCT assistant_id FROM memory_file ORDER BY 1")?;
+                let rows = stmt
+                    .query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(rows)
+            })?;
+            for assistant_id in assistant_ids {
+                let repo = crate::memory::MemoryRepository::new(self.db.clone());
+                let files = repo.get_files(&assistant_id)?;
+                let updated = files.iter().map(|f| f.updated_at).max().unwrap_or(0);
+                let arr: Vec<Value> = files
+                    .iter()
+                    .map(|f| json!({ "path": f.path, "content": f.content }))
+                    .collect();
+                out.insert(
+                    format!("memories/{assistant_id}.json"),
+                    LocalEntry {
+                        meta: ObjectMeta {
+                            hash: String::new(),
+                            size: 0,
+                            updated_at: updated,
+                        },
+                        bytes: Some(serde_json::to_vec(&json!({ "files": arr }))?),
+                        load: Box::new(|| Ok(Vec::new())),
+                    },
+                );
+            }
+        }
+
+        if items.iter().any(|i| i == ITEM_FILES) {
+            // files.json = managed_files 表整包；files/<rel> = 原始字节
+            let rows = self.db.all_managed_files()?;
+            let updated = rows.iter().map(|f| f.updated_at).max().unwrap_or(0);
+            let json_rows = managed_files_json(&rows);
+            out.insert(
+                "files.json".into(),
+                LocalEntry {
+                    meta: ObjectMeta {
+                        hash: String::new(),
+                        size: 0,
+                        updated_at: updated,
+                    },
+                    bytes: Some(serde_json::to_vec(&json!({ "files": json_rows }))?),
+                    load: Box::new(|| Ok(Vec::new())),
+                },
+            );
+            if self.files_root.exists() {
+                let mut stack = vec![self.files_root.clone()];
+                while let Some(dir) = stack.pop() {
+                    for entry in fs_read_dir(&dir)? {
+                        let entry = entry?;
+                        let ft = entry.file_type()?;
+                        if ft.is_dir() {
+                            stack.push(entry.path());
+                            continue;
+                        }
+                        let path = entry.path();
+                        let rel = path
+                            .strip_prefix(&self.files_root)
+                            .context("file outside files_root")?
+                            .to_string_lossy()
+                            .replace('\\', "/");
+                        let meta = entry.metadata()?;
+                        out.insert(
+                            format!("files/{rel}"),
+                            LocalEntry {
+                                meta: ObjectMeta {
+                                    hash: String::new(),
+                                    size: meta.len(),
+                                    updated_at: epoch_ms(meta.modified()?),
+                                },
+                                bytes: None,
+                                load: Box::new(move || Ok(std::fs::read(&path)?)),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+
+        Ok(out)
+    }
+
+    // ------------------------------------------------------------------
+    // 远端应用
+    // ------------------------------------------------------------------
+
+    async fn apply_remote(&self, path: &str, bytes: &[u8]) -> Result<()> {
+        if path == "settings.json" {
+            let value: Value = serde_json::from_slice(bytes)?;
+            let mut incoming = value
+                .as_object()
+                .cloned()
+                .ok_or_else(|| anyhow!("settings root not object"))?;
+            // 本地 stationConfig 永远赢（凭据面，不进同步）
+            match self.settings.snapshot().get("stationConfig").cloned() {
+                Some(s) => {
+                    incoming.insert("stationConfig".into(), s);
+                }
+                None => {
+                    incoming.remove("stationConfig");
+                }
+            }
+            let store = self.settings.clone();
+            store
+                .update(|_| Ok::<_, crate::settings::UpdateError>(Value::Object(incoming)))
+                .await
+                .map_err(|e| anyhow!("settings apply: {}", e.message))?;
+        } else if let Some(rest) = path.strip_prefix("conversations/") {
+            let id = rest.trim_end_matches(".json");
+            let value: Value = serde_json::from_slice(bytes)?;
+            let (full, nodes) = conversation_from_json(id, &value)?;
+            self.db.save_conversation(&full, &nodes)?;
+        } else if path == "folders.json" {
+            let value: Value = serde_json::from_slice(bytes)?;
+            let folders = value
+                .get("folders")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            self.db.replace_all_folders(
+                folders
+                    .iter()
+                    .map(folder_from_json)
+                    .collect::<Result<Vec<_>>>()?,
+            )?;
+        } else if let Some(rest) = path.strip_prefix("memories/") {
+            let assistant_id = rest.trim_end_matches(".json");
+            let value: Value = serde_json::from_slice(bytes)?;
+            let files = value
+                .get("files")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            let repo = crate::memory::MemoryRepository::new(self.db.clone());
+            // 整对象 LWW：清掉远端没有的，再覆盖写远端的
+            let wanted: Vec<String> = files
+                .iter()
+                .filter_map(|f| f.get("path").and_then(|v| v.as_str()).map(String::from))
+                .collect();
+            for existing in repo.get_files(assistant_id)? {
+                if !wanted.contains(&existing.path) {
+                    repo.delete_file(assistant_id, &existing.path, None)?;
+                }
+            }
+            for f in &files {
+                let p = f.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                let content = f.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                if p.is_empty() {
+                    continue;
+                }
+                repo.write_file(assistant_id, p, content.to_string(), None)?;
+            }
+        } else if path == "files.json" {
+            let value: Value = serde_json::from_slice(bytes)?;
+            let rows = value
+                .get("files")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            for row in rows
+                .iter()
+                .map(managed_file_from_json)
+                .collect::<Result<Vec<_>>>()?
+            {
+                self.db.upsert_managed_file(&row)?;
+            }
+        } else if let Some(rel) = path.strip_prefix("files/") {
+            let target = safe_join(&self.files_root, rel)?;
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&target, bytes)?;
+        }
+        Ok(())
+    }
+
+    fn delete_local(&self, path: &str) -> Result<()> {
+        if let Some(rest) = path.strip_prefix("conversations/") {
+            self.db
+                .delete_conversation(rest.trim_end_matches(".json"))?;
+        } else if let Some(rel) = path.strip_prefix("files/") {
+            let target = safe_join(&self.files_root, rel)?;
+            let _ = std::fs::remove_file(target);
+            if let Some(id) = self.db.get_managed_file_by_path(rel)?.map(|r| r.id) {
+                self.db.delete_managed_file(id)?;
+            }
+        }
+        // settings/folders/memories/files.json 是整包对象，没有"本地删除"概念
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // 单轮同步
+    // ------------------------------------------------------------------
+
+    /// 一轮；force=true 忽略 liveSyncEnabled（手动"立即同步"）。
+    /// 返回 Some((pushed,pulled,deleted)) = 跑完了；None = 配置不足没跑。
+    pub async fn sync_once(&self, force: bool) -> Result<Option<(u32, u32, u32)>> {
+        let Some((base, token, items, live)) = self.config() else {
+            self.set_status(|s| s.phase = "disabled".into());
+            return Ok(None);
+        };
+        if !live && !force {
+            return Ok(None);
+        }
+        let _guard = if force {
+            self.busy.lock().await
+        } else {
+            match self.busy.try_lock() {
+                Ok(g) => g,
+                Err(_) => return Ok(None), // 已有轮在跑，循环轮直接跳过
+            }
+        };
+        self.set_status(|s| s.phase = "syncing".into());
+        let result = self.round(&base, &token, &items).await;
+        match &result {
+            Ok((p, q, _)) => {
+                let (p, q) = (*p, *q);
+                self.set_status(|s| {
+                    s.phase = "idle".into();
+                    s.last_sync_at = Some(Local::now().timestamp_millis());
+                    s.last_error = None;
+                    s.pushed_objects = p;
+                    s.pulled_objects = q;
+                });
+            }
+            Err(e) => {
+                let msg = format!("{e:#}");
+                self.set_status(|s| {
+                    s.phase = "error".into();
+                    s.last_error = Some(msg);
+                });
+            }
+        }
+        result.map(Some)
+    }
+
+    async fn round(&self, base: &str, token: &str, items: &[String]) -> Result<(u32, u32, u32)> {
+        let dav = DavClient {
+            http: reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(60))
+                .build()?,
+            base: base.to_string(),
+            token: token.to_string(),
+        };
+        let manifest_path = format!("{LIVE_DIR}/{MANIFEST_NAME}");
+        dav.mkcol(LIVE_DIR).await;
+        let remote = match dav.get(&manifest_path).await? {
+            Some(bytes) => serde_json::from_slice::<Manifest>(&bytes)
+                .unwrap_or_else(|_| Manifest::empty(&self.device_id)),
+            None => Manifest::empty(&self.device_id),
+        };
+        let baseline = self.load_baseline();
+
+        // 本地对象表：marker 未变沿用 baseline hash（不重读正文）
+        let mut entries: BTreeMap<String, LocalEntry> = self.enumerate_local(items)?;
+        for (path, entry) in entries.iter_mut() {
+            if entry.meta.hash.is_empty() {
+                if let Some(prev) = baseline.objects.get(path) {
+                    if prev.size == entry.meta.size && prev.updated_at == entry.meta.updated_at {
+                        entry.meta.hash = prev.hash.clone();
+                    }
+                }
+            }
+            if entry.meta.hash.is_empty() {
+                let bytes = match entry.bytes.take() {
+                    Some(b) => b,
+                    None => {
+                        let load = std::mem::replace(&mut entry.load, Box::new(|| Ok(Vec::new())));
+                        load()?
+                    }
+                };
+                let hash = sha256_hex(&bytes);
+                let size = bytes.len() as u64;
+                entry.meta.hash = hash;
+                entry.meta.size = size;
+                entry.bytes = Some(bytes);
+            }
+        }
+
+        let mut pushed = 0u32;
+        let mut pulled = 0u32;
+        let mut deleted = 0u32;
+        let mut changed = false;
+        // 本轮收敛后的全量对象表（写 baseline/manifest 用）
+        let mut converged: BTreeMap<String, ObjectMeta> = BTreeMap::new();
+
+        let mut paths: Vec<String> = entries.keys().cloned().collect();
+        for p in remote.objects.keys() {
+            if !paths.iter().any(|x| x == p) {
+                paths.push(p.clone());
+            }
+        }
+        for p in baseline.objects.keys() {
+            if !paths.iter().any(|x| x == p) {
+                paths.push(p.clone());
+            }
+        }
+
+        for path in paths {
+            let lb = baseline.objects.get(&path).cloned();
+            let lm = entries.get(&path).map(|e| e.meta.clone());
+            let rm = remote.objects.get(&path).cloned();
+
+            let local_changed = match (&lm, &lb) {
+                (Some(m), Some(b)) => m.hash != b.hash,
+                (Some(_), None) => true,
+                (None, Some(_)) => true, // 本地删除
+                (None, None) => false,
+            };
+            let remote_changed = match (&rm, &lb) {
+                (Some(m), Some(b)) => m.hash != b.hash,
+                (Some(_), None) => true,
+                (None, Some(_)) => true, // 远端删除
+                (None, None) => false,
+            };
+            if !local_changed && !remote_changed {
+                if let Some(m) = lm {
+                    converged.insert(path, m);
+                }
+                continue;
+            }
+            changed = true;
+
+            match (lm.clone(), rm.clone()) {
+                (Some(l), Some(r)) if l.hash == r.hash => {
+                    converged.insert(path.clone(), l);
+                }
+                (Some(l), Some(r)) => {
+                    // 双端都变：updatedAt 大者赢
+                    if local_changed && remote_changed {
+                        if l.updated_at >= r.updated_at {
+                            // 本地赢：远端输家副本进 conflicts/，再覆盖推
+                            if !path.starts_with("files/") {
+                                if let Ok(Some(victim)) =
+                                    dav.get(&format!("{LIVE_DIR}/{path}")).await
+                                {
+                                    let rev = remote.revision.max(1);
+                                    let _ = dav
+                                        .put(&format!("{LIVE_DIR}/conflicts/{path}@{rev}"), &victim)
+                                        .await;
+                                }
+                            }
+                            let bytes = entries
+                                .get_mut(&path)
+                                .ok_or_else(|| anyhow!("lost local object {path}"))?
+                                .ensure_bytes()?
+                                .clone();
+                            dav.ensure_dirs(&format!("{LIVE_DIR}/{path}")).await;
+                            dav.put(&format!("{LIVE_DIR}/{path}"), &bytes).await?;
+                            pushed += 1;
+                            converged.insert(path.clone(), l);
+                        } else {
+                            // 远端赢：拉取应用
+                            if let Some(bytes) = dav.get(&format!("{LIVE_DIR}/{path}")).await? {
+                                self.apply_remote(&path, &bytes).await?;
+                                pulled += 1;
+                            }
+                            converged.insert(path.clone(), r);
+                        }
+                    } else if local_changed {
+                        let bytes = entries
+                            .get_mut(&path)
+                            .ok_or_else(|| anyhow!("lost local object {path}"))?
+                            .ensure_bytes()?
+                            .clone();
+                        dav.ensure_dirs(&format!("{LIVE_DIR}/{path}")).await;
+                        dav.put(&format!("{LIVE_DIR}/{path}"), &bytes).await?;
+                        pushed += 1;
+                        converged.insert(path.clone(), l);
+                    } else {
+                        if let Some(bytes) = dav.get(&format!("{LIVE_DIR}/{path}")).await? {
+                            self.apply_remote(&path, &bytes).await?;
+                            pulled += 1;
+                        }
+                        converged.insert(path.clone(), r);
+                    }
+                }
+                (Some(_), None) if lb.is_some() => {
+                    // 远端删除（基线有 → 远端没了）
+                    if path.starts_with("conversations/") || path.starts_with("files/") {
+                        // 对象级数据：删除是合法意图，删本地（块内处理）
+                    } else {
+                        // 聚合整包对象（settings/folders/files.json/memories）：
+                        // 远端缺失视为意外，反向补推修复
+                        let bytes = entries
+                            .get_mut(&path)
+                            .ok_or_else(|| anyhow!("lost local object {path}"))?
+                            .ensure_bytes()?
+                            .clone();
+                        dav.ensure_dirs(&format!("{LIVE_DIR}/{path}")).await;
+                        dav.put(&format!("{LIVE_DIR}/{path}"), &bytes).await?;
+                        pushed += 1;
+                        if let Some(l) = lm.clone() {
+                            converged.insert(path.clone(), l);
+                        }
+                    }
+                }
+                (Some(l), None) => {
+                    // 本地独有新对象 → 推
+                    let bytes = entries
+                        .get_mut(&path)
+                        .ok_or_else(|| anyhow!("lost local object {path}"))?
+                        .ensure_bytes()?
+                        .clone();
+                    dav.ensure_dirs(&format!("{LIVE_DIR}/{path}")).await;
+                    dav.put(&format!("{LIVE_DIR}/{path}"), &bytes).await?;
+                    pushed += 1;
+                    converged.insert(path.clone(), l);
+                }
+                (None, Some(_)) if lb.is_some() => {
+                    // 本地删除（基线有 → 现在没了）：不拉回，交给下面的 DELETE 远端块
+                }
+                (None, Some(r)) => {
+                    // 远端独有（基线没有=别设备新推）→ 拉
+                    if let Some(bytes) = dav.get(&format!("{LIVE_DIR}/{path}")).await? {
+                        self.apply_remote(&path, &bytes).await?;
+                        pulled += 1;
+                        converged.insert(path.clone(), r);
+                    }
+                }
+                (None, None) => {
+                    // 两边都没、基线有：双方同删 → 出表即可
+                }
+            }
+
+            // 本地删除：远端还在 → DELETE 远端 + 出表
+            if lm.is_none() && rm.is_some() && lb.is_some() {
+                dav.delete(&format!("{LIVE_DIR}/{path}")).await?;
+                deleted += 1;
+            }
+            // 远端删除：本地文件类对象还在 → 删本地
+            if rm.is_none()
+                && lm.is_some()
+                && lb.is_some()
+                && (path.starts_with("conversations/") || path.starts_with("files/"))
+            {
+                self.delete_local(&path)?;
+                deleted += 1;
+            }
+        }
+
+        self.save_baseline(&Baseline {
+            objects: converged.clone(),
+        })?;
+
+        // 铁律：零变更周期绝不写 manifest
+        if changed {
+            let mut manifest = remote.clone();
+            manifest.revision += 1;
+            manifest.updated_at = Local::now().timestamp_millis();
+            manifest.writer = self.device_id.clone();
+            manifest.objects = converged;
+            let bytes = serde_json::to_vec(&manifest)?;
+            let tmp = format!(
+                "{LIVE_DIR}/manifest.json.tmp-{}-{}",
+                self.device_id, manifest.revision
+            );
+            dav.put(&tmp, &bytes).await?;
+            if !dav.mov(&tmp, &manifest_path).await? {
+                dav.put(&manifest_path, &bytes).await?;
+                let _ = dav.delete(&tmp).await;
+            }
+            self.set_status(|s| s.manifest_revision = Some(manifest.revision));
+        } else {
+            self.set_status(|s| s.manifest_revision = Some(remote.revision));
+        }
+
+        Ok((pushed, pulled, deleted))
+    }
+
+    // ------------------------------------------------------------------
+    // baseline 持久化
+    // ------------------------------------------------------------------
+
+    fn load_baseline(&self) -> Baseline {
+        std::fs::read(&self.baseline_path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_baseline(&self, baseline: &Baseline) -> Result<()> {
+        if let Some(parent) = self.baseline_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut tmp = self.baseline_path.clone();
+        tmp.set_extension("json.tmp");
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(&serde_json::to_vec(baseline)?)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, &self.baseline_path)?;
+        Ok(())
+    }
+
+    /// 连通性探测：GET manifest 区分 401（认证失败）/ 其它（网络不通）
+    pub async fn test_connection(&self) -> Result<()> {
+        let Some((base, token, _, _)) = self.config() else {
+            bail!("station not configured (need enabled baseUrl + token)");
+        };
+        let dav = DavClient {
+            http: reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(10))
+                .build()?,
+            base,
+            token,
+        };
+        dav.get(&format!("{LIVE_DIR}/{MANIFEST_NAME}")).await?;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 序列化辅助（Longwave 自定对象形状，camelCase 对齐 web-ui DTO）
+// ---------------------------------------------------------------------------
+
+fn conversation_json(full: &ConversationFull, nodes: &[NodeRow]) -> Value {
+    let b = &full.base;
+    json!({
+        "conversation": {
+            "id": b.id,
+            "assistantId": b.assistant_id,
+            "title": b.title,
+            "isPinned": b.is_pinned,
+            "folderId": b.folder_id,
+            "createdAt": b.created_at,
+            "updatedAt": b.updated_at,
+            "config": serde_json::from_str::<Value>(&full.config).unwrap_or_else(|_| json!({})),
+        },
+        "nodes": nodes.iter().map(|n| json!({
+            "id": n.id,
+            "nodeIndex": n.node_index,
+            "selectIndex": n.select_index,
+            "messages": serde_json::from_str::<Value>(&n.messages).unwrap_or_else(|_| json!([])),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn conversation_from_json(id: &str, value: &Value) -> Result<(ConversationFull, Vec<NodeRow>)> {
+    let c = value
+        .get("conversation")
+        .ok_or_else(|| anyhow!("conversation object missing 'conversation'"))?;
+    let base = ConversationRow {
+        id: c
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or(id)
+            .to_string(),
+        assistant_id: required_str(c, "assistantId")?,
+        title: c
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        is_pinned: c.get("isPinned").and_then(|v| v.as_bool()).unwrap_or(false),
+        folder_id: c.get("folderId").and_then(|v| v.as_str()).map(String::from),
+        created_at: c.get("createdAt").and_then(|v| v.as_i64()).unwrap_or(0),
+        updated_at: c.get("updatedAt").and_then(|v| v.as_i64()).unwrap_or(0),
+    };
+    let config = match c.get("config") {
+        Some(v @ Value::Object(_)) => serde_json::to_string(v)?,
+        _ => "{}".into(),
+    };
+    let full = ConversationFull { base, config };
+    let nodes = value
+        .get("nodes")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|n| {
+            Ok(NodeRow {
+                id: required_str(n, "id")?,
+                conversation_id: full.base.id.clone(),
+                node_index: n.get("nodeIndex").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                select_index: n.get("selectIndex").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+                messages: match n.get("messages") {
+                    Some(v) => serde_json::to_string(v)?,
+                    None => "[]".into(),
+                },
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok((full, nodes))
+}
+
+fn required_str(v: &Value, key: &str) -> Result<String> {
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .map(String::from)
+        .ok_or_else(|| anyhow!("missing field {key}"))
+}
+
+fn folders_json(rows: Vec<FolderRow>) -> Vec<Value> {
+    rows.into_iter()
+        .map(|f| {
+            json!({
+                "id": f.id,
+                "assistantId": f.assistant_id,
+                "name": f.name,
+                "sortIndex": f.sort_index,
+                "createdAt": f.created_at,
+            })
+        })
+        .collect()
+}
+
+fn folder_from_json(v: &Value) -> Result<FolderRow> {
+    Ok(FolderRow {
+        id: required_str(v, "id")?,
+        assistant_id: required_str(v, "assistantId")?,
+        name: v
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        sort_index: v.get("sortIndex").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+        created_at: v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0),
+    })
+}
+
+fn managed_files_json(rows: &[ManagedFileRow]) -> Vec<Value> {
+    rows.iter()
+        .map(|f| {
+            json!({
+                "folder": f.folder,
+                "relativePath": f.relative_path,
+                "displayName": f.display_name,
+                "mimeType": f.mime_type,
+                "sizeBytes": f.size_bytes,
+                "createdAt": f.created_at,
+                "updatedAt": f.updated_at,
+            })
+        })
+        .collect()
+}
+
+fn managed_file_from_json(v: &Value) -> Result<ManagedFileRow> {
+    Ok(ManagedFileRow {
+        id: 0,
+        folder: required_str(v, "folder")?,
+        relative_path: required_str(v, "relativePath")?,
+        display_name: v
+            .get("displayName")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        mime_type: v
+            .get("mimeType")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        size_bytes: v.get("sizeBytes").and_then(|x| x.as_i64()).unwrap_or(0),
+        created_at: v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0),
+        updated_at: v.get("updatedAt").and_then(|x| x.as_i64()).unwrap_or(0),
+    })
+}
+
+fn safe_join(root: &Path, rel: &str) -> Result<PathBuf> {
+    let mut p = root.to_path_buf();
+    for comp in rel.split('/') {
+        if comp.is_empty() || comp == "." {
+            continue;
+        }
+        if comp == ".." || comp.contains(':') {
+            bail!("invalid sync path: {rel}");
+        }
+        p.push(comp);
+    }
+    Ok(p)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let out = hasher.finalize();
+    out.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn fs_read_dir(dir: &Path) -> Result<std::fs::ReadDir> {
+    std::fs::read_dir(dir).with_context(|| format!("read_dir {}", dir.display()))
+}
+
+fn epoch_ms(t: std::time::SystemTime) -> i64 {
+    t.duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn file_meta(path: &Path) -> Result<(i64, u64)> {
+    let meta = std::fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
+    Ok((epoch_ms(meta.modified()?), meta.len()))
+}
+
+// ---------------------------------------------------------------------------
+// 常驻循环
+// ---------------------------------------------------------------------------
+
+impl SyncEngine {
+    /// 常驻循环：定时轮 + 设置变更 debounce 5s 一轮。
+    /// liveSyncEnabled=false（仅手动）时 sync_once(false) 内部自己跳过，循环只剩空转探测，成本为零。
+    pub fn spawn_loop(self: &Arc<Self>) {
+        let engine = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut rx = engine.settings.subscribe();
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(30));
+            loop {
+                tokio::select! {
+                    _ = ticker.tick() => {
+                        let _ = engine.sync_once(false).await;
+                    }
+                    r = rx.recv() => {
+                        match r {
+                            Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                            Err(_) => break,
+                        }
+                        // debounce：等 5 秒静默窗口，吞掉窗口内的后续事件再跑一轮
+                        loop {
+                            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                            match rx.try_recv() {
+                                Ok(()) | Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => continue,
+                                _ => break,
+                            }
+                        }
+                        let _ = engine.sync_once(false).await;
+                    }
+                }
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_join_blocks_traversal() {
+        assert!(safe_join(Path::new("/root"), "upload/a.png").is_ok());
+        assert!(safe_join(Path::new("/root"), "../evil").is_err());
+        assert!(safe_join(Path::new("/root"), "a/../b").is_err());
+        assert!(safe_join(Path::new("/root"), "c:\\x").is_err());
+    }
+
+    #[test]
+    fn conversation_roundtrip_json() {
+        let full = ConversationFull {
+            base: ConversationRow {
+                id: "c1".into(),
+                assistant_id: "a1".into(),
+                title: "t".into(),
+                is_pinned: true,
+                folder_id: None,
+                created_at: 1,
+                updated_at: 2,
+            },
+            config: r#"{"enableWebSearch":true}"#.into(),
+        };
+        let nodes = vec![NodeRow {
+            id: "n1".into(),
+            conversation_id: "c1".into(),
+            node_index: 0,
+            select_index: 0,
+            messages: r#"[{"role":"user"}]"#.into(),
+        }];
+        let v = conversation_json(&full, &nodes);
+        let (f2, n2) = conversation_from_json("c1", &v).unwrap();
+        assert_eq!(f2.base.title, "t");
+        assert!(f2.base.is_pinned);
+        assert_eq!(n2[0].messages, nodes[0].messages);
+        assert_eq!(f2.config, r#"{"enableWebSearch":true}"#);
+    }
+}
