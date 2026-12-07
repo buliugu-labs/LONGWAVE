@@ -119,6 +119,13 @@ WebUI 静态页本身公开，敏感数据只在 API 侧。
 | `GET /admin/api/files?path=` | 当前账号 WebDAV 命名空间文件树 |
 | `GET /admin/api/files/download?path=` | 下载文件 |
 | `GET /admin/api/browse?path=` | 服务器磁盘目录浏览（设置页选保存路径） |
+| `GET/POST /admin/api/ai/providers?user=` | AI 引擎页：账号 provider 列表 / 新增（不含明文 key） |
+| `PUT/DELETE /admin/api/ai/providers/{id}?user=` | 修改 / 删除 provider |
+| `POST /admin/api/ai/providers/{id}/fetch-models?user=` | 拉取上游 `/models` 候选（不落盘） |
+| `GET/PUT /admin/api/ai/settings?user=` | 默认模型 / 提示词白名单读写 |
+
+「AI 引擎」页对应终端「模型与服务」（不含语音服务）：按账号管理 provider、模型与默认模型；
+key 只回 `hasKey`，`settings.json` 里的 `apiKey` 恒为空，明文只用于电台调用上游前注入。
 
 安全约束：文件页只能看**当前登录账号**的命名空间，越界（`..`、绝对路径、符号链接逃逸）一律 403；
 配置端点不返回 `users` / `adminPassword` 等敏感引导字段。

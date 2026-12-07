@@ -39,6 +39,7 @@
 | D19 | **provider 单一真源仍在 `/v1/providers`** | 引擎 settings 里的 `providers` 是只读投影，`apiKey` 恒为空；`/api/settings/provider*` 返回 403；真正的 key 仅由 station 的 `AiProvider` 包装在调用上游前注入 |
 | D20 | **管理界面视觉语言与终端参考统一** | 放弃黑底白字 + 橙色的“路由器后台”观感；沿用终端参考的 oklch 明暗 token、无边框列表、下划线输入、Geist Mono + HarmonyOS Sans SC 三档字重；保留电台 logo 与品牌字标，功能与端点不变 |
 | D21 | **首次启动在 WebUI 注册管理员** | 无任何账号时 `/admin/` 直接显示注册页，创建第一个管理员并自动登录；`POST /admin/api/setup` 仅在用户表为空时可用（已初始化 409），与 `--admin` 引导并存，不开放自由注册（仍守 D4） |
+| D22 | **管理端复刻「模型与服务」为「AI 引擎」页** | `/admin/api/ai/**` 按账号读写 provider/模型/默认模型与提示词；语音服务不做；key 仍只存 `provider-secrets.json`，管理端只回 `hasKey`，settings 投影 `apiKey` 恒空（延续 D19） |
 
 ## 1. 定位与边界（2026-12-04 更新：D17）
 
@@ -209,6 +210,10 @@ S4 实现备注（2026-12-04）：
   端点与交互不变；顺带修复“账号尚无同步数据时文件页 403”的空列表行为。
 - 首次启动注册（2026-12-06，D21）：无账号时 `/admin/` 直接进入注册页，`POST /admin/api/setup`
   原子创建第一个管理员并自动登录；已初始化后返回 409，入口永久关闭。
+- 管理端 AI 引擎（2026-12-07，D22）：`admin_ai.rs` 提供 `/admin/api/ai/providers*` 与
+  `/admin/api/ai/settings`，按 `?user=` 隔离并复用 `ProviderStore`；key 只回 `hasKey`，
+  settings 仅开放默认模型/提示词白名单，写 provider 后同步该账号引擎投影；语音服务不做。
+  同批用 `scripts/sync-engine.ps1` 刷新 lw-ai/lw-core/lw-server 快照。
 
 S3 实现备注（2026-12-03）：
 - `providers.rs`：按账号隔离的 provider 元数据（`providers.json`）+ key 独立文件
@@ -239,7 +244,7 @@ S1 实现备注（2026-12-02）：
 
 ## 8. 决策状态
 
-拍板点已全部确认，见 §0.5 决策记录（D1–D21）。后续新决策继续追加到该表。
+拍板点已全部确认，见 §0.5 决策记录（D1–D22）。后续新决策继续追加到该表。
 
 ## 9. 随开工落实的细节（已定，无需再议）
 
