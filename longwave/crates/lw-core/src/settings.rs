@@ -87,6 +87,11 @@ impl SettingsStore {
         self.inner.lock().unwrap().clone()
     }
 
+    /// settings 文件路径（LiveSync 用 mtime+size 做廉价 marker）
+    pub fn path_marker(&self) -> &std::path::Path {
+        &self.path
+    }
+
     /// 测试用：不落盘的纯内存 store（normalize 照常执行）
     #[cfg(test)]
     pub(crate) fn from_value_for_test(mut value: Value) -> Self {

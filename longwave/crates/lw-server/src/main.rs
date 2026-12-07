@@ -159,6 +159,15 @@ async fn main() -> anyhow::Result<()> {
         app: Arc::clone(&state),
         chat,
     });
+    // M6-b：Longwave Sync（LiveSync 客户端）。常驻循环自己按 settings 里的
+    // stationConfig + webDavConfig.liveSyncEnabled 决定跑不跑，配置不齐就纯空转。
+    let sync_engine = Arc::new(lw_core::sync::SyncEngine::new(
+        state.db.clone(),
+        state.settings.clone(),
+        files_root.clone(),
+        settings_path.parent().unwrap_or(Path::new(".")).join("livesync"),
+    ));
+    sync_engine.clone().spawn_loop();
     // /api 命名空间独立子 trie（未匹配 → 404 壳）；其余路径静态文件 → index.html（SPA）。
     // /api/* 绝不落进 SPA 壳，对齐 Kotlin StatusPages。
     let app = Router::new()
@@ -179,6 +188,11 @@ async fn main() -> anyhow::Result<()> {
                         app: Arc::clone(&state),
                         paths: Arc::clone(&backup_paths),
                         busy: Arc::new(tokio::sync::Mutex::new(())),
+                    },
+                )))
+                .merge(api::sync::sync_routes().with_state(Arc::new(
+                    api::sync::SyncState {
+                        engine: Arc::clone(&sync_engine),
                     },
                 ))),
         )

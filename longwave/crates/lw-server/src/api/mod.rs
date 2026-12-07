@@ -9,6 +9,7 @@ pub mod folders;
 pub mod memory_routes;
 pub mod settings_patch;
 pub mod settings_tree;
+pub mod sync;
 
 use std::sync::Arc;
 

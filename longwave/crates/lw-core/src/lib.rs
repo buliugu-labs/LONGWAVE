@@ -16,6 +16,7 @@ pub mod normalize;
 pub mod request;
 pub mod session;
 pub mod settings;
+pub mod sync;
 pub mod template;
 
 pub use chat::{ChatConfigChanges, ChatService, ChatServiceRef, ServiceError};
