@@ -42,6 +42,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 # 本地备份 zip（M6）：deflate 足够，不引 extra features
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# M6-d 文档解析：docx/pptx/epub 是 OOXML/OPF+zip，XML 用 quick-xml 拉式解析
+quick-xml = "0.38"
+# PDF 文本抽取（lopdf 之上的高层封装，对齐安卓 document 模块的手写抽取器的能力面）
+pdf-extract = { version = "0.12", default-features = false }
 
 lw-core = { path = "crates/lw-core" }
 lw-ai = { path = "crates/lw-ai" }

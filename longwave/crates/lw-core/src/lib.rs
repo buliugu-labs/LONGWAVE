@@ -8,6 +8,7 @@ pub mod backup;
 pub mod chat;
 pub mod conversation;
 pub mod db;
+pub mod document;
 pub mod fts;
 pub mod import;
 pub mod mcp;

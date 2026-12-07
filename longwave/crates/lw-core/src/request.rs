@@ -792,6 +792,8 @@ pub fn build_step(
         nickname,
         char_name,
     );
+    // DocumentAsPromptTransformer：Kotlin 顺序 Placeholder → DocumentAsPrompt → OCR → Template
+    crate::document::apply_document_as_prompt(&mut request_messages);
     // TemplateTransformer：Kotlin 顺序 Placeholder → … → Template → Workspace（未移植的跳过），
     // 即占位符展开之后、expandNotices 之前
     crate::template::apply_message_template(&assistant.message_template, &mut request_messages)?;
