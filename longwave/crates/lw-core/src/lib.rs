@@ -14,6 +14,7 @@ pub mod mcp;
 pub mod memory;
 pub mod normalize;
 pub mod request;
+pub mod search;
 pub mod session;
 pub mod settings;
 pub mod sync;

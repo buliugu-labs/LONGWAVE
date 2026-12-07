@@ -900,6 +900,10 @@ impl ChatService {
             } else {
                 Vec::new()
             };
+        // 联网搜索（M6-c）：助手开 webSearch 且模型无原生 search → 注入 search_web(+scrape_web)
+        if turn.external_web_search {
+            agent_tools.extend(crate::search::build_search_tools(self.settings_store.clone()));
+        }
         // MCP（M5-5）：助手绑定的 server 的启用工具进循环；
         // serverName 非法（非空且非全字母数字）直接打断这一轮（Kotlin 同款异常路径）
         if let Some(manager) = self.mcp.get() {

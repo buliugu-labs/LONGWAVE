@@ -638,6 +638,10 @@ pub struct ChatTurn {
     pub conversation_id: String,
     pub conversation_system_prompt: Option<String>,
     pub stream_output: bool,
+    /// `shouldUseExternalWebSearch`（ChatToolFactory.kt:32）：注入 search_web 的判定。
+    /// Kotlin = `assistant.enableWebSearch && !model.builtInTools.contains(Search)`。
+    /// builtInSearch 是会话绑定时的快照值；未绑定会话跟当轮模型能力走。
+    pub external_web_search: bool,
     /// `buildMemoryPrompt(turn.memories)` 的产物；None = 助手未开记忆
     pub memory_prompt: Option<String>,
     /// 各注册工具的 systemPrompt（Kotlin 逐个 appendLine+append；记忆工具恒为空串）
@@ -657,6 +661,11 @@ pub fn create_turn(settings: &Value, conversation: &Conversation) -> Result<Chat
         )
     })?;
     let stream_output = assistant.stream_output;
+    // 模型有原生 search 工具时不注入外部 search_web（Kotlin shouldUseExternalWebSearch）
+    let builtin_search = conversation_config(conversation)
+        .map(|c| c.built_in_search)
+        .unwrap_or_else(|| model_has_builtin_search(resolved.model));
+    let external_web_search = assistant.enable_web_search && !builtin_search;
     Ok(ChatTurn {
         assistant,
         model: model_info(resolved.model),
@@ -674,6 +683,7 @@ pub fn create_turn(settings: &Value, conversation: &Conversation) -> Result<Chat
         conversation_id: conversation.id.clone(),
         conversation_system_prompt: conversation.custom_system_prompt.clone(),
         stream_output,
+        external_web_search,
         memory_prompt: None,
         tool_prompts: Vec::new(),
     })
