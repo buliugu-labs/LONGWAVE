@@ -33,6 +33,7 @@ const SEARCH_QUERY_DESCRIPTION: &str = concat!(
 // 服务商配置（settings.searchServices[i] 原始 JSON → 强类型）
 // ---------------------------------------------------------------------------
 
+#[derive(Debug)]
 pub struct SearchOutcome {
     pub answer: Option<String>,
     pub items: Vec<(String, String, String)>, // (title, url, text)
@@ -40,6 +41,7 @@ pub struct SearchOutcome {
     pub supports_scraping: bool,
 }
 
+#[derive(Debug)]
 enum SearchProvider {
     BingLocal,
     Searxng {
@@ -341,10 +343,11 @@ fn parse_bing_results(html: &str, host: &str) -> Vec<(String, String, String)> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for cap in block_re.captures_iter(html) {
-        let block = &cap[1];
-        if ad_re.is_match(block) {
+        // 广告标记在 <li> 开标签的 class 上，必须看 cap[0]（整块含开标签）
+        if ad_re.is_match(&cap[0]) {
             continue;
         }
+        let block = &cap[1];
         let Some(h2) = h2_re.captures(block).map(|c| c[1].to_string()) else {
             continue;
         };
@@ -416,24 +419,9 @@ impl SearchProvider {
                 let body: Value = resp.json().await.map_err(|e| {
                     anyhow!("Failed to decode SearXNG response: {e}")
                 })?;
-                let items = body
-                    .get("results")
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .take(result_size)
-                    .map(|r| {
-                        (
-                            r.get("title").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("url").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("content").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                        )
-                    })
-                    .collect();
                 Ok(SearchOutcome {
                     answer: None,
-                    items,
+                    items: parse_searxng(&body, result_size),
                     images: Vec::new(),
                     supports_scraping: false,
                 })
@@ -456,24 +444,9 @@ impl SearchProvider {
                     bail!("Brave search failed with code {}: {}", status.as_u16(), msg);
                 }
                 let body: Value = resp.json().await?;
-                let items = body
-                    .get("web")
-                    .and_then(|w| w.get("results"))
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|r| {
-                        (
-                            r.get("title").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("url").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("description").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                        )
-                    })
-                    .collect();
                 Ok(SearchOutcome {
                     answer: None,
-                    items,
+                    items: parse_brave(&body),
                     images: Vec::new(),
                     supports_scraping: false,
                 })
@@ -506,33 +479,7 @@ impl SearchProvider {
                     bail!("Tavily response failed #{}", status.as_u16());
                 }
                 let body: Value = resp.json().await?;
-                let items = body
-                    .get("results")
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|r| {
-                        (
-                            r.get("title").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("url").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("content").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                        )
-                    })
-                    .collect();
-                Ok(SearchOutcome {
-                    answer: body.get("answer").and_then(|v| v.as_str()).map(String::from),
-                    items,
-                    images: body
-                        .get("images")
-                        .and_then(|v| v.as_array())
-                        .cloned()
-                        .unwrap_or_default()
-                        .iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect(),
-                    supports_scraping: true,
-                })
+                Ok(parse_tavily(&body))
             }
             Self::Zhipu { api_key } => {
                 let body = json!({
@@ -552,23 +499,9 @@ impl SearchProvider {
                     bail!("Zhipu search response failed #{}: {}", status.as_u16(), msg);
                 }
                 let body: Value = resp.json().await?;
-                let items = body
-                    .get("search_result")
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|r| {
-                        (
-                            r.get("title").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("link").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                            r.get("content").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-                        )
-                    })
-                    .collect();
                 Ok(SearchOutcome {
                     answer: None,
-                    items,
+                    items: parse_zhipu(&body),
                     images: Vec::new(),
                     supports_scraping: false,
                 })
@@ -597,21 +530,86 @@ impl SearchProvider {
             bail!("Tavily extract response failed #{}", status.as_u16());
         }
         let body: Value = resp.json().await?;
-        let urls: Vec<Value> = body
-            .get("results")
+        Ok(json!({ "urls": parse_tavily_extract(&body), "retrievedAt": now_rfc3339() }))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 响应解析（纯函数，测试对拍用）
+// ---------------------------------------------------------------------------
+
+type Item = (String, String, String);
+
+fn triple(
+    r: &Value,
+    title: &str,
+    url: &str,
+    text: &str,
+) -> Item {
+    (
+        r.get(title).and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+        r.get(url).and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+        r.get(text).and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+    )
+}
+
+fn items_from(body: &Value, path: &[&str], url_key: &str, text_key: &str) -> Vec<Item> {
+    let mut cur = body;
+    for k in path {
+        cur = cur.get(*k).unwrap_or(&Value::Null);
+    }
+    cur.as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| triple(&r, "title", url_key, text_key))
+        .collect()
+}
+
+fn parse_searxng(body: &Value, limit: usize) -> Vec<Item> {
+    items_from(body, &["results"], "url", "content")
+        .into_iter()
+        .take(limit)
+        .collect()
+}
+
+fn parse_brave(body: &Value) -> Vec<Item> {
+    items_from(body, &["web", "results"], "url", "description")
+}
+
+fn parse_zhipu(body: &Value) -> Vec<Item> {
+    items_from(body, &["search_result"], "link", "content")
+}
+
+fn parse_tavily(body: &Value) -> SearchOutcome {
+    SearchOutcome {
+        answer: body.get("answer").and_then(|v| v.as_str()).map(String::from),
+        items: items_from(body, &["results"], "url", "content"),
+        images: body
+            .get("images")
             .and_then(|v| v.as_array())
             .cloned()
             .unwrap_or_default()
-            .into_iter()
-            .map(|r| {
-                json!({
-                    "url": r.get("url").and_then(|v| v.as_str()).unwrap_or_default(),
-                    "content": r.get("raw_content").and_then(|v| v.as_str()).unwrap_or_default(),
-                })
-            })
-            .collect();
-        Ok(json!({ "urls": urls, "retrievedAt": now_rfc3339() }))
+            .iter()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect(),
+        supports_scraping: true,
     }
+}
+
+fn parse_tavily_extract(body: &Value) -> Vec<Value> {
+    body.get("results")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| {
+            json!({
+                "url": r.get("url").and_then(|v| v.as_str()).unwrap_or_default(),
+                "content": r.get("raw_content").and_then(|v| v.as_str()).unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -772,4 +770,220 @@ pub fn build_search_tools(settings: SettingsStore) -> Vec<std::sync::Arc<dyn Age
         tools.push(std::sync::Arc::new(ScrapeWebTool { settings }));
     }
     tools
+}
+
+// ---------------------------------------------------------------------------
+// tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_text_strips_tags_and_decodes_entities() {
+        assert_eq!(html_text("<h2>Rust &amp; <b>tower&#39;s</b> h</h2>  &nbsp;next"), "Rust & tower's h next");
+    }
+
+    #[test]
+    fn resolve_bing_link_decodes_ck_a() {
+        use base64::Engine;
+        let target = "https://rust-lang.github.io/async-book/";
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(target.as_bytes());
+        let href = format!("/ck/a?!&&p=xx&utm=1&u=a1{b64}&ntf=1");
+        assert_eq!(resolve_bing_link(&href, "www.bing.com"), target);
+        // 直链原样保留
+        assert_eq!(resolve_bing_link("https://example.com/a", "www.bing.com"), "https://example.com/a");
+    }
+
+    fn bing_block(title: &str, href: &str, snippet: &str) -> String {
+        format!(
+            "<li class=\"b_algo\"><h2><a href=\"{href}\">{title}</a></h2><div class=\"b_caption\"><p>{snippet}</p></div></li>"
+        )
+    }
+
+    #[test]
+    fn parse_bing_results_filters_ads_and_dedupes() {
+        let html = format!(
+            "{}{}{}",
+            bing_block("First", "https://a.example.com/x/", "one"),
+            // 广告块：含 b_ad 标记，跳过
+            bing_block("Ad", "https://ad.example.com/", "buy").replace("b_algo", "b_algo b_ad"),
+            // 同 canonical（www/尾斜杠差异）重复 → 去重
+            bing_block("First dup", "https://www.a.example.com/x", "dup"),
+        );
+        let out = parse_bing_results(&html, "www.bing.com");
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, "First");
+        assert_eq!(out[0].1, "https://a.example.com/x/");
+        assert_eq!(out[0].2, "one");
+    }
+
+    #[test]
+    fn outcome_to_json_shape() {
+        let out = outcome_to_json(
+            SearchOutcome {
+                answer: Some("42".into()),
+                items: vec![("t".into(), "https://u".into(), "s".into())],
+                images: vec!["https://img".into()],
+                supports_scraping: false,
+            },
+            "2026-12-07T00:00:00Z",
+        );
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["answer"], json!("42"));
+        assert_eq!(v["items"][0]["index"], json!(1));
+        assert_eq!(v["items"][0]["id"].as_str().unwrap().len(), 6);
+        assert_eq!(v["images"][0], json!("https://img"));
+        assert_eq!(v["retrievedAt"], json!("2026-12-07T00:00:00Z"));
+    }
+
+    #[test]
+    fn json_provider_parsers() {
+        let brave = json!({"web":{"results":[{"title":"B","url":"https://b","description":"d"}]}});
+        assert_eq!(parse_brave(&brave)[0].2, "d");
+
+        let tavily = json!({"answer":"A","results":[{"title":"T","url":"https://t","content":"c"}],"images":["https://i"]});
+        let o = parse_tavily(&tavily);
+        assert_eq!(o.answer.as_deref(), Some("A"));
+        assert_eq!(o.items.len(), 1);
+        assert_eq!(o.images.len(), 1);
+        assert!(o.supports_scraping);
+
+        let zhipu = json!({"search_result":[{"title":"Z","link":"https://z","content":"zc"}]});
+        assert_eq!(parse_zhipu(&zhipu)[0].1, "https://z");
+
+        let sx = json!({"results":[
+            {"title":"S","url":"https://s","content":"sc"},
+            {"title":"S2","url":"https://s2","content":"sc2"}
+        ]});
+        assert_eq!(parse_searxng(&sx, 1).len(), 1);
+
+        let extract = json!({"results":[{"url":"https://e","raw_content":"body text"}]});
+        let urls = parse_tavily_extract(&extract);
+        assert_eq!(urls[0]["content"], json!("body text"));
+    }
+
+    #[test]
+    fn unsupported_type_gives_actionable_error() {
+        let settings = json!({
+            "searchServices": [{"id":"x","type":"exa","apiKey":"k"}],
+            "searchServiceSelected": 0
+        });
+        let err = SearchProvider::from_settings(&settings).unwrap_err().to_string();
+        assert!(err.contains("not supported by Longwave"), "{err}");
+    }
+
+    #[test]
+    fn provider_selection_and_defaults() {
+        // tavily 默认 depth=advanced / includeAnswer=true；空列表报 actionable 错误
+        let settings = json!({
+            "searchServices": [
+                {"type": "bing_local"},
+                {"type": "tavily", "apiKey": "k"}
+            ],
+            "searchServiceSelected": 1
+        });
+        match SearchProvider::from_settings(&settings).unwrap() {
+            SearchProvider::Tavily { depth, include_answer, .. } => {
+                assert_eq!(depth, "advanced");
+                assert!(include_answer);
+            }
+            _ => panic!("wrong provider"),
+        }
+        assert!(matches!(
+            SearchProvider::from_settings(&json!({"searchServices": [], "searchServiceSelected": 0})),
+            Err(e) if e.to_string().contains("No search service configured")
+        ));
+    }
+
+    // searxng：URL 可配 → 假实例 e2e（校验 query/engines/language/format=json/basic-auth）
+    #[tokio::test]
+    async fn searxng_e2e_against_fake_instance() {
+        use axum::{routing::get, Json, Router};
+        let seen: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>> = Default::default();
+        let seen2 = seen.clone();
+        let app = Router::new().route("/search", get(move |h: axum::http::HeaderMap, uri: axum::http::Uri| {
+            let seen2 = seen2.clone();
+            async move {
+                let auth = h
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default()
+                    .to_string();
+                seen2.lock().unwrap().push((uri.query().unwrap_or_default().to_string(), auth));
+                Json(json!({"results": [
+                    {"title": "R", "url": "https://r.example", "content": "rc", "extra": "ignored"}
+                ]}))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let base = format!("http://{addr}");
+
+        let provider = SearchProvider::Searxng {
+            url: format!("{base}/"), // 尾斜杠应被 trim
+            engines: "google,bing".into(),
+            language: "zh-cn".into(),
+            username: "u".into(),
+            password: "p".into(),
+        };
+        let outcome = provider.search("rust tokio", None, 5).await.unwrap();
+        assert_eq!(outcome.items.len(), 1);
+        assert_eq!(outcome.items[0].1, "https://r.example");
+        let (query, auth) = seen.lock().unwrap()[0].clone();
+        assert!(query.contains("q=rust+tokio"), "{query}");
+        assert!(query.contains("format=json"), "{query}");
+        assert!(query.contains("engines=google%2Cbing"), "{query}");
+        assert!(query.contains("language=zh-cn"), "{query}");
+        // Basic base64("u:p") = dTpw
+        assert_eq!(auth, "Basic dTpw");
+
+        // 空 URL → actionable 错误
+        let bad = SearchProvider::Searxng {
+            url: " ".into(),
+            engines: String::new(),
+            language: String::new(),
+            username: String::new(),
+            password: String::new(),
+        };
+        let err = bad.search("q", None, 5).await.unwrap_err().to_string();
+        assert!(err.contains("URL cannot be empty"), "{err}");
+    }
+
+    // 工具装配：tavily → search_web + scrape_web（schema 带 topic），bing_local → 只有 search_web
+    #[tokio::test]
+    async fn tool_assembly_per_provider() {
+        let dir = std::env::temp_dir().join(format!("lw-search-tools-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = |svc: Value| {
+            let dir = dir.clone();
+            async move {
+                let path = dir.join(format!("s-{}.json", svc["type"].as_str().unwrap()));
+                SettingsStore::open(
+                    &path,
+                    json!({"searchServices": [svc], "searchServiceSelected": 0}),
+                )
+                .await
+                .unwrap()
+            }
+        };
+        let tools = build_search_tools(store(json!({"type": "tavily", "apiKey": "k"})).await);
+        assert_eq!(tools.len(), 2);
+        assert_eq!(tools[0].name(), "search_web");
+        assert_eq!(tools[1].name(), "scrape_web");
+        let params = tools[0].parameters().unwrap();
+        assert!(params["properties"]["topic"]["enum"].is_array());
+        // 描述含当天日期（Kotlin 在 createTools 时烧日期，等价）
+        assert!(tools[0]
+            .description()
+            .contains(&chrono::Local::now().format("%Y-%m-%d").to_string()));
+
+        let tools = build_search_tools(store(json!({"type": "bing_local"})).await);
+        assert_eq!(tools.len(), 1);
+        let params = tools[0].parameters().unwrap();
+        assert!(params["properties"].get("topic").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
