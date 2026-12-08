@@ -40,6 +40,7 @@
 | D20 | **管理界面视觉语言与终端参考统一** | 放弃黑底白字 + 橙色的“路由器后台”观感；沿用终端参考的 oklch 明暗 token、无边框列表、下划线输入、Geist Mono + HarmonyOS Sans SC 三档字重；保留电台 logo 与品牌字标，功能与端点不变 |
 | D21 | **首次启动在 WebUI 注册管理员** | 无任何账号时 `/admin/` 直接显示注册页，创建第一个管理员并自动登录；`POST /admin/api/setup` 仅在用户表为空时可用（已初始化 409），与 `--admin` 引导并存，不开放自由注册（仍守 D4） |
 | D22 | **管理端复刻「模型与服务」为「AI 引擎」页** | `/admin/api/ai/**` 按账号读写 provider/模型/默认模型与提示词；语音服务不做；key 仍只存 `provider-secrets.json`，管理端只回 `hasKey`，settings 投影 `apiKey` 恒空（延续 D19） |
+| D23 | **终端令牌可再次展示** | `tokens.json` 同时保存 sha256（鉴权）与明文（管理端再次复制），文件按私密文件权限写入；`GET /admin/api/tokens` 返回 `token`，列表可直接复制到终端「设置 → 账号」页；旧版仅 hash 的记录提示重新签发。登录页移除 `--admin` 建号提示 |
 
 ## 1. 定位与边界（2026-12-04 更新：D17）
 
@@ -233,22 +234,22 @@ S2 实现备注（2026-12-02）：
 - WebUI：内嵌单文件（`src/webui/index.html`），状态/用户/终端令牌/文件/日志/设置六页；
   2026-12-06 按 D20 重做视觉。
 - 数据搬迁：`storage.rs` 热切换 + 失败回滚；配置合并写回保留 `adminUser` 等未知字段。
-- token：管理端签发（明文只返回一次）/ 吊销；删除用户连带吊销其 token（D9）。
+- token：管理端签发 / 吊销；删除用户连带吊销其 token（D9）。2026-12-08 起明文与哈希一并保存，管理端可再次展示/复制（D23）。
 - 打包：多阶段 `Dockerfile` + `docker-compose.yml`；`scripts/package-windows.ps1` 出 zip。
 - 许可证：AGPL-3.0（`LICENSE` + `NOTICE`，继承 RikkaHub 授权）。
 - 测试：45 项全绿（16 单元 + 11 管理面 + 16 WebDAV + 2 存量兼容）。
 
 S1 实现备注（2026-12-02）：
-- Rust 模块：`users.rs`（bcrypt + users.json 兼容）、`tokens.rs`（sha256 Bearer，可吊销）、
+- Rust 模块：`users.rs`（bcrypt + users.json 兼容）、`tokens.rs`（sha256 + 明文 Bearer，可吊销）、
   `storage.rs`（可切换数据根 + 迁移/回滚）、`access_log.rs`（环形缓冲 + JSONL）、`dav.rs`（八方法）。
 - 测试：Rust 30 项（12 单元 + 16 DAV 黑盒 + 2 存量兼容）全绿；Kotlin 参照 26 项 `--rerun-tasks` 全绿。
-- 真机冒烟：Basic/Bearer、MKCOL/PUT/MOVE/PROPFIND、401、bcrypt 落盘、token 不落明文。
-- 提前落地 D9 的 Bearer 存储（`tokens.json`，`--token user:token` 引导），管理端签发/吊销留 S2。
+- 真机冒烟：Basic/Bearer、MKCOL/PUT/MOVE/PROPFIND、401、bcrypt 落盘；token 鉴权字段为 sha256（D23 后另存明文供管理端展示）。
+- 提前落地 D9 的 Bearer 存储（`tokens.json`，`--token user:token` 引导），管理端签发/吊销留 S2；D23 起明文与哈希一并保存，便于管理端复制到终端。
 - 真机 e2e 等长波接收器 M6；S1 后按 D6 打 tag `kotlin-reference-s1` 留档，Kotlin 代码已移除。
 
 ## 8. 决策状态
 
-拍板点已全部确认，见 §0.5 决策记录（D1–D22）。后续新决策继续追加到该表。
+拍板点已全部确认，见 §0.5 决策记录（D1–D23）。后续新决策继续追加到该表。
 
 ## 9. 随开工落实的细节（已定，无需再议）
 

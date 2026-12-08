@@ -235,6 +235,12 @@
   }
   td.path { white-space: normal; word-break: break-all; max-width: 420px; }
   td.num { font-variant-numeric: tabular-nums; }
+  td.token-cell { white-space: normal; min-width: 260px; max-width: 360px; }
+  td.token-cell code {
+    font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px;
+    word-break: break-all; user-select: all;
+  }
+  td.token-cell .btn { margin-left: 8px; vertical-align: middle; }
 
   .tag {
     display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
@@ -548,7 +554,7 @@
       </div>
       <div class="err" id="lgErr"></div>
       <button id="lgBtn" class="btn">登录</button>
-      <p class="hint" style="text-align:center">使用带 admin 标记的账号登录；可用 <code style="white-space:nowrap">--admin name:pass</code> 建号。</p>
+      <p class="hint" style="text-align:center">使用管理员账号登录。</p>
     </div>
 
     <div id="setup" hidden>
@@ -680,7 +686,7 @@
           <div class="section-head"><h2 class="section-title">已签发令牌</h2></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>用户</th><th>标签</th><th>创建时间</th><th>最近使用</th><th></th></tr></thead>
+              <thead><tr><th>用户</th><th>标签</th><th>令牌</th><th>创建时间</th><th>最近使用</th><th></th></tr></thead>
               <tbody id="tokensBody"></tbody>
             </table>
           </div>
@@ -705,12 +711,12 @@
           </div>
           <div id="tkOut" class="banner success" hidden style="margin-top:18px;margin-bottom:0">
             <div style="flex:1;min-width:0">
-              <div>令牌明文（<b>只显示这一次</b>，请立即复制保存）</div>
+              <div>令牌明文（可随时在上方列表再次复制）</div>
               <div style="margin-top:8px"><code id="tkPlain" style="word-break:break-all"></code></div>
             </div>
             <button class="btn ghost sm" id="tkCopy">复制</button>
           </div>
-          <p class="hint">终端用 <code>Authorization: Bearer &lt;token&gt;</code> 访问 <code>/dav</code>。服务端只存 sha256，可随时吊销；删除用户会连带吊销其令牌。</p>
+          <p class="hint">把令牌复制到终端「设置 → 账号」页的「访问令牌」栏即可登录。终端用 <code>Authorization: Bearer &lt;token&gt;</code> 访问 <code>/dav</code> 与 <code>/v1</code>；删除用户会连带吊销其令牌。</p>
         </section>
       </div>
 
@@ -993,6 +999,31 @@
   };
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  // 复制到剪贴板：局域网 http 下 navigator.clipboard 常被判定为非安全上下文，
+  // 因此保留 textarea + execCommand 回退，避免「复制失败」导致令牌拿不到。
+  async function copyText(text, btn) {
+    const label = btn ? btn.textContent : '';
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    if (btn) {
+      btn.textContent = ok ? '已复制' : '请长按选择';
+      setTimeout(() => { btn.textContent = label; }, ok ? 1200 : 2000);
+    }
+    return ok;
+  }
+
   // ---- 页面标题 ----
   const PAGE_META = {
     tabStatus: ['STATUS', '服务器运行状态与存储概览'],
@@ -1050,14 +1081,29 @@
   // ---- terminal tokens ----
   async function loadTokens() {
     const tokens = await (await api('/tokens')).json();
-    $('tokensBody').innerHTML = tokens.map(t => `<tr>
+    $('tokensBody').innerHTML = tokens.map(t => {
+      const secret = t.token
+        ? `<code>${esc(t.token)}</code><button class="btn ghost sm" data-copy-token="${esc(t.token)}">复制</button>`
+        : `<span class="hint" style="margin:0">旧令牌不可显示</span><button class="btn ghost sm" data-reissue="${esc(t.user)}" data-label="${esc(t.label)}" data-id="${esc(t.id)}">重新签发</button>`;
+      return `<tr>
       <td>${esc(t.user)}</td>
       <td>${esc(t.label)}</td>
+      <td class="token-cell">${secret}</td>
       <td class="num">${fmtTime(t.createdAt)}</td>
       <td class="num">${fmtTime(t.lastUsedAt)}</td>
       <td><button class="btn danger sm" data-revoke="${esc(t.id)}">吊销</button></td>
-    </tr>`).join('') || '<tr class="empty"><td colspan="5">尚未签发令牌</td></tr>';
+    </tr>`;
+    }).join('') || '<tr class="empty"><td colspan="6">尚未签发令牌</td></tr>';
     apiOk();
+    $('tokensBody').querySelectorAll('[data-copy-token]').forEach(b =>
+      b.onclick = () => copyText(b.dataset.copyToken, b));
+    $('tokensBody').querySelectorAll('[data-reissue]').forEach(b => b.onclick = async () => {
+      const user = b.dataset.reissue;
+      if (!confirm(`为 ${user} 重新签发令牌？旧令牌会立即失效，已登录的终端需要改用新令牌。`)) return;
+      const del = await api('/tokens/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+      if (!del.ok) { $('tkErr').textContent = (await del.json()).message || '旧令牌吊销失败'; return; }
+      await issueToken(user, b.dataset.label);
+    });
     $('tokensBody').querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
       if (!confirm('确认吊销该令牌？使用它的终端会立即失去访问权限。')) return;
       const res = await api('/tokens/' + encodeURIComponent(b.dataset.revoke), { method: 'DELETE' });
@@ -1161,10 +1207,8 @@
       <td><code>${esc(u)}</code></td>
       <td><button class="btn ghost sm" data-copy="${esc(u)}">复制</button></td>
     </tr>`).join('') || '<tr class="empty"><td colspan="2">未发现可用地址</td></tr>';
-    $('connBody').querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '已复制'; setTimeout(() => b.textContent = '复制', 1200); }
-      catch { b.textContent = '复制失败'; }
-    });
+    $('connBody').querySelectorAll('[data-copy]').forEach(b =>
+      b.onclick = () => copyText(b.dataset.copy, b));
     if (full) {
       const cf = await (await api('/config')).json();
       $('stHost').value = cf.host; $('stPort').value = cf.port; $('stMount').value = cf.mount;
@@ -1691,21 +1735,26 @@
   };
 
   // ---- issue token ----
-  $('tkBtn').onclick = async () => {
+  async function issueToken(user, label) {
     $('tkErr').textContent = ''; $('tkOut').hidden = true;
-    const body = JSON.stringify({ user: $('tkUser').value.trim(), label: $('tkLabel').value.trim() });
+    const body = JSON.stringify({ user, label });
     const res = await api('/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-    if (!res.ok) { $('tkErr').textContent = (await res.json()).message || '签发失败'; return; }
+    if (!res.ok) { $('tkErr').textContent = (await res.json()).message || '签发失败'; return null; }
     const r = await res.json();
     $('tkPlain').textContent = r.token;
     $('tkOut').hidden = false;
-    $('tkUser').value = ''; $('tkLabel').value = '';
+    $('tkOut').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     loadTokens();
+    return r;
+  }
+  $('tkBtn').onclick = async () => {
+    const user = $('tkUser').value.trim();
+    if (!user) { $('tkErr').textContent = '请填写用户名'; return; }
+    if (await issueToken(user, $('tkLabel').value.trim())) {
+      $('tkUser').value = ''; $('tkLabel').value = '';
+    }
   };
-  $('tkCopy').onclick = async () => {
-    try { await navigator.clipboard.writeText($('tkPlain').textContent); $('tkCopy').textContent = '已复制'; setTimeout(() => $('tkCopy').textContent = '复制', 1200); }
-    catch { $('tkCopy').textContent = '复制失败'; }
-  };
+  $('tkCopy').onclick = () => copyText($('tkPlain').textContent, $('tkCopy'));
 
   $('logRefresh').onclick = () => loadLogs().catch(apiFail);
   $('flRefresh').onclick = () => loadFiles().catch(apiFail);

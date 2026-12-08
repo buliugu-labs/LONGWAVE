@@ -12,8 +12,8 @@
 //! POST   /admin/api/users                     {name,password,admin} 建号/重置
 //! PUT    /admin/api/users/{name}/password     改密
 //! DELETE /admin/api/users/{name}              删号（保留数据目录）
-//! GET    /admin/api/tokens                    终端 token 列表（不含明文/哈希）
-//! POST   /admin/api/tokens                    {user,label} 签发（明文只返回一次）
+//! GET    /admin/api/tokens                    终端 token 列表（含明文，供复制到终端）
+//! POST   /admin/api/tokens                    {user,label} 签发并返回明文
 //! DELETE /admin/api/tokens/{id}               吊销
 //! GET    /admin/api/logs?limit=               最近写操作日志
 //! GET    /admin/api/files?path=               当前账号命名空间文件树
@@ -243,6 +243,8 @@ struct TokenDto {
     id: String,
     user: String,
     label: String,
+    /// 明文 token；旧版 hash-only 记录为空串。
+    token: String,
     created_at: i64,
     last_used_at: i64,
 }
@@ -254,7 +256,7 @@ struct TokenIssuedDto {
     user: String,
     label: String,
     created_at: i64,
-    /// 明文只在这里出现一次；服务端落盘只存 sha256。
+    /// 明文 token；与 GET /tokens 返回的字段一致，便于终端账号页复制。
     token: String,
 }
 
@@ -906,6 +908,7 @@ impl AdminService {
                 id: t.id,
                 user: t.user,
                 label: t.label,
+                token: t.plaintext,
                 created_at: t.created_at,
                 last_used_at: t.last_used_at,
             })

@@ -51,7 +51,7 @@ struct Cli {
     /// 引导普通用户 name:pass（可重复，幂等）
     #[arg(long = "user")]
     user: Vec<String>,
-    /// 引导终端 Bearer token user:token（可重复；落盘只存 sha256）
+    /// 引导终端 Bearer token user:token（可重复；落盘存 sha256 与明文，管理端可再次复制）
     #[arg(long = "token")]
     token: Vec<String>,
 }
@@ -169,7 +169,7 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     let tokens = Arc::new(TokenStore::load(&cfg.tokens_file)?);
     if tokens.import_plaintext(&cfg.tokens)? {
         tracing::info!(
-            "migrated plaintext tokens from config into {} (sha256)",
+            "migrated plaintext tokens from config into {} (sha256 + plaintext)",
             cfg.tokens_file
         );
     }

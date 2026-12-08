@@ -769,12 +769,16 @@ async fn tokens_issue_use_list_and_revoke() {
         StatusCode::NOT_FOUND
     );
 
-    // 列表不含明文/哈希
+    // 列表带明文，便于管理端直接复制到终端账号页；仍不含哈希
     let list = h.admin_get("/admin/api/tokens").await;
     assert_eq!(list.status, StatusCode::OK);
     let text = list.text();
     assert!(text.contains(&id) && text.contains("desktop"));
-    assert!(!text.contains(&token), "token plaintext leaked: {text}");
+    assert!(text.contains(&token), "token plaintext missing: {text}");
+    assert!(
+        !text.contains(&station_server::tokens::hash_token(&token)),
+        "token hash leaked: {text}"
+    );
 
     // 吊销后立即失效
     let revoke = h

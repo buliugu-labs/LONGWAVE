@@ -31,8 +31,8 @@ target\release\LongwaveStation.exe --admin rikka:your-strong-pass
 - 管理台：浏览器打开 `http://<host>:19080/admin/`，用管理员账号登录。
 - WebDAV：`http://<host>:19080/dav`，认证二选一：
   - **Basic**：`--admin name:pass` / `--user name:pass` 建号；
-  - **Bearer**：管理台「终端令牌」页签发（落盘只存 sha256，可随时吊销）；
-    也可用 `--token user:token` 做首次引导。
+  - **Bearer**：管理台「终端令牌」页签发，列表里可随时复制到终端「设置 → 账号」页的「访问令牌」；
+    令牌可随时吊销，也可用 `--token user:token` 做首次引导。
 - 无用户 = 开放模式（仅本机/局域网调试）。生产环境第一步就是建号 + HTTPS。
 
 ## 部署
@@ -113,7 +113,7 @@ WebUI 静态页本身公开，敏感数据只在 API 侧。
 | `GET/POST /admin/api/users` | 用户列表（含用量）/ 建号、重置密码 |
 | `PUT /admin/api/users/{name}/password` | 改密 |
 | `DELETE /admin/api/users/{name}` | 删号（保留数据目录；连带吊销其令牌） |
-| `GET/POST /admin/api/tokens` | 终端令牌列表 / 签发（明文只返回一次） |
+| `GET/POST /admin/api/tokens` | 终端令牌列表（含明文，供复制）/ 签发 |
 | `DELETE /admin/api/tokens/{id}` | 吊销令牌 |
 | `GET /admin/api/logs?limit=` | 最近写操作日志 |
 | `GET /admin/api/files?path=` | 当前账号 WebDAV 命名空间文件树 |
@@ -142,11 +142,11 @@ key 只回 `hasKey`，`settings.json` 里的 `apiKey` 恒为空，明文只用�
   "mount": "/dav",
   "adminMount": "/admin",
   "usersFile": "users.json",   // bcrypt 哈希，自动维护
-  "tokensFile": "tokens.json", // Bearer token，落盘只存 sha256
+  "tokensFile": "tokens.json", // Bearer token，落盘 sha256 + 明文（Unix 0600）
   "providersFile": "providers.json",             // AI provider 元数据（不含 key）
   "providerSecretsFile": "provider-secrets.json", // AI key，Unix 0600
   "logFile": "",               // JSONL 写操作审计；留空 = 仅内存
-  "users": {}, "tokens": {},   // 明文引导（迁移/首次启动），落盘即哈希
+  "users": {}, "tokens": {},   // 明文引导（迁移/首次启动）；用户落盘即 bcrypt，令牌存哈希+明文
   "adminUser": "", "adminPassword": "" // 首次启动引导管理员（幂等）
 }
 ```
