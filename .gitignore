@@ -8,3 +8,4 @@ test-*.txt
 longwave/target/
 src-tauri/target/
 src-tauri/gen/
+release/

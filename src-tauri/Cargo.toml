@@ -2,7 +2,7 @@
 # WebView 指向 http://127.0.0.1:<LONGWAVE_PORT>/。UI/图标占位，后续按设计稿完善。
 [package]
 name = "lw-shell"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 
 # 独立 workspace：tauri 依赖树重，与 longwave 后端 workspace 隔离

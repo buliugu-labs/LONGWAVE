@@ -1033,7 +1033,7 @@ export const ConversationSidebar = React.memo(
                   if (listItem.type === "date-header") {
                     return (
                       <SidebarMenuItem key={`date_${listItem.date}`}>
-                        <div className="px-2 py-1.5 text-xs font-semibold text-primary">
+                        <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground/70">
                           {listItem.label}
                         </div>
                       </SidebarMenuItem>
