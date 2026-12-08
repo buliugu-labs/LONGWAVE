@@ -113,7 +113,15 @@ fn settings_seed(base_url: &str) -> Value {
             "syncIntervalMinutes": 5,
             "liveSyncEnabled": true
         },
-        "desktopThemeMode": "SYSTEM"
+        "desktopThemeMode": "SYSTEM",
+        // normalize 会对缺失的 Uuid.random() 字段补随机值（Kotlin Settings 同款），
+        // 双端 seed 必须自带等价字面值，否则"零变更轮"前提不成立
+        "chatModelId": "11111111-0000-4000-8000-000000000001",
+        "fastModelId": "11111111-0000-4000-8000-000000000002",
+        "imageGenerationModelId": "11111111-0000-4000-8000-000000000003",
+        "translateModeId": "11111111-0000-4000-8000-000000000004",
+        "ocrModelId": "11111111-0000-4000-8000-000000000005",
+        "searchServices": [{ "type": "bing_local", "id": "11111111-0000-4000-8000-000000000006" }]
     })
 }
 

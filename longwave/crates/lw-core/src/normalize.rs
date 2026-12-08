@@ -21,6 +21,31 @@ static DEFAULT_TTS_PROVIDERS: LazyLock<Vec<Value>> =
 static DEFAULT_ASSISTANTS: LazyLock<Vec<Value>> =
     LazyLock::new(|| parse_asset(include_str!("../assets/default_assistants.json")));
 
+/// Kotlin `Settings()` 无保存值时的出厂默认树（缺啥补啥的静态部分）。
+/// Kotlin 侧 typed Settings 恒有全部字段，序列化快照也恒有；Value 树移植
+/// 后全新安装（无 settings.json）必须在规整里补齐，否则前端读到
+/// `displaySetting` 等 undefined 直接白屏（Oops）。
+/// 资产由真实 Kotlin 快照克隆而来（生成脚本见 M6 后的打包记录），
+/// 其中运行时随机的 UUID 字段与 normalize 自带的 providers/assistants/tts
+/// 默认列表不入库。
+static DEFAULT_SETTINGS: LazyLock<Vec<(String, Value)>> = LazyLock::new(|| {
+    let tree: Value =
+        serde_json::from_str(include_str!("../assets/default_settings.json")).expect(
+            "assets/default_settings.json must be a valid JSON object",
+        );
+    let map = tree.as_object().expect("default settings must be an object");
+    map.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+});
+
+/// Kotlin 里 `Uuid.random()` 初始化的字段：仅在缺失时现生成一次并落盘
+const RANDOM_UUID_KEYS: &[&str] = &[
+    "chatModelId",
+    "fastModelId",
+    "imageGenerationModelId",
+    "translateModeId",
+    "ocrModelId",
+];
+
 fn parse_asset(text: &str) -> Vec<Value> {
     serde_json::from_str(text).expect("assets/*.json must be a valid JSON array")
 }
@@ -81,9 +106,34 @@ pub fn normalize(tree: &mut Value) {
     let Some(root) = tree.as_object_mut() else {
         return;
     };
+    with_factory_defaults(root);
     with_built_in_defaults(root);
     without_invalid_references(root);
     with_values_in_range(root);
+}
+
+/// 补齐 Kotlin typed Settings 恒存在的出厂字段（只补缺失，不动已有值）
+fn with_factory_defaults(root: &mut Map<String, Value>) {
+    for (k, v) in DEFAULT_SETTINGS.iter() {
+        if !root.contains_key(k) {
+            root.insert(k.clone(), v.clone());
+        }
+    }
+    // Uuid.random() 字段与 BingLocalOptions()（默认 searchServices，id 随机）
+    for key in RANDOM_UUID_KEYS {
+        if !root.contains_key(*key) {
+            root.insert(
+                (*key).to_string(),
+                Value::String(uuid::Uuid::new_v4().to_string()),
+            );
+        }
+    }
+    if !root.contains_key("searchServices") {
+        root.insert(
+            "searchServices".to_string(),
+            serde_json::json!([{ "type": "bing_local", "id": uuid::Uuid::new_v4().to_string() }]),
+        );
+    }
 }
 
 fn with_built_in_defaults(root: &mut Map<String, Value>) {
@@ -315,5 +365,36 @@ mod tests {
         assert_eq!(tree["searchServiceSelected"], json!(0));
         assert_eq!(tree["defaultTTSPlaybackSpeed"], json!(2.0));
         assert_eq!(tree["autoCompressThreshold"], json!(0.5));
+    }
+
+    #[test]
+    fn fresh_install_gets_kotlin_factory_defaults() {
+        // 全新安装（无 settings.json）后快照必须带上前端硬读的 typed 默认字段，
+        // 否则 conversations 页读 settings.displaySetting.userNickname 直接 OOPs
+        let mut tree = json!({});
+        normalize(&mut tree);
+        assert_eq!(tree["displaySetting"]["userNickname"], json!(""));
+        assert_eq!(tree["displaySetting"]["fontSizeRatio"], json!(1));
+        assert_eq!(tree["themeId"], json!("sakura"));
+        assert_eq!(tree["dynamicColor"], json!(true));
+        assert_eq!(tree["networkSetting"]["enableAutoRetry"], json!(true));
+        assert_eq!(tree["assistantId"], json!("0950e2dc-9bd5-4801-afa3-aa887aa36b4e"));
+        assert_eq!(tree["backupReminderConfig"]["enabled"], json!(false));
+        assert_eq!(tree["webDavConfig"]["liveSyncEnabled"], json!(false));
+        assert_eq!(tree["stationConfig"]["enabled"], json!(false));
+        // 随机 UUID 字段：缺失时补齐且形如 uuid4
+        for key in ["chatModelId", "fastModelId", "imageGenerationModelId", "translateModeId", "ocrModelId"] {
+            let v = tree[key].as_str().unwrap_or_default();
+            assert!(uuid::Uuid::parse_str(v).is_ok(), "{key} 应为 uuid: {v}");
+        }
+        assert_eq!(tree["searchServices"].as_array().unwrap().len(), 1);
+        assert_eq!(tree["searchServices"][0]["type"], json!("bing_local"));
+        // 已有值绝不覆盖
+        let mut tree2 = json!({ "themeId": "claude", "displaySetting": { "userNickname": "hi" } });
+        normalize(&mut tree2);
+        assert_eq!(tree2["themeId"], json!("claude"));
+        assert_eq!(tree2["displaySetting"]["userNickname"], json!("hi"));
+        // displaySetting 缺子字段也不补（Kotlin 整个对象要么全有要么没有，patch 语义原样）
+        assert!(!tree2["displaySetting"].as_object().unwrap().contains_key("fontSizeRatio"));
     }
 }
