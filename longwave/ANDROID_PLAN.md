@@ -49,6 +49,7 @@ Longwave.apk
 - **静态资源版本标记陷阱**：`.lw-static-version` 只认 versionName+Code，同号覆盖安装不会重新解压 assets → 手机上跑旧前端。改前端后要么 `pm clear`，要么升版本号
 - web-ui 侧栏品牌彩条原写死 `w-[315px]`（桌面 21rem 面板），手机抽屉 18rem 装不下会溢出到遮罩；已改 `w-[calc(100%+13px)]` 自适应（源码在归档区 web-ui，非 git）
 - **Android 16 (targetSdk 36) 返回分发默认切到 OnBackInvokedDispatcher**：`enableOnBackInvokedCallback` 缺省即 true，传统 `onBackPressed()` 重写**静默失效**——表现为设置页返回手势直接 finish 回桌面（测试机 Xiaomi 13 Pro / Android 16 / HyperOS V816 实测）。修法：manifest 显式 `android:enableOnBackInvokedCallback="false"` + `onBackPressed()` 里先问 web 桥（`window.__lwNativeBack`，见 `app/lib/native-back.ts`：转场反放/关抽屉认领返回，native 带 300ms 看门狗兜底 history 后退/退出）；转场反放的落点导航用 history idx 精确回退（`settings-zoom.tsx`），不在栈里留陈旧条目（提交 32658ca + 返回桥后续提交）
+- **WebView localStorage 按 origin（scheme+host+port）隔离，服务端随机端口 = 每次重启全丢 UI 持久化**：两端壳都 `port: 0` 让系统挑口 → `http://127.0.0.1:<随机口>` 每次启动不同 origin → 语言/主题/设置宫格折叠态等 localStorage 持久化重启即失效（leveldb 有写入但新 origin 读不到，极易误判成"没写盘"）。修法：固定端口 39321（lw-android `FIXED_PORT` + src-tauri `start_sidecar` 先试固定口、握手失败回退随机口），origin 稳定后持久化自然生效。排查口诀：**持久化"随机失效"先怀疑 origin 变了**
 
 ## 遗留/待决
 - rikkahub-master 已归档 `D:\dev\rikkahub-master-archive`（web-ui 源码在其中）；工作区已改名 `D:\dev\LONGWAVE`（用户手动完成）

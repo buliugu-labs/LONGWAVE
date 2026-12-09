@@ -27,6 +27,10 @@ struct ServerSlot {
 
 static SLOT: OnceLock<Mutex<Option<ServerSlot>>> = OnceLock::new();
 
+/// 固定服务端口：WebView origin 决定 localStorage 隔离（详见 nativeStart 内注释）。
+/// 桌面壳（src-tauri）用同一约定，两端同机并存时后起的一方自动回退随机口。
+const FIXED_PORT: u16 = 39321;
+
 fn slot() -> &'static Mutex<Option<ServerSlot>> {
     SLOT.get_or_init(|| Mutex::new(None))
 }
@@ -90,7 +94,10 @@ pub extern "system" fn Java_com_buliugu_longwave_NativeBridge_nativeStart<'local
         // 自立门户：不导入 RikkaHub 数据（无 legacy 参数）
         import_pb: None,
         import_legacy_db: None,
-        port: 0,
+        // 固定端口：WebView 的 origin（scheme+host+port）决定 localStorage 隔离，
+        // 随机口会让语言/主题/设置宫格折叠态等 UI 持久化每次重启全丢。被占则回退
+        // 随机口（降级：该次丢持久化，功能正常）。
+        port: FIXED_PORT,
     };
 
     let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
@@ -99,7 +106,22 @@ pub extern "system" fn Java_com_buliugu_longwave_NativeBridge_nativeStart<'local
     };
     let handle = match rt.block_on(lw_server::start(cfg)) {
         Ok(h) => h,
-        Err(e) => return fail(&mut env, format!("server start: {e:#}")),
+        Err(e) => {
+            tracing::warn!("lw-android: port {FIXED_PORT} unavailable ({e:#}), retrying on ephemeral port");
+            let mut retry = lw_server::ServerConfig {
+                static_root: PathBuf::from(&static_dir),
+                settings: data.join("settings.json"),
+                db: data.join("longwave.sqlite"),
+                files_dir: None,
+                import_pb: None,
+                import_legacy_db: None,
+                port: 0,
+            };
+            match rt.block_on(lw_server::start(retry)) {
+                Ok(h) => h,
+                Err(e2) => return fail(&mut env, format!("server start: {e2:#}")),
+            }
+        }
     };
     let port = handle.port();
     tracing::info!("lw-android: server up on port {port}");

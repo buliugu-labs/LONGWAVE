@@ -138,6 +138,31 @@ const ENTRIES: Record<CategoryKey, SettingsEntry[]> = {
 /** 上次离开设置宫格时选中的栏目（返回键缩回动画的落点要跟着它，不能被重置成默认栏） */
 let rememberedActiveKey: CategoryKey = "models";
 
+// 移动端手风琴折叠状态的持久化（localStorage，语言/主题同款模式）：
+// 组件随路由卸载重挂、应用重启后都恢复上次的收起集合；桌面端没有手风琴，不参与
+const COLLAPSED_STORAGE_KEY = "settings-collapsed";
+
+function readCollapsedKeys(): CategoryKey[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (key): key is CategoryKey => CATEGORIES.some((category) => category.key === key),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeCollapsedKeys(keys: CategoryKey[]) {
+  try {
+    window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(keys));
+  } catch {
+    // 存储写不进（隐私模式等）就算了，只丢持久化不丢功能
+  }
+}
+
 export default function SettingsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -148,8 +173,8 @@ export default function SettingsPage() {
   );
 
   const [activeKey, setActiveKey] = React.useState<CategoryKey>(rememberedActiveKey);
-  // 移动端手风琴收起的栏目集合；空集 = 全部展开（默认）
-  const [collapsedKeys, setCollapsedKeys] = React.useState<CategoryKey[]>([]);
+  // 移动端手风琴收起的栏目集合；空集 = 全部展开（默认）；从 localStorage 恢复上次收起状态
+  const [collapsedKeys, setCollapsedKeys] = React.useState<CategoryKey[]>(readCollapsedKeys);
   const active = CATEGORIES.some((category) => category.key === activeKey)
     ? activeKey
     : CATEGORIES[0].key;
@@ -362,13 +387,13 @@ export default function SettingsPage() {
                 type="button"
                 aria-expanded={!collapsed}
                 className="flex min-h-12 w-full items-center gap-2.5 py-3 text-left"
-                onClick={() =>
-                  setCollapsedKeys((current) =>
-                    current.includes(category.key)
-                      ? current.filter((key) => key !== category.key)
-                      : [...current, category.key],
-                  )
-                }
+                onClick={() => {
+                  const next = collapsedKeys.includes(category.key)
+                    ? collapsedKeys.filter((key) => key !== category.key)
+                    : [...collapsedKeys, category.key];
+                  setCollapsedKeys(next);
+                  writeCollapsedKeys(next);
+                }}
               >
                 <span
                   className="h-4 w-[3px] shrink-0 rounded-full"

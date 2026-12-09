@@ -153,7 +153,12 @@ fn resolve_paths() -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
     ))
 }
 
-fn start_sidecar() -> Result<(Child, u16), Box<dyn std::error::Error>> {
+/// 固定服务端口：WebView 的 origin（scheme+host+port）决定 localStorage 隔离，
+/// 随机口会让语言/主题/设置宫格折叠态等 UI 持久化每次重启全丢。被占则回退随机口
+/// （降级：该次丢持久化，功能正常）。与 lw-android 的 FIXED_PORT 同一约定。
+const FIXED_PORT: u16 = 39321;
+
+fn spawn_sidecar_with(port: u16) -> Result<(Child, u16), Box<dyn std::error::Error>> {
     let (server, static_root, settings, db) = resolve_paths()?;
 
     let mut child = {
@@ -164,7 +169,7 @@ fn start_sidecar() -> Result<(Child, u16), Box<dyn std::error::Error>> {
             .arg(&settings)
             .arg("--db")
             .arg(&db)
-            .arg("--port=0")
+            .arg(format!("--port={port}"))
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
         // GUI 壳下别弹 console 黑窗
@@ -177,13 +182,24 @@ fn start_sidecar() -> Result<(Child, u16), Box<dyn std::error::Error>> {
     };
 
     let stdout = child.stdout.take().ok_or("sidecar has no stdout")?;
-    let port = BufReader::new(stdout)
+    let actual = BufReader::new(stdout)
         .lines()
         .map_while(Result::ok)
         .find_map(|l| l.strip_prefix("LONGWAVE_PORT=").map(|p| p.trim().to_string()))
         .and_then(|p| p.parse::<u16>().ok())
         .ok_or("no LONGWAVE_PORT handshake from sidecar")?;
-    Ok((child, port))
+    Ok((child, actual))
+}
+
+fn start_sidecar() -> Result<(Child, u16), Box<dyn std::error::Error>> {
+    // 先试固定口；sidecar 绑不上会带着错误退出（拿不到握手行），杀掉换随机口重试
+    match spawn_sidecar_with(FIXED_PORT) {
+        Ok(pair) => Ok(pair),
+        Err(e) => {
+            eprintln!("longwave: port {FIXED_PORT} unavailable ({e}), retrying on ephemeral port");
+            spawn_sidecar_with(0)
+        }
+    }
 }
 
 fn kill_sidecar(app: &AppHandle) {
