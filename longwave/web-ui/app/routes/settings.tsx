@@ -357,7 +357,7 @@ export default function SettingsPage() {
         {CATEGORIES.map((category, index) => {
           const collapsed = collapsedKeys.includes(category.key);
           return (
-            <div key={category.key} className="border-b border-border/60 last:border-b-0">
+            <div key={category.key} className="pb-4">
               <button
                 type="button"
                 aria-expanded={!collapsed}
