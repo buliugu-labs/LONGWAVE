@@ -145,10 +145,64 @@ function SidebarProvider({
           {...props}
         >
           {children}
+          <MobileEdgeSwipe />
         </div>
       </TooltipProvider>
     </SidebarContext.Provider>
   )
+}
+
+// 移动端：从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例）。
+// 实现要点：
+// - document 级 passive 监听，不渲染任何元素 → 不挡左缘内容的点击（侧栏开关按钮照常可点）
+// - 触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；Telegram 类应用同策略）
+// - Android 全面屏手势的"返回"区占最外缘 ~20dp，从那里起滑会被系统吃掉，属预期
+// - 要求横向位移主导（|dx| > 1.2|dy|）+ 行程 ≥56px，避免误触纵向滚动/普通点击
+const EDGE_SWIPE_TRAVEL = 56
+
+function MobileEdgeSwipe() {
+  const { isMobile, openMobile, setOpenMobile } = useSidebar()
+
+  React.useEffect(() => {
+    if (!isMobile || openMobile) return
+
+    let startX = 0
+    let startY = 0
+    let tracking = false
+
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (t === undefined) return
+      tracking = t.clientX <= window.innerWidth * 0.75
+      startX = t.clientX
+      startY = t.clientY
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking) return
+      const t = e.touches[0]
+      if (t === undefined) return
+      const dx = t.clientX - startX
+      const dy = t.clientY - startY
+      if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        tracking = false
+        setOpenMobile(true)
+      }
+    }
+    const onTouchEnd = () => {
+      tracking = false
+    }
+
+    window.addEventListener("touchstart", onTouchStart, { passive: true })
+    window.addEventListener("touchmove", onTouchMove, { passive: true })
+    window.addEventListener("touchend", onTouchEnd, { passive: true })
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart)
+      window.removeEventListener("touchmove", onTouchMove)
+      window.removeEventListener("touchend", onTouchEnd)
+    }
+  }, [isMobile, openMobile, setOpenMobile])
+
+  return null
 }
 
 function Sidebar({
