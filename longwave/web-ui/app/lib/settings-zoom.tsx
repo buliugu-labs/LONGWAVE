@@ -189,8 +189,19 @@ export function closeSettingsZoomIfRecorded(navigate: (to: string) => void, from
 export function armZoomShrink() {
   const { session } = useZoomStore.getState();
   if (!session || session.kind !== "close" || session.phase !== "rise") return;
-  const el = session.armSelector ? document.querySelector(session.armSelector) : null;
-  const rect = el?.getBoundingClientRect();
+  // 同一 href 可能有多行命中（桌面右栏被 max-md:hidden 藏进 DOM 仍参与 querySelector，
+  // display:none 的元素 rect 全 0）——取第一个真实可见的，否则灰块会缩回左上角
+  let rect: DOMRect | undefined;
+  const selector = session.armSelector;
+  if (selector) {
+    for (const el of document.querySelectorAll(selector)) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rect = r;
+        break;
+      }
+    }
+  }
   useZoomStore.setState({
     session: {
       ...session,
