@@ -2,12 +2,16 @@ package com.buliugu.longwave
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -33,7 +37,54 @@ class MainActivity : Activity() {
         }
 
         web = WebView(this)
-        web.setBackgroundColor(Color.WHITE)
+        if (BuildConfig.DEBUG) {
+            // 调试桥：运行时切 forceDark/算法取色并读回状态（配合 DevTools 协议
+            // 做 prefers-color-scheme 门控的 A/B 实测，见深色跟随排查记录）
+            web.addJavascriptInterface(
+                object {
+                    // @JavascriptInterface 跑在 JavaBridge 线程，WebView 方法必须
+                    // 回主线程调；latch 同步等结果，方便 DevTools 脚本直接读返回
+                    @JavascriptInterface
+                    @Suppress("DEPRECATION")
+                    fun dbgSetForceDark(mode: Int): String = dbgRun {
+                        web.settings.forceDark = mode
+                        "ok"
+                    }
+
+                    @JavascriptInterface
+                    fun dbgSetAlgorithmicDarkening(allowed: Boolean): String = dbgRun {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            web.settings.setAlgorithmicDarkeningAllowed(allowed)
+                        }
+                        "ok"
+                    }
+
+                    @JavascriptInterface
+                    @Suppress("DEPRECATION")
+                    fun dbgGetState(): String = dbgRun {
+                        "forceDark=" + web.settings.forceDark +
+                            ",algDark=" + web.settings.isAlgorithmicDarkeningAllowed
+                    }
+
+                    private fun dbgRun(block: () -> String): String {
+                        var out = "?"
+                        val latch = java.util.concurrent.CountDownLatch(1)
+                        web.post {
+                            out = try {
+                                block()
+                            } catch (t: Throwable) {
+                                "ERR=" + t
+                            }
+                            latch.countDown()
+                        }
+                        latch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                        return out
+                    }
+                },
+                "__lwDebug",
+            )
+        }
+
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -41,7 +92,15 @@ class MainActivity : Activity() {
             // 壳只服务回环内容，禁文件访问收安全面
             allowFileAccess = false
             cacheMode = WebSettings.LOAD_DEFAULT
+            // 深浅色「跟随系统」的总开关：不显式允许算法取色，WebView 的
+            // prefers-color-scheme 恒报 light，web-ui 的跟随系统就是摆设
+            // （小米13Pro/Android16 实测：系统深色 + 跟随系统 → matchMedia 仍 false）。
+            // API 33 起为公共 API；更老的系统保持现状（恒浅色，优雅降级）。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setAlgorithmicDarkeningAllowed(true)
+            }
         }
+        applyNightBackground()
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                 Log.d(WEB_TAG, "${msg.message()} (-- ${msg.sourceId()}:${msg.lineNumber()})")
@@ -77,6 +136,23 @@ class MainActivity : Activity() {
             return
         }
         web.loadUrl("http://127.0.0.1:$port/")
+    }
+
+    // 深浅色切换时 uiMode 在 configChanges 里、Activity 不重建：原生侧背景
+    // （WebView 画布 + 窗口底色，edge-to-edge 下状态栏/手势条区域露的就是它）
+    // 手动跟着换，免得深色模式下顶一条浅色边。web 内容自己会跟——
+    // WebView 收到新 configuration 后 prefers-color-scheme 媒体查询自动更新。
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyNightBackground()
+    }
+
+    private fun applyNightBackground() {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val color = if (night) Color.BLACK else Color.WHITE
+        web.setBackgroundColor(color)
+        window.setBackgroundDrawable(ColorDrawable(color))
     }
 
     // 系统返回（手势/按键）：先问 web 能否消化这条返回（转场反放动画/关抽屉，见 native-back.ts）；
