@@ -69,7 +69,7 @@ export default function SettingsThemePage() {
   const handleDeleteCustom = (custom: CustomTheme) => {
     const next = customThemes.filter((c) => c.id !== custom.id);
     const fields: Record<string, unknown> = { customThemes: next };
-    if (settings.themeId === custom.id) fields.themeId = "sakura";
+    if (settings.themeId === custom.id) fields.themeId = "minimal";
     void patch(fields);
   };
 

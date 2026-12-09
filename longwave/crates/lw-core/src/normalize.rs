@@ -375,7 +375,7 @@ mod tests {
         normalize(&mut tree);
         assert_eq!(tree["displaySetting"]["userNickname"], json!(""));
         assert_eq!(tree["displaySetting"]["fontSizeRatio"], json!(1));
-        assert_eq!(tree["themeId"], json!("sakura"));
+        assert_eq!(tree["themeId"], json!("minimal"));
         assert_eq!(tree["dynamicColor"], json!(true));
         assert_eq!(tree["networkSetting"]["enableAutoRetry"], json!(true));
         assert_eq!(tree["assistantId"], json!("0950e2dc-9bd5-4801-afa3-aa887aa36b4e"));
