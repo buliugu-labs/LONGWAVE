@@ -10,6 +10,12 @@
 //!
 //! UI/logo 是占位（System.Drawing 画的圆角 "L"），按设计稿替换不影响本文件结构。
 
+// Release 必须是 GUI 子系统：否则双击启动时 Windows 给壳本身分配控制台黑窗，
+// 且进程存活期间不关闭（托盘常驻时永远不关）。壳有了控制台还会连累 sidecar——
+// CREATE_NO_WINDOW 对"父进程已挂控制台"的子进程不生效，server 会跟着继承/自建控制台。
+// debug 构建保留控制台便于看日志（cfg_attr 只在非 debug 生效）。Tauri 官方模板标配。
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
