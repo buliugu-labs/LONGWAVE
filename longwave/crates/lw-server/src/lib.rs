@@ -5,6 +5,9 @@ pub mod ai_icon;
 pub mod api;
 pub mod error;
 pub mod files;
+pub mod run;
+
+pub use run::{start, ServerConfig, ServerHandle};
 
 use std::sync::Arc;
 

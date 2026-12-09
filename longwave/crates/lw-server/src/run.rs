@@ -1,0 +1,209 @@
+//! 服务器装配与生命周期。桌面 main 与安卓 JNI 壳（lw-android）共用：
+//! 这里只负责组装 + 绑定 + spawn，`start` 立即返回（带实际端口与关停句柄），
+//! 日志初始化、握手行输出、进程存活策略由调用方决定。
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::Context;
+use axum::Router;
+use lw_core::{Db, SettingsStore};
+use serde_json::json;
+use tower_http::services::{ServeDir, ServeFile};
+
+use crate::{api, AppState, ChatState, FilesState};
+
+/// start() 的入参。settings/db/static_root 为必填（与桌面 CLI 的必填校验一致）；
+/// files_dir 缺省 = <db 所在目录>/files（对齐 Kotlin AppPaths.filesDir）。
+pub struct ServerConfig {
+    pub static_root: PathBuf,
+    pub settings: PathBuf,
+    pub db: PathBuf,
+    pub files_dir: Option<PathBuf>,
+    /// 老 DataStore pb，仅当 settings.json 不存在时做一次 seed（幂等）
+    pub import_pb: Option<PathBuf>,
+    /// 老 sqlite，仅当新库为空时导入（幂等保护在 import_legacy_db 内部还有一层）
+    pub import_legacy_db: Option<PathBuf>,
+    /// 0 = 系统挑端口；实际端口从 start() 返回值取
+    pub port: u16,
+}
+
+/// start() 的返回：实际端口 + 关停句柄。
+/// 注意：句柄被 drop（且未显式 shutdown）时服务器会优雅关停——
+/// 长驻壳（如 lw-android）应把句柄存进静态槽，只在显式 stop 时释放。
+pub struct ServerHandle {
+    port: u16,
+    shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl ServerHandle {
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// 触发优雅关停（幂等）。
+    pub fn shutdown(&mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+/// 老 DataStore pb → Longwave settings seed 树（字段名迁移表在 lw-core::import）
+fn settings_seed_from_pb(pb_path: &Path) -> anyhow::Result<serde_json::Value> {
+    let bytes = std::fs::read(pb_path)
+        .with_context(|| format!("read legacy settings {}", pb_path.display()))?;
+    lw_core::import::migrate_legacy_settings(&bytes)
+}
+
+/// 组装全部状态、绑定 127.0.0.1、spawn axum serve，立即返回。
+/// 不在内部初始化 tracing subscriber / 不打印握手行（调用方职责）。
+pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
+    let settings_path = cfg.settings;
+    let db_path = cfg.db;
+    let static_root = cfg.static_root;
+    let files_root = cfg
+        .files_dir
+        .clone()
+        .unwrap_or_else(|| db_path.parent().unwrap_or(Path::new(".")).join("files"));
+    // M6 本地备份：暂存恢复必须在打开 SettingsStore/Db 之前安装（对齐安卓 applyPendingRestore）
+    let backup_paths = Arc::new(lw_core::backup::BackupPaths {
+        settings: settings_path.clone(),
+        db: db_path.clone(),
+        files_root: files_root.clone(),
+    });
+    if lw_core::backup::apply_pending_restore(&backup_paths)? {
+        tracing::info!("applied pending backup restore before startup");
+    }
+    // settings.json 不存在时才从老 DataStore 做一次 seed（幂等，不覆盖已有配置）
+    let seed = match &cfg.import_pb {
+        Some(pb) if !settings_path.exists() => settings_seed_from_pb(pb)?,
+        Some(pb) => {
+            tracing::info!(
+                "settings exists, skip --import-legacy-settings {}",
+                pb.display()
+            );
+            json!({ "desktopCloseBehavior": "ASK", "desktopThemeMode": "SYSTEM" })
+        }
+        None => json!({ "desktopCloseBehavior": "ASK", "desktopThemeMode": "SYSTEM" }),
+    };
+    let store = SettingsStore::open(&settings_path, seed)
+        .await
+        .with_context(|| format!("open settings {}", settings_path.display()))?;
+    let db = Db::open(&db_path).with_context(|| format!("open db {}", db_path.display()))?;
+    // 空库才导入老 sqlite（幂等保护在 import_legacy_db 内部还有一层）
+    if let Some(legacy) = &cfg.import_legacy_db {
+        if db.conversation_count()? == 0 {
+            let stats = lw_core::import::import_legacy_db(legacy, &db)
+                .with_context(|| format!("import legacy db {}", legacy.display()))?;
+            tracing::info!(
+                "imported legacy db: {} conversations, {} nodes, {} folders, {} managed files",
+                stats.conversations,
+                stats.message_nodes,
+                stats.folders,
+                stats.managed_files
+            );
+        } else {
+            tracing::info!("db not empty, skip --import-legacy-db");
+        }
+    }
+
+    let state = Arc::new(AppState {
+        settings: store.clone(),
+        db: db.clone(),
+    });
+    let files_state = FilesState {
+        db: db.clone(),
+        files_root: files_root.clone(),
+    };
+    // provider 无状态（OpenAiConfig 每次调用从 settings 树传），全局一个就够。
+    // M5-6：settings 顶层 stationConfig.enabled → 切电台代理形态（重启生效；
+    // 登录即热切是 M6 同步体系的事）。providerRef = 本地树 provider.id（S4 同步镜像）
+    let provider: Arc<dyn lw_ai::agent::AiProvider> =
+        match lw_ai::provider::station::StationConfig::from_settings(&state.settings.snapshot()) {
+            Some(cfg) => {
+                tracing::info!("station mode: AI 流量代理到 {}", cfg.base_url);
+                Arc::new(lw_ai::provider::station::StationProxyProvider::new(cfg))
+            }
+            None => Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
+        };
+    let chat = lw_core::ChatService::new(Arc::new(db), store, provider);
+    // MCP（M5-5）：连接池随 settings 变更对齐；配置驱动，启动先 reconcile 一次
+    let mcp = lw_core::mcp::McpManager::new(state.settings.clone());
+    chat.attach_mcp(Arc::clone(&mcp));
+    {
+        let mut rx = state.settings.subscribe();
+        tokio::spawn(async move {
+            mcp.reconcile().await;
+            while let Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) =
+                rx.recv().await
+            {
+                mcp.reconcile().await;
+            }
+        });
+    }
+    let chat_state = Arc::new(ChatState {
+        app: Arc::clone(&state),
+        chat,
+    });
+    // M6-b：Longwave Sync（LiveSync 客户端）。常驻循环自己按 settings 里的
+    // stationConfig + webDavConfig.liveSyncEnabled 决定跑不跑，配置不齐就纯空转。
+    let sync_engine = Arc::new(lw_core::sync::SyncEngine::new(
+        state.db.clone(),
+        state.settings.clone(),
+        files_root.clone(),
+        settings_path.parent().unwrap_or(Path::new(".")).join("livesync"),
+    ));
+    sync_engine.clone().spawn_loop();
+    // /api 命名空间独立子 trie（未匹配 → 404 壳）；其余路径静态文件 → index.html（SPA）。
+    // /api/* 绝不落进 SPA 壳，对齐 Kotlin StatusPages。
+    let app = Router::new()
+        .nest(
+            "/api",
+            api::api_routes()
+                .with_state(Arc::clone(&state))
+                .merge(api::chat_api_routes().with_state(Arc::clone(&chat_state)))
+                .merge(api::files::files_routes().with_state(files_state))
+                .merge(api::memory_routes::memory_routes().with_state(
+                    api::memory_routes::MemoryState {
+                        db: state.db.clone(),
+                        settings: state.settings.clone(),
+                    },
+                ))
+                .merge(api::backup::backup_routes().with_state(Arc::new(
+                    api::backup::BackupState {
+                        app: Arc::clone(&state),
+                        paths: Arc::clone(&backup_paths),
+                        busy: Arc::new(tokio::sync::Mutex::new(())),
+                    },
+                )))
+                .merge(api::sync::sync_routes().with_state(Arc::new(
+                    api::sync::SyncState {
+                        engine: Arc::clone(&sync_engine),
+                    },
+                ))),
+        )
+        .fallback_service(
+            ServeDir::new(&static_root).fallback(ServeFile::new(static_root.join("index.html"))),
+        );
+
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", cfg.port)).await?;
+    // port=0 = 系统挑端口，系统壳用这个拿随机口；实际口从 bind 结果取
+    let port = listener.local_addr()?.port();
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(async move {
+        if let Err(e) = axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                let _ = shutdown_rx.await;
+            })
+            .await
+        {
+            tracing::error!("server error: {e}");
+        }
+    });
+    tracing::info!("longwave-server on http://127.0.0.1:{port}");
+    Ok(ServerHandle {
+        port,
+        shutdown_tx: Some(shutdown_tx),
+    })
+}
