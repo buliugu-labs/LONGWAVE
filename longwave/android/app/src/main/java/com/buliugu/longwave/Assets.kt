@@ -31,7 +31,9 @@ object Assets {
     private fun copyAssetTree(ctx: Context, assetPath: String, out: File) {
         val am = ctx.assets
         val children = am.list(assetPath)
-        if (children == null) {
+        // 注意：新版 Android 对"文件"路径 list() 返回空数组而非 null，
+        // 只判 null 会把文件建成空目录（小米 HyperOS 实测踩坑）。
+        if (children.isNullOrEmpty()) {
             out.parentFile?.mkdirs()
             am.open(assetPath).use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }

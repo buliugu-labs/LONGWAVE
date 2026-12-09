@@ -37,6 +37,8 @@ Longwave.apk
 - AGP 9.4 compileSdk 新 DSL：`compileSdk { version = release(37) { minorApiLevel = 2 } }`（不是整数）
 - jni 0.21.1 无 `#[jni]` 宏；手写入口直接收 `mut env: JNIEnv<'local>`（FFI-safe 透明包装）
 - PS 5.1 内联命令吞 `$var`/`$_` → 一律 -File 脚本
+- **AssetManager.list() 对文件路径在新版 Android 返回空数组而非 null**：只判 null 会把 assets 文件全建成空目录（HyperOS 实测白屏根因）；Assets.kt 已改 `isNullOrEmpty()`
+- HyperOS 侧载第三方 APK 需开发者选项开「USB 安装」，否则 `INSTALL_FAILED_USER_RESTRICTED`
 
 ## 遗留/待决
 - rikkahub-master 已归档 `D:\dev\rikkahub-master-archive`（web-ui 源码在其中）；工作区已改名 `D:\dev\LONGWAVE`（用户手动完成）
