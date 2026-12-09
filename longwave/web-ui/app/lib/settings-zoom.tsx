@@ -68,6 +68,25 @@ const K2A_EASE = [0.42, 0, 1, 1] as const; // ease-in：起势加速，终点恰
 // 相比反比例曲线，它的降速均匀铺满整段：肉眼是「一路稳稳地慢下来」，
 // 而不是「急刹后蠕行」。系数由上面的配平保证与 K2A 出闸速度无缝衔接。
 const K2B_EASE = (u: number) => u * (2 - u);
+/** cubic-bezier 手工采样（与 CSS [x1,y1,x2,y2] 同曲线）：二分法由 x 解出 t 再取 y；供 rAF 段手动插值用 */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  return (u: number) => {
+    if (u <= 0) return 0;
+    if (u >= 1) return 1;
+    let lo = 0;
+    let hi = 1;
+    let t = u;
+    for (let i = 0; i < 24; i++) {
+      const x = 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+      if (Math.abs(x - u) < 1e-4) break;
+      if (x < u) lo = t;
+      else hi = t;
+      t = (lo + hi) / 2;
+    }
+    return 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
+  };
+}
+const K2A_EASE_FN = cubicBezier(0.42, 0, 1, 1);
 const ICON_MAX_SCALE = 8; // 图标跟随灰块的最大放大倍数（16px → 128px 英雄尺寸）
 
 /** 转场色块统一颜色：图标按钮那种灰（foreground/10 压在背景上的等效实色，放大后不透底） */
@@ -217,9 +236,69 @@ export function armZoomShrink() {
 export function SettingsZoomHost() {
   const session = useZoomStore((state) => state.session);
   const [mounted, setMounted] = React.useState(false);
+  const overlayRef = React.useRef<HTMLDivElement>(null);
 
   // prerender/SSR 阶段没有 document，挂到客户端后再渲染
   React.useEffect(() => setMounted(true), []);
+
+  // 缩回段改 rAF 逐帧手动插值：每帧重测落点图标的当前矩形，动画途中用户滚动宫格
+  // 落点跟着走，不再跑偏。缓动曲线原封不动（K2A 加速收 CLOSE_K2_TRAVEL 行程 + K2B
+  // 匀减速滑完），只是目标矩形从「rise 时一次测死」换成「实时」；每帧一次
+  // getBoundingClientRect + 四次 style 写入，比关键帧动画每帧改四个属性的开销只小不大。
+  const shrinking = session?.kind === "close" && session.phase === "shrink";
+  React.useEffect(() => {
+    if (!shrinking || !session || session.kind !== "close") return;
+    const el = overlayRef.current;
+    if (!el) return;
+    const speed = session.speed ?? 1;
+    const tA = CLOSE_K2A_MS * speed;
+    const tB = CLOSE_SHRINK_MS * speed - tA;
+    const selector = session.armSelector;
+    // 初始落点 = rise 时 armZoomShrink 测的；此后每帧尽力重测，某帧测不到就沿用上一帧
+    let box = {
+      left: session.rect.left,
+      top: session.rect.top,
+      width: session.rect.width,
+      height: session.rect.height,
+    };
+    const start = performance.now();
+    let raf = 0;
+    const fullAt = () => ({ left: -2, top: -2, width: window.innerWidth + 4, height: window.innerHeight + 4 });
+    // 先无条件写一帧起始几何（全屏位）：rise 阶段 framer 内联过位置样式，切到 shrink
+    // 后不再管理它们，这里接管起点，杜绝第一帧前的残留位跳变
+    {
+      const f = fullAt();
+      el.style.left = `${f.left}px`;
+      el.style.top = `${f.top}px`;
+      el.style.width = `${f.width}px`;
+      el.style.height = `${f.height}px`;
+    }
+    const step = (now: number) => {
+      const full = fullAt();
+      if (selector) {
+        for (const cand of document.querySelectorAll(selector)) {
+          const r = cand.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            box = { left: r.left, top: r.top, width: r.width, height: r.height };
+            break;
+          }
+        }
+      }
+      const elapsed = now - start;
+      const p =
+        elapsed <= tA
+          ? CLOSE_K2_TRAVEL * K2A_EASE_FN(elapsed / tA)
+          : CLOSE_K2_TRAVEL + (1 - CLOSE_K2_TRAVEL) * K2B_EASE(Math.min(1, (elapsed - tA) / tB));
+      const at = (a: number, b: number) => a + (b - a) * p;
+      el.style.left = `${at(full.left, box.left)}px`;
+      el.style.top = `${at(full.top, box.top)}px`;
+      el.style.width = `${at(full.width, box.width)}px`;
+      el.style.height = `${at(full.height, box.height)}px`;
+      if (elapsed < CLOSE_SHRINK_MS * speed) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [shrinking, session]);
 
   if (!mounted || !session || typeof document === "undefined") return null;
 
@@ -228,15 +307,10 @@ export function SettingsZoomHost() {
   const open = session.kind === "open";
   const Icon = session.icon;
 
-  // K2A/K2B 中转点：K2A 收完 CLOSE_K2_TRAVEL 行程处的几何值；keyframe times 精确卡衔接时刻
+  // 图标缩放的 K2A/K2B 中转值（scale 与位置无关，无需实时重测）
   const mix = (a: number, b: number) => a + (b - a) * CLOSE_K2_TRAVEL;
-  const mid = {
-    left: mix(full.left, box.left),
-    top: mix(full.top, box.top),
-    width: mix(full.width, box.width),
-    height: mix(full.height, box.height),
-  };
-  // close 分两段飞：rise 阶段全屏淡入（宫格在底下挂载、重测落点），shrink 阶段才向实时矩形收
+  // close 分两段飞：rise 阶段全屏淡入（宫格在底下挂载、重测落点），shrink 阶段由
+  // 上方 rAF 循环逐帧向「实时重测的图标矩形」收
   const rising = !open && session.phase === "rise";
   const posTransition = {
     duration: (CLOSE_SHRINK_MS * (session.speed ?? 1)) / 1000, // 每程可微调快慢，K2A/K2B 配比不变
@@ -248,6 +322,7 @@ export function SettingsZoomHost() {
     <AnimatePresence>
       <motion.div
         key={session.id}
+        ref={overlayRef}
         className="fixed z-[120] flex items-center justify-center overflow-hidden rounded-[2px]"
         style={{ backgroundColor: session.color }}
         initial={open ? { ...box, opacity: 1 } : { ...full, opacity: 0 }}
@@ -256,13 +331,8 @@ export function SettingsZoomHost() {
             ? { ...full, opacity: 0 }
             : rising
               ? { ...full, opacity: 1 }
-              : {
-                  left: [full.left, mid.left, box.left],
-                  top: [full.top, mid.top, box.top],
-                  width: [full.width, mid.width, box.width],
-                  height: [full.height, mid.height, box.height],
-                  opacity: 1,
-                }
+              : // shrink：left/top/width/height 由 rAF 循环直接写 style，framer 只保持 opacity
+                { opacity: 1 }
         }
         exit={{ opacity: 0, transition: { duration: FADE_MS / 1000 } }}
         transition={
@@ -282,14 +352,7 @@ export function SettingsZoomHost() {
                   default: { duration: 0 },
                   opacity: { duration: CLOSE_RISE_MS / 1000, ease: "easeOut", delay: CLOSE_PRE_MS / 1000 },
                 }
-              : {
-                  // K2A 加速 → K2B 匀减速滑行，落点是宫格刚重测回来的实时矩形
-                  left: posTransition,
-                  top: posTransition,
-                  width: posTransition,
-                  height: posTransition,
-                  opacity: { duration: 0 },
-                }
+              : { opacity: { duration: 0 } }
         }
       >
         {Icon && (
