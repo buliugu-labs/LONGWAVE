@@ -177,7 +177,7 @@ export function ConversationSearchButton({ onSelect }: ConversationSearchButtonP
                 <button
                   key={`${item.conversationId}-${item.messageId}`}
                   type="button"
-                  className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left transition hover:bg-muted active:bg-muted/70"
+                  className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left transition hover:bg-muted active:opacity-70"
                   onClick={() => {
                     onSelect(item.conversationId);
                     setOpen(false);
