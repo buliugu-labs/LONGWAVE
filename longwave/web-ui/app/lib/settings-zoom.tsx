@@ -22,6 +22,8 @@ type ZoomSession = {
   from?: string;
   /** 仅 close：目标页重挂载后按此选择器实测新落点 */
   armSelector?: string;
+  /** 仅 close：arm 时落点不可见（如入口在已收起的抽屉里）——缩回改为向左划出屏幕 */
+  armMissed?: boolean;
   /** 仅 close：缩回段时长系数（>1 更慢更舒展，<1 更利落）。默认 1 */
   speed?: number;
 };
@@ -225,6 +227,8 @@ export function armZoomShrink() {
     session: {
       ...session,
       phase: "shrink",
+      // 落点全不可见（入口多半在收起的抽屉里）：标记 armMissed，缩回段改向左划出
+      armMissed: !rect,
       ...(rect
         ? { rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } }
         : {}),
@@ -254,6 +258,8 @@ export function SettingsZoomHost() {
     const tA = CLOSE_K2A_MS * speed;
     const tB = CLOSE_SHRINK_MS * speed - tA;
     const selector = session.armSelector;
+    // 落点不可见（入口在收起的抽屉里）：不重测，目标矩形换成「同宽同高、水平滑出左屏外」
+    const missed = session.armMissed === true;
     // 初始落点 = rise 时 armZoomShrink 测的；此后每帧尽力重测，某帧测不到就沿用上一帧
     let box = {
       left: session.rect.left,
@@ -275,7 +281,7 @@ export function SettingsZoomHost() {
     }
     const step = (now: number) => {
       const full = fullAt();
-      if (selector) {
+      if (!missed && selector) {
         for (const cand of document.querySelectorAll(selector)) {
           const r = cand.getBoundingClientRect();
           if (r.width > 0 && r.height > 0) {
@@ -284,16 +290,20 @@ export function SettingsZoomHost() {
           }
         }
       }
+      // armMissed：对着空气缩回很怪，改成朝左划出屏幕（入口所在抽屉的方向）
+      const target = missed
+        ? { left: -box.width - 8, top: box.top, width: box.width, height: box.height }
+        : box;
       const elapsed = now - start;
       const p =
         elapsed <= tA
           ? CLOSE_K2_TRAVEL * K2A_EASE_FN(elapsed / tA)
           : CLOSE_K2_TRAVEL + (1 - CLOSE_K2_TRAVEL) * K2B_EASE(Math.min(1, (elapsed - tA) / tB));
       const at = (a: number, b: number) => a + (b - a) * p;
-      el.style.left = `${at(full.left, box.left)}px`;
-      el.style.top = `${at(full.top, box.top)}px`;
-      el.style.width = `${at(full.width, box.width)}px`;
-      el.style.height = `${at(full.height, box.height)}px`;
+      el.style.left = `${at(full.left, target.left)}px`;
+      el.style.top = `${at(full.top, target.top)}px`;
+      el.style.width = `${at(full.width, target.width)}px`;
+      el.style.height = `${at(full.height, target.height)}px`;
       if (elapsed < CLOSE_SHRINK_MS * speed) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
