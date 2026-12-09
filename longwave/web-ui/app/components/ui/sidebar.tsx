@@ -162,19 +162,19 @@ function SidebarProvider({
   )
 }
 
-// 移动端：从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例）。
-// 实现要点：
-// - document 级 passive 监听，不渲染任何元素 → 不挡左缘内容的点击（侧栏开关按钮照常可点）
-// - 触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；Telegram 类应用同策略）
+// 移动端侧边栏手势（iOS/安卓聊天应用惯例），document 级 passive 监听、不渲染任何元素：
+// - 抽屉收起时：从左缘右滑拉出。触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；
+//   Telegram 类应用同策略），不挡左缘内容的点击（侧栏开关按钮照常可点）
+// - 抽屉展开时：任意位置左滑推回（比只点右侧遮罩直觉）；抽屉内纵向滚动靠
+//   横向主导判定（|dx| > 1.2|dy|）隔离，不会误关
 // - Android 全面屏手势的"返回"区占最外缘 ~20dp，从那里起滑会被系统吃掉，属预期
-// - 要求横向位移主导（|dx| > 1.2|dy|）+ 行程 ≥56px，避免误触纵向滚动/普通点击
 const EDGE_SWIPE_TRAVEL = 56
 
 function MobileEdgeSwipe() {
   const { isMobile, openMobile, setOpenMobile } = useSidebar()
 
   React.useEffect(() => {
-    if (!isMobile || openMobile) return
+    if (!isMobile) return
 
     let startX = 0
     let startY = 0
@@ -183,7 +183,8 @@ function MobileEdgeSwipe() {
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0]
       if (t === undefined) return
-      tracking = t.clientX <= window.innerWidth * 0.75
+      // 拉出：只认左缘 75% 区；推回：全屏任意起滑都算
+      tracking = openMobile ? true : t.clientX <= window.innerWidth * 0.75
       startX = t.clientX
       startY = t.clientY
     }
@@ -193,7 +194,13 @@ function MobileEdgeSwipe() {
       if (t === undefined) return
       const dx = t.clientX - startX
       const dy = t.clientY - startY
-      if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (Math.abs(dx) <= Math.abs(dy) * 1.2) return
+      if (openMobile) {
+        if (-dx >= EDGE_SWIPE_TRAVEL) {
+          tracking = false
+          setOpenMobile(false)
+        }
+      } else if (dx >= EDGE_SWIPE_TRAVEL) {
         tracking = false
         setOpenMobile(true)
       }
