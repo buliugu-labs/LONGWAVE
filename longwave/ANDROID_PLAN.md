@@ -39,6 +39,9 @@ Longwave.apk
 - PS 5.1 内联命令吞 `$var`/`$_` → 一律 -File 脚本
 - **AssetManager.list() 对文件路径在新版 Android 返回空数组而非 null**：只判 null 会把 assets 文件全建成空目录（HyperOS 实测白屏根因）；Assets.kt 已改 `isNullOrEmpty()`
 - HyperOS 侧载第三方 APK 需开发者选项开「USB 安装」，否则 `INSTALL_FAILED_USER_RESTRICTED`
+- **targetSdk 35+ 强制 edge-to-edge**：WebView 内容顶到状态栏底下（顶栏按钮被时钟压住点不到）；且 **WebView 无视 View padding**，须外套 FrameLayout、insets padding 加容器上（MainActivity 已修）
+- **静态资源版本标记陷阱**：`.lw-static-version` 只认 versionName+Code，同号覆盖安装不会重新解压 assets → 手机上跑旧前端。改前端后要么 `pm clear`，要么升版本号
+- web-ui 侧栏品牌彩条原写死 `w-[315px]`（桌面 21rem 面板），手机抽屉 18rem 装不下会溢出到遮罩；已改 `w-[calc(100%+13px)]` 自适应（源码在归档区 web-ui，非 git）
 
 ## 遗留/待决
 - rikkahub-master 已归档 `D:\dev\rikkahub-master-archive`（web-ui 源码在其中）；工作区已改名 `D:\dev\LONGWAVE`（用户手动完成）
