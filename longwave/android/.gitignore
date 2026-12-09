@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+
+# Rust 构建产物（cargo-ndk 交叉编译输出），用 sync-native.ps1 重建
+app/src/main/jniLibs/

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 无 androidx 依赖，直接用 framework Material 主题；界面主题由 web-ui 自己管 -->
+    <style name="Theme.Longwave" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

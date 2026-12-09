@@ -1,0 +1,19 @@
+[package]
+name = "lw-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# so 名 = liblw_android.so（Kotlin System.loadLibrary("lw_android")）
+name = "lw_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+lw-server = { workspace = true }
+anyhow = { workspace = true }
+# JNI 桥：安卓禁 exec 侧车二进制，lw-server 编成 so 进壳进程
+jni = "0.21"
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

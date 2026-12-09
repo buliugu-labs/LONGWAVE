@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/lw-core", "crates/lw-server", "crates/lw-ai"]
+members = ["crates/lw-core", "crates/lw-server", "crates/lw-ai", "crates/lw-android"]
 
 [workspace.package]
 version = "1.0.0"
@@ -49,3 +49,4 @@ pdf-extract = { version = "0.12", default-features = false }
 
 lw-core = { path = "crates/lw-core" }
 lw-ai = { path = "crates/lw-ai" }
+lw-server = { path = "crates/lw-server" }

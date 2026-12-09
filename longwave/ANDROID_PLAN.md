@@ -1,38 +1,44 @@
-# Longwave 安卓版计划（2026-12-09 定稿，待开工）
+# Longwave 安卓版计划（2026-12-09 定稿并开工，进度见各步标注）
 
 ## 目标
 给 **Longwave（Rust 重写版）** 做 Android 客户端。**不是**编 rikkahub-master 的 Kotlin 原版 App（用户已明确否决该方向）。
 
+## 已定决策
+- **包名 `com.buliugu.longwave`**（用户拍板：有 buliugu.cloud/.asia 域名+备案，走传统 com. 风格；用户与原版开发者无关，GitHub/HF 名 Buliugu）
+- 应用名 Longwave，versionName 1.0.0 / versionCode 1，debug 先交付
+- 数据布局对齐桌面版：`<filesDir>/settings.json`、`<filesDir>/longwave.sqlite`、`<filesDir>/files/`；自立门户，不导入 RikkaHub 数据
+- 服务器随进程生灭：Application.onCreate 起服（MainActivity 重建不影响），无 nativeStop 常规路径
+
 ## 架构
 ```
 Longwave.apk
-├── Kotlin 壳（单 Activity + WebView，~300 行）
-│     启动：assets/static 解压到 filesDir → JNI nativeStart() → WebView 载 http://127.0.0.1:<port>
-└── liblw_android.so（新 crate lw-android：cdylib + jni crate）
-      复用 lw-server 全部路由/聊天/同步/备份（安卓禁 exec 侧车二进制，故编 so 进壳进程）
+├── Kotlin 壳（longwave/android/，单 Activity + WebView，无 androidx 依赖）
+│     Application：assets/static 解压到 filesDir/static → NativeBridge.nativeStart(filesDir, staticDir) → port
+│     MainActivity：WebView 载 http://127.0.0.1:<port>，console 转发 logcat（tag LongwaveWeb），debug 开 chrome://inspect
+└── liblw_android.so（crates/lw-android，cdylib + jni 0.21 手写 #[no_mangle] 入口）
+      nativeStart/nativeStop → tokio runtime（静态槽持有）→ lw_server::start(ServerConfig)
 ```
 
-## 侦察结论（已验证，勿重查）
-- lw-core/lw-ai/lw-server **零** `cfg(windows)`/winapi，全可移植 Rust
-- reqwest 用 **rustls**（无 OpenSSL 交叉编译坑）；唯一 C 依赖 = rusqlite bundled SQLite（NDK clang 可编）
-- `lw-server/src/main.rs` 仅 211 行，服务器组装全在其中；已支持 `--port=0` + 绑 127.0.0.1，stdout 打 `LONGWAVE_PORT=<port>` 握手行
-- lw-server 另有 lib.rs（导出 api/AppState/ChatState/FilesState）；src 下还有 ai_icon.rs、error.rs、files.rs、api/
+## 步骤进度
+1. ✅ `rustup target add aarch64-linux-android x86_64-linux-android`；`cargo install cargo-ndk`（4.1.2）
+2. ✅ lw-server 抽 `run::start(ServerConfig) -> ServerHandle`（run.rs；ServerHandle 带 port + 优雅关停 oneshot）；main.rs 变薄壳；**232 测试全绿**；提交 fd0acfa
+3. ✅ 新 crate `crates/lw-android`：JNI 入口 `Java_com_buliugu_longwave_NativeBridge_nativeStart/nativeStop`（jni 0.21.1 的 `#[jni]` 宏不存在，改手写 `#[no_mangle] extern "system" fn` + `mut env: JNIEnv<'local>` 直收，官方文档模式）；llvm-nm 验证符号正确
+4. ✅ 交叉编译 `-t arm64-v8a` 一次过（1m24s）：sys-locale/ring/SQLite-C 全部无坑；产物 25.7MB（未 strip，留符号好查崩溃；嫌大可 `[profile.release] strip=true`）
+5. ✅ Gradle 工程 `longwave/android/`：AGP 9.4.0 + Gradle 9.6.0（腾讯镜像，缓存复用）+ **AGP 9 内置 Kotlin（无 kotlin.android 插件，装了反而报错）**；compileSdk release(37)+minorApiLevel 2、minSdk 26、targetSdk 37；assets 94 文件（=release/Longwave/static 逐一对拍一致）；jniLibs/arm64-v8a/liblw_android.so；INTERNET + network_security_config 仅放行 127.0.0.1/localhost 明文
+6. ✅ debug APK 已出：`release/Longwave-1.0.0-android-arm64-debug.apk`（28.4MB，V2 调试签名，94 assets + 18.1MB strip 后 so；构建 43s）→ 待用户手机实测（问是否 adb 连机）
 
-## 步骤
-1. `rustup target add aarch64-linux-android x86_64-linux-android`；`cargo install cargo-ndk`
-2. lw-server：main.rs 组装逻辑抽到 lib `run` 模块 → `start(ServerConfig) -> anyhow::Result<u16>`（返回实际端口）；main.rs 变薄壳，Windows 行为不变（cargo test 回归）
-3. 新 crate `crates/lw-android`（cdylib，crate-type 加进 workspace）：JNI `nativeStart(dataDir, staticDir) -> port` / `nativeStop()`，内部起 tokio runtime 线程调 lw_server::run
-4. 交叉编译 `-t arm64-v8a`（模拟器再加 x86_64）。**风险点**：rusqlite bundled C、ring/rustls、`sys-locale`（唯一存疑，安卓不支持就 cfg 回退）
-5. Gradle 工程 `longwave/android/`：复用已缓存工具链（AGP 9.4.0 / Kotlin 2.4.21 / Gradle 9.6 / compileSdk android-37.2 / minSdk 26），WebView 壳 + 首启 assets 解压 + jniLibs/arm64-v8a/liblw_android.so；INTERNET 权限 + 127.0.0.1 cleartext 放行
-6. web-ui 静态产物（已构建好的：`release/Longwave/static`，~11MB/96 文件；UI 源码在归档 `D:\dev\rikkahub-master-archive\web-ui`）拷进 APK assets → `gradlew assembleDebug` 出包；用户手机实测（问是否 adb 连机）
+## 环境
+- NDK **r28b**：`D:\dev\android-sdk\ndk\28.1.13356709`；SDK 根 `D:\dev\android-sdk`（platforms android-37.0/37.2、build-tools 37.0.0、platform-tools 37.0.3、cmdline-tools 24.0=新 Android CLI：`android.exe --sdk=<root> sdk install "<pkg>"`）
+- JDK 21：`C:\Program Files\Java\jdk-21.0.11`；Gradle 发行版缓存：gradle-9.6.0-bin ✅
+- 构建脚本（TEMP\opencode）：build_android_so.ps1（cargo-ndk）、build_apk.ps1（gradlew）、scaffold_android.ps1（wrapper/assets/so 拷贝）
 
-## 环境（昨晚已就绪，全部复用）
-- NDK **r28b**：`D:\dev\android-sdk\ndk\28.1.13356709`；SDK 根 `D:\dev\android-sdk`（platform 37.2、build-tools 37.0.0、platform-tools 37.0.3、cmdline-tools 24.0=新 Android CLI，注意 `android.exe --sdk=<root> sdk install <pkg>` 语法，分号包名要引号）
-- JDK 21：`C:\Program Files\Java\jdk-21.0.11`（用户级 JAVA_HOME 已设）
-- 用户级 ANDROID_HOME/ANDROID_SDK_ROOT/Path 已设；Gradle/Maven 依赖缓存已热（rikkahub 首-build 29min 拉齐的）
-- D 盘余 171GB
+## 踩坑记录
+- AGP 9.0+：`org.jetbrains.kotlin.android` 插件被禁（内置 Kotlin 支持），声明即报错；rikkahub 主工程 plugins 里也没有它
+- AGP 9.4 compileSdk 新 DSL：`compileSdk { version = release(37) { minorApiLevel = 2 } }`（不是整数）
+- jni 0.21.1 无 `#[jni]` 宏；手写入口直接收 `mut env: JNIEnv<'local>`（FFI-safe 透明包装）
+- PS 5.1 内联命令吞 `$var`/`$_` → 一律 -File 脚本
 
 ## 遗留/待决
-- ~~rikkahub-master 处置~~ **已解决（12-09）**：整树挪到 `D:\dev\rikkahub-master-archive`（非 git 仓库，无历史损失；web-ui 源码在其中，改 UI 时去归档树取）。`src-tauri` 开发期静态路径已改指 `release/Longwave/static`。
-- Longwave Windows V1.0 已交付（提交 2b104bd/8b01668/8a1a086，zip 在 release/），桌面冒烟实例可能还开着（TEMP 数据目录）
-- 数据目录语义：app 私有 filesDir，自立门户，不导入 RikkaHub 数据
+- rikkahub-master 已归档 `D:\dev\rikkahub-master-archive`（web-ui 源码在其中）；工作区已改名 `D:\dev\LONGWAVE`（用户手动完成）
+- Windows V1.0 已交付（提交 2b104bd/8b01668/8a1a086）；桌面冒烟实例可能还开着
+- 后续候选：启动图标（现在系统默认）、x86_64 模拟器目标、release 签名、web-ui 移动端适配审查（web-ui 是桌面布局，手机 WebView 下侧栏/输入区体验待实测）
