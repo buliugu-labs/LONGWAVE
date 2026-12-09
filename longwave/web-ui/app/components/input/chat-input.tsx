@@ -494,6 +494,34 @@ function ChatInputInner({
     ? t("chat.placeholder_ready")
     : t("chat.placeholder_not_ready");
 
+  // 发送/停止按钮：桌面端渲染在工具行最右，移动端渲染在输入框上方最右（两处同一实现）
+  const renderSendButton = (extraClassName?: string) => (
+    <Button
+      aria-label={canStop ? "停止生成" : "发送消息"}
+      title={sendHint}
+      onClick={() => {
+        void handlePrimaryAction();
+      }}
+      disabled={actionDisabled}
+      size="icon"
+      className={cn(
+        "size-9 shrink-0 rounded-full",
+        isGenerating && !submitting
+          ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          : "bg-primary text-primary-foreground hover:bg-primary/90",
+        extraClassName,
+      )}
+    >
+      {submitting || uploading ? (
+        <LoaderCircle className="size-4 animate-spin" />
+      ) : isGenerating ? (
+        <Square className="size-4" />
+      ) : (
+        <ArrowUp className="size-4" />
+      )}
+    </Button>
+  );
+
   return (
     <div
       className={cn(
@@ -612,6 +640,10 @@ function ChatInputInner({
             </div>
           ) : null}
 
+          {/* 移动端：发送按钮挪到输入框上边最右侧（拇指热区在下方，发送在上方一眼锁定） */}
+          <div className="flex justify-end pb-1 md:hidden">
+            {renderSendButton()}
+          </div>
           <div className="border-b border-input/50 transition-colors focus-within:border-primary">
             <Textarea
               ref={textareaRef}
@@ -756,29 +788,8 @@ function ChatInputInner({
                 onOpenChange={setExtensionMenuOpen}
               />
               <ReasoningPickerButton disabled={!canSwitchModel} conversation={conversation} />
-              <Button
-                aria-label={canStop ? "停止生成" : "发送消息"}
-                title={sendHint}
-                onClick={() => {
-                  void handlePrimaryAction();
-                }}
-                disabled={actionDisabled}
-                size="icon"
-                className={cn(
-                  "size-9 shrink-0 rounded-full",
-                  isGenerating && !submitting
-                    ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    : "bg-primary text-primary-foreground hover:bg-primary/90",
-                )}
-              >
-                {submitting || uploading ? (
-                  <LoaderCircle className="size-4 animate-spin" />
-                ) : isGenerating ? (
-                  <Square className="size-4" />
-                ) : (
-                  <ArrowUp className="size-4" />
-                )}
-              </Button>
+              {/* 桌面端发送在工具行最右；移动端它已挪到输入框上方，这里隐藏 */}
+              {renderSendButton("hidden md:inline-flex")}
             </div>
           </div>
           <p className="sr-only">

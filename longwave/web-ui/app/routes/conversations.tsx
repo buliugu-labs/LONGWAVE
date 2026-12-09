@@ -1059,7 +1059,11 @@ function ConversationsPageInner() {
 
   const chatContent = (
     <div
-      className={cn("flex flex-1 flex-col min-h-0 overflow-hidden", isNewChat && "justify-center")}
+      className={cn(
+        "flex flex-1 flex-col min-h-0 overflow-hidden",
+        // 移动端：新对话输入区沉底（拇指可达）；桌面端保持垂直居中
+        isNewChat && "md:justify-center",
+      )}
     >
       {!isNewChat && (
         <div className="relative flex min-h-0 flex-1">
@@ -1082,7 +1086,7 @@ function ConversationsPageInner() {
         </div>
       )}
 
-      <div>
+      <div className={cn(isNewChat && "mt-auto md:mt-0")}>
         {isNewChat && (
           <div className="mb-4 text-center">
             <div className="mb-3 flex justify-center">
