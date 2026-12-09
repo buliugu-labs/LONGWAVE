@@ -5,7 +5,11 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
+  useNavigate,
 } from "react-router";
+
+import * as React from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Route } from "./+types/root";
@@ -15,7 +19,8 @@ import "./i18n";
 import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./components/theme-provider";
 import { SettingsThemeSync } from "./components/settings/theme-sync";
-import { SettingsZoomHost } from "./lib/settings-zoom";
+import { SettingsZoomHost, closeSettingsZoomIfRecorded } from "./lib/settings-zoom";
+import { installNativeBackBridge, registerNativeBackHandler } from "./lib/native-back";
 import { WebAuthGate } from "./components/web-auth-gate";
 
 const queryClient = new QueryClient();
@@ -42,11 +47,31 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * 系统返回桥：native 的 onBackPressed 会先问 window.__lwNativeBack()。
+ * 这里认领「有转场记录」的返回——播反放动画并由动画内部导航，与页面内返回按钮完全同路。
+ */
+function NativeBackBridge() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  React.useEffect(() => installNativeBackBridge(), []);
+  React.useEffect(
+    () =>
+      registerNativeBackHandler(() =>
+        closeSettingsZoomIfRecorded(navigate, location.pathname),
+      ),
+    [navigate, location.pathname],
+  );
+  return null;
+}
+
 function AppContent() {
   useSettingsSubscription();
   return (
     <ThemeProvider defaultTheme="system">
       <SettingsThemeSync />
+      <NativeBackBridge />
       <Outlet />
       <WebAuthGate />
       <SettingsZoomHost />

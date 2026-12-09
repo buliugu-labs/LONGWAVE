@@ -6,6 +6,7 @@ import { PanelLeftIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { useIsMobile } from "~/hooks/use-mobile"
+import { registerNativeBackHandler } from "~/lib/native-back"
 import { cn } from "~/lib/utils"
 import { Button } from "~/components/ui/button"
 import { Input } from "~/components/ui/input"
@@ -108,6 +109,15 @@ function SidebarProvider({
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [toggleSidebar])
+
+  // 系统返回桥：移动端抽屉开着时，返回先关抽屉，不落 history 后退/退出应用
+  React.useEffect(() => {
+    if (!isMobile || !openMobile) return
+    return registerNativeBackHandler(() => {
+      setOpenMobile(false)
+      return true
+    })
+  }, [isMobile, openMobile])
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.

@@ -20,6 +20,9 @@ import android.webkit.WebViewClient
 class MainActivity : Activity() {
     private lateinit var web: WebView
 
+    /** 返回桥问答代际：连按返回时旧问答作废，防双导航 */
+    private var backToken = 0
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,16 +79,31 @@ class MainActivity : Activity() {
         web.loadUrl("http://127.0.0.1:$port/")
     }
 
-    // 系统返回（手势/按键）：SPA 路由靠 history 栈，先让应用在内部退一步
-    // （子页→宫格→主页），栈底才真正退出。否则从任何设置子页一滑返回就直接回桌面。
+    // 系统返回（手势/按键）：先问 web 能否消化这条返回（转场反放动画/关抽屉，见 native-back.ts）；
+    // web 认领（返回 true）就自己导航，native 什么都不做；不认领才回退到
+    // WebView history 后退（子页→宫格→主页），栈底才真正退出。
     // manifest 未开 enableOnBackInvokedCallback，targetSdk 37 也仍走这条传统分发。
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (::web.isInitialized && web.canGoBack()) {
-            web.goBack()
-        } else {
-            super.onBackPressed()
+        val token = ++backToken
+        var acted = false
+        // 看门狗：页面 JS 死掉/重载中桥不回话时，300ms 后兜底执行，杜绝「返回键失灵」
+        web.postDelayed({
+            if (token == backToken && !acted) {
+                acted = true
+                fallbackBack()
+            }
+        }, BACK_WATCHDOG_MS)
+        web.evaluateJavascript("window.__lwNativeBack ? window.__lwNativeBack() : false") { handled ->
+            if (token != backToken || acted) return@evaluateJavascript
+            acted = true
+            if (handled != "true") fallbackBack()
         }
+    }
+
+    private fun fallbackBack() {
+        if (isFinishing || isDestroyed) return
+        if (web.canGoBack()) web.goBack() else finish()
     }
 
     override fun onDestroy() {
@@ -96,5 +114,6 @@ class MainActivity : Activity() {
     companion object {
         private const val TAG = "Longwave"
         private const val WEB_TAG = "LongwaveWeb"
+        private const val BACK_WATCHDOG_MS = 300L
     }
 }

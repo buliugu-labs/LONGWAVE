@@ -35,7 +35,15 @@ type ZoomOrigin = {
   armSelector: string;
   /** 这次打开的源页面路径：返回动画的导航目标（快链直接跳深层页时是 "/"，从宫格打开是 "/settings"） */
   backTo: string;
+  /** 打开时所在的 history idx：反放时按它精确回退，不在栈里留陈旧条目 */
+  fromIdx: number;
 };
+
+/** react-router 写进 history.state 的条目索引（精确回退用；拿不到记 -1，反放走 push 兜底） */
+function historyIdx(): number {
+  const s = window.history.state as { idx?: number } | null;
+  return typeof s?.idx === "number" ? s.idx : -1;
+}
 
 // —— 打开帧谱：K1 展开 0-270 → K2 切页 271-310 → K3 淡出 311-450 ——
 const OPEN_MS = 270;
@@ -99,7 +107,7 @@ export function openSettingsZoom(
   armSelector = `a[href="${to}"] [data-zoom-icon]`,
 ) {
   clearTimers();
-  const origin: ZoomOrigin = { rect, color, icon, to, armSelector, backTo };
+  const origin: ZoomOrigin = { rect, color, icon, to, armSelector, backTo, fromIdx: historyIdx() };
   useZoomStore.setState((state) => ({
     origins: [...state.origins, origin],
     session: { id: ++sessionId, kind: "open", rect, color, icon },
@@ -142,8 +150,16 @@ export function closeSettingsZoom(navigate: (to: string) => void, from: string, 
       icon: origin.icon,
     },
   }));
-  // 灰块升满不透明时（源页已缩走看不见）再切路由，底下换页无感；去哪由 origin.backTo 说了算
-  timers.push(window.setTimeout(() => navigate(origin.backTo), CLOSE_PRE_MS + CLOSE_RISE_MS - 10));
+  // 灰块升满不透明时（源页已缩走看不见）再切路由，底下换页无感。
+  // 优先精确回退：按（当前 idx − 本 origin 入栈 idx）退几步，恰好落回源页且不在栈里留
+  // 陈旧条目（否则下一次系统返回会把陈旧页翻上来）；idx 拿不到/栈对不上才 push backTo 兜底。
+  timers.push(
+    window.setTimeout(() => {
+      const delta = historyIdx() - origin.fromIdx;
+      if (delta >= 1) window.history.go(-delta);
+      else navigate(origin.backTo);
+    }, CLOSE_PRE_MS + CLOSE_RISE_MS - 10),
+  );
   // 兜底：目标页挂载后应立刻 armZoomShrink 重测；万一没走到（选择器落空），用旧坐标强制发射缩回
   timers.push(window.setTimeout(() => armZoomShrink(), CLOSE_PRE_MS + CLOSE_RISE_MS + 120));
   timers.push(
@@ -153,6 +169,17 @@ export function closeSettingsZoom(navigate: (to: string) => void, from: string, 
     ),
   );
   return true;
+}
+
+/**
+ * 系统返回桥入口：当前路径有「打开」记录就播反放动画（内部自行导航），返回 true；
+ * 动画进行中同样返回 true（吞掉这条返回，防双导航）；无记录返回 false（调用方回退 history/退出）。
+ */
+export function closeSettingsZoomIfRecorded(navigate: (to: string) => void, from: string): boolean {
+  const { session, origins } = useZoomStore.getState();
+  if (session) return true;
+  if (!origins.some((o) => o.to === from)) return false;
+  return closeSettingsZoom(navigate, from);
 }
 
 /**
