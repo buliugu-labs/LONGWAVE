@@ -76,6 +76,18 @@ class MainActivity : Activity() {
         web.loadUrl("http://127.0.0.1:$port/")
     }
 
+    // 系统返回（手势/按键）：SPA 路由靠 history 栈，先让应用在内部退一步
+    // （子页→宫格→主页），栈底才真正退出。否则从任何设置子页一滑返回就直接回桌面。
+    // manifest 未开 enableOnBackInvokedCallback，targetSdk 37 也仍走这条传统分发。
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::web.isInitialized && web.canGoBack()) {
+            web.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     override fun onDestroy() {
         web.destroy()
         super.onDestroy()
