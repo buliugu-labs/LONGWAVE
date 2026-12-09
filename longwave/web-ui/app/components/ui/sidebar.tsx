@@ -162,19 +162,20 @@ function SidebarProvider({
   )
 }
 
-// 移动端侧边栏手势（iOS/安卓聊天应用惯例），document 级 passive 监听、不渲染任何元素：
-// - 抽屉收起时：从左缘右滑拉出。触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；
-//   Telegram 类应用同策略），不挡左缘内容的点击（侧栏开关按钮照常可点）
-// - 抽屉展开时：任意位置左滑推回（比只点右侧遮罩直觉）；抽屉内纵向滚动靠
-//   横向主导判定（|dx| > 1.2|dy|）隔离，不会误关
+// 移动端：从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例）。
+// 实现要点：
+// - document 级 passive 监听，不渲染任何元素 → 不挡左缘内容的点击（侧栏开关按钮照常可点）
+// - 触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；Telegram 类应用同策略）
 // - Android 全面屏手势的"返回"区占最外缘 ~20dp，从那里起滑会被系统吃掉，属预期
+// - 要求横向位移主导（|dx| > 1.2|dy|）+ 行程 ≥56px，避免误触纵向滚动/普通点击
+// - 只负责"拉出"；关闭走 MobileSheetDrag 的跟手拖拽（阈值式左滑已并入拖拽，避免双手势打架）
 const EDGE_SWIPE_TRAVEL = 56
 
 function MobileEdgeSwipe() {
   const { isMobile, openMobile, setOpenMobile } = useSidebar()
 
   React.useEffect(() => {
-    if (!isMobile) return
+    if (!isMobile || openMobile) return
 
     let startX = 0
     let startY = 0
@@ -183,8 +184,7 @@ function MobileEdgeSwipe() {
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0]
       if (t === undefined) return
-      // 拉出：只认左缘 75% 区；推回：全屏任意起滑都算
-      tracking = openMobile ? true : t.clientX <= window.innerWidth * 0.75
+      tracking = t.clientX <= window.innerWidth * 0.75
       startX = t.clientX
       startY = t.clientY
     }
@@ -194,13 +194,7 @@ function MobileEdgeSwipe() {
       if (t === undefined) return
       const dx = t.clientX - startX
       const dy = t.clientY - startY
-      if (Math.abs(dx) <= Math.abs(dy) * 1.2) return
-      if (openMobile) {
-        if (-dx >= EDGE_SWIPE_TRAVEL) {
-          tracking = false
-          setOpenMobile(false)
-        }
-      } else if (dx >= EDGE_SWIPE_TRAVEL) {
+      if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
         tracking = false
         setOpenMobile(true)
       }
@@ -222,6 +216,121 @@ function MobileEdgeSwipe() {
   return null
 }
 
+// 移动端：按住抽屉跟手拖拽（iOS 习惯）——抽屉贴着手指走，可以悬停在任意位置；
+// 松手按行程/甩速定夺：推过 40% 或快速左甩 → 补完滑出并关闭，否则弹回全开。
+// 实现要点：
+// - 面板元素经回调 ref 拿到：Radix Portal 的挂载比 SidebarProvider 的 effect 晚一拍，
+//   querySelector 会扑空；ref 在元素挂载那一刻回调，天然对齐时机
+// - touchmove 必须非 passive，接管拖拽后才能 preventDefault 屏蔽底层页面滚动
+// - 横向主导（|dx|>10 且 |dx|>1.2|dy|）才接管，接管后锁轴——抽屉内纵向滚列表不受扰
+// - 关闭提交前给面板/遮罩内联 animation:none：Radix 的 slide-out 关键帧从全开位起跳，
+//   拖到一半松手会先瞬移回去再滑走；禁掉动画后元素原地（屏外位）直接卸载，不可见
+function useMobileSheetDrag(panel: HTMLDivElement | null) {
+  const { isMobile, openMobile, setOpenMobile } = useSidebar()
+
+  React.useEffect(() => {
+    if (!isMobile || !openMobile || !panel) return
+    const overlay = document.querySelector<HTMLElement>('[data-slot="sheet-overlay"]')
+
+    let startX = 0
+    let startY = 0
+    let startAt = 0
+    let tracking = false
+    let dragging = false
+    let tx = 0
+
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (t === undefined) return
+      startX = t.clientX
+      startY = t.clientY
+      startAt = performance.now()
+      tracking = true
+      dragging = false
+      tx = 0
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking) return
+      const t = e.touches[0]
+      if (t === undefined) return
+      const dx = t.clientX - startX
+      const dy = t.clientY - startY
+      if (!dragging) {
+        // 横向主导才接管（纵向留给列表滚动）；接管后不再回头看方向，锁轴跟手
+        if (Math.abs(dx) <= 10 || Math.abs(dx) <= Math.abs(dy) * 1.2) return
+        dragging = true
+        panel.style.transition = "none"
+      }
+      e.preventDefault()
+      tx = Math.min(0, dx) // 右滑抵住左缘，不越界
+      panel.style.transform = `translateX(${tx}px)`
+      if (overlay) {
+        overlay.style.transition = "none"
+        overlay.style.opacity = String(Math.max(0, 1 + tx / (panel.offsetWidth || 1)))
+      }
+    }
+    const finish = (cancelled: boolean) => {
+      if (!tracking) return
+      tracking = false
+      if (!dragging) return
+      dragging = false
+      const w = panel.offsetWidth || 1
+      const progress = -tx / w
+      const velocity = tx / Math.max(1, performance.now() - startAt) // px/ms，负 = 向左
+      const settle = (toX: number, ms: number) => {
+        panel.style.transition = `transform ${ms}ms cubic-bezier(0.32, 0.72, 0, 1)`
+        panel.style.transform = `translateX(${toX}px)`
+        if (overlay) {
+          overlay.style.transition = `opacity ${ms}ms ease`
+          overlay.style.opacity = toX < -w / 2 ? "0" : "1"
+        }
+      }
+      if (!cancelled && (progress > 0.4 || velocity < -0.5)) {
+        settle(-w - 8, 180)
+        // 补完滑出后直接提交关闭：先禁进出场动画，元素已在屏外，无动画卸载不可见
+        window.setTimeout(() => {
+          panel.style.animation = "none"
+          if (overlay) overlay.style.animation = "none"
+          setOpenMobile(false)
+        }, 190)
+      } else {
+        settle(0, 200)
+        // 弹回原位后清干净内联样式，把面板交还给 Sheet 自身管理
+        window.setTimeout(() => {
+          panel.style.transition = ""
+          panel.style.transform = ""
+          if (overlay) {
+            overlay.style.transition = ""
+            overlay.style.opacity = ""
+          }
+        }, 220)
+      }
+    }
+    const onTouchEnd = () => finish(false)
+    const onTouchCancel = () => finish(true)
+
+    panel.addEventListener("touchstart", onTouchStart, { passive: true })
+    panel.addEventListener("touchmove", onTouchMove, { passive: false })
+    panel.addEventListener("touchend", onTouchEnd)
+    panel.addEventListener("touchcancel", onTouchCancel)
+    return () => {
+      panel.removeEventListener("touchstart", onTouchStart)
+      panel.removeEventListener("touchmove", onTouchMove)
+      panel.removeEventListener("touchend", onTouchEnd)
+      panel.removeEventListener("touchcancel", onTouchCancel)
+      // 兜底清场：拖拽中途被外部关闭（返回键/点遮罩）时不留残姿
+      panel.style.transition = ""
+      panel.style.transform = ""
+      panel.style.animation = ""
+      if (overlay) {
+        overlay.style.transition = ""
+        overlay.style.opacity = ""
+        overlay.style.animation = ""
+      }
+    }
+  }, [isMobile, openMobile, setOpenMobile, panel])
+}
+
 function Sidebar({
   side = "left",
   variant = "sidebar",
@@ -235,6 +344,10 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  // 跟手拖拽的面板元素：回调 ref 在 Sheet 内容挂载那一刻拿到（Radix Portal 晚一拍挂载，
+  // effect 里 querySelector 扑空），存进 state 让拖拽 effect 随元素到位而重跑
+  const [mobilePanel, setMobilePanel] = React.useState<HTMLDivElement | null>(null)
+  useMobileSheetDrag(mobilePanel)
 
   if (collapsible === "none") {
     return (
@@ -255,6 +368,7 @@ function Sidebar({
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent
+          ref={setMobilePanel}
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
