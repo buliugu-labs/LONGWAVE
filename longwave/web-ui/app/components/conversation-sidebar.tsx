@@ -691,7 +691,7 @@ function FolderBar({
           "inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition",
           selectedFolderId === null
             ? "bg-primary text-primary-foreground"
-            : "bg-muted text-muted-foreground hover:bg-muted/80",
+            : "bg-muted text-muted-foreground hover:bg-muted/80 active:bg-muted/60",
         )}
       >
         {t("conversation_sidebar.folder_all")}
@@ -719,7 +719,7 @@ function FolderBar({
                 "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition",
                 selected
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80",
+                  : "bg-muted text-muted-foreground hover:bg-muted/80 active:bg-muted/60",
               )}
             >
               <Folder className="size-3" />
@@ -762,7 +762,7 @@ function FolderBar({
           onClick={handleCreate}
           aria-label={t("conversation_sidebar.folder_create")}
           title={t("conversation_sidebar.folder_create")}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted/80"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted/80 active:bg-muted/60"
         >
           <FolderPlus className="size-3.5" />
         </button>
@@ -897,7 +897,7 @@ export const ConversationSidebar = React.memo(
               type="button"
               className={cn(
                 // 移动端：无边框卡片、52px 触控行高；选中项整行底色高亮（显示范围更大）
-                "flex min-h-[52px] w-full items-center gap-3 rounded-lg px-4 text-left transition hover:bg-muted",
+                "flex min-h-[52px] w-full items-center gap-3 rounded-lg px-4 text-left transition hover:bg-muted active:bg-muted/70",
                 selected && "bg-accent/60",
                 // 桌面端：维持原有带边框紧凑样式
                 "md:min-h-0 md:border md:px-3 md:py-2",
@@ -997,7 +997,7 @@ export const ConversationSidebar = React.memo(
               aria-label={t("settings_page.entry_account")}
               title={t("settings_page.entry_account")}
               data-zoom-hero="account"
-              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground active:bg-accent active:text-foreground focus-visible:ring-ring/50 focus-visible:ring-[3px]"
               onClick={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 openSettingsZoom(
@@ -1143,7 +1143,7 @@ export const ConversationSidebar = React.memo(
               <DialogTrigger asChild>
                 <button
                   type="button"
-                  className="absolute inset-0 flex items-center gap-3 rounded-lg pl-[54px] pr-4 text-left text-sm font-medium leading-none text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                  className="absolute inset-0 flex items-center gap-3 rounded-lg pl-[54px] pr-4 text-left text-sm font-medium leading-none text-foreground outline-none transition-colors hover:bg-accent active:bg-accent/70 focus-visible:ring-ring/50 focus-visible:ring-[3px]"
                 >
                   <span className="min-w-0 flex-1 truncate">
                     {currentAssistant
