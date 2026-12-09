@@ -21,6 +21,8 @@ export default function SettingsAboutPage() {
           </div>
         </div>
         <div className="text-sm text-muted-foreground">
+          {/* 平台名按 UA 判定：安卓壳里不再误报 Windows */}
+          {/Android/i.test(navigator.userAgent) ? "Android" : "Windows"}{" "}
           {t("settings_page.about_version")}
         </div>
       </div>
