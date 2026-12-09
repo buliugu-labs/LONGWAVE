@@ -101,7 +101,7 @@
     "time_reminder_desc": "定期注入当前时间信息",
     "time_reminder_interval": "提醒间隔（分钟）",
     "time_reminder_interval_desc": "多久注入一次提醒",
-    "tool_unavailable": "桌面端暂不可用",
+    "tool_unavailable": "暂不可用",
     "tool_javascript_engine_title": "JavaScript 引擎",
     "tool_javascript_engine_desc": "运行 JavaScript 代码做计算",
     "tool_time_info_title": "时间信息",

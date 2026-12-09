@@ -22,10 +22,11 @@ export function SectionShell({
   title: string;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8">
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 md:px-10 md:py-8">
       <div className="mb-2 flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" asChild aria-label="back">
+        <Button variant="ghost" size="icon-sm" asChild aria-label={t("settings_page.back")}>
           <Link to={assistantSectionPath(assistantId)}>
             <ArrowLeft className="size-4" />
           </Link>

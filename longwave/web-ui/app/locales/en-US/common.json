@@ -101,7 +101,7 @@
     "time_reminder_desc": "Periodically inject current time info",
     "time_reminder_interval": "Reminder Interval (minutes)",
     "time_reminder_interval_desc": "How often to inject the reminder",
-    "tool_unavailable": "Not available on desktop",
+    "tool_unavailable": "Not available yet",
     "tool_javascript_engine_title": "JavaScript Engine",
     "tool_javascript_engine_desc": "Run JavaScript code for computation",
     "tool_time_info_title": "Time Info",
