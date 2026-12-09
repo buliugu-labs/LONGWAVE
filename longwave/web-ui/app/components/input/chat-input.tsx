@@ -640,10 +640,6 @@ function ChatInputInner({
             </div>
           ) : null}
 
-          {/* 移动端：发送按钮挪到输入框上边最右侧（拇指热区在下方，发送在上方一眼锁定） */}
-          <div className="flex justify-end pb-1 md:hidden">
-            {renderSendButton()}
-          </div>
           <div className="border-b border-input/50 transition-colors focus-within:border-primary">
             <Textarea
               ref={textareaRef}
@@ -658,6 +654,10 @@ function ChatInputInner({
               className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0"
               rows={2}
             />
+          </div>
+          {/* 移动端：发送按钮在输入框下边最右，紧贴输入框那条横线 */}
+          <div className="-mt-1 flex justify-end md:hidden">
+            {renderSendButton()}
           </div>
           <div className="flex min-w-0 items-center gap-1">
             {/* 高频工具靠左，与模型/加号/发送同一行 */}
