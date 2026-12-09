@@ -1001,7 +1001,7 @@ export const ConversationSidebar = React.memo(
               aria-label={t("settings_page.entry_account")}
               title={t("settings_page.entry_account")}
               data-zoom-hero="account"
-              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground active:opacity-70 focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition hover:bg-accent hover:text-foreground active:scale-90 active:bg-foreground/10 focus-visible:ring-ring/50 focus-visible:ring-[3px] max-md:focus-visible:ring-0"
               onClick={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 openSettingsZoom(
@@ -1162,7 +1162,7 @@ export const ConversationSidebar = React.memo(
                   aria-label={t("settings_page.assistants")}
                   title={t("settings_page.assistants")}
                   data-zoom-hero="assistant"
-                  className="absolute top-1/2 left-2.5 size-[38px] -translate-y-1/2 rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                  className="absolute top-1/2 left-2.5 size-[38px] -translate-y-1/2 rounded-full outline-none transition hover:opacity-80 active:scale-90 active:opacity-60 focus-visible:ring-ring/50 focus-visible:ring-[3px] max-md:focus-visible:ring-0"
                   onClick={(event) => {
                     // 走缩放转场栈：灰块从头像圆钮爆发直达该助手的三级页，页内返回键缩回这枚头像（backTo="/"）
                     const rect = event.currentTarget.getBoundingClientRect();
