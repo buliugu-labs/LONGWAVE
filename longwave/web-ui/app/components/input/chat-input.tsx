@@ -651,11 +651,11 @@ function ChatInputInner({
                 }}
               placeholder={placeholder}
               disabled={!ready || disabled}
-              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 max-md:pb-11"
+              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 max-md:h-11 max-md:min-h-0 max-md:pt-3"
               rows={2}
             />
-            {/* 移动端：发送按钮悬在输入区右下角、紧贴那条横线（输入区留出的底衬垫避免文字压到按钮） */}
-            <div className="absolute right-1 bottom-0.5 md:hidden">
+            {/* 移动端：发送按钮悬在输入区右下角（略离横线，与占位文字同高）；输入区压矮一档 */}
+            <div className="absolute right-1 bottom-1.5 md:hidden">
               {renderSendButton()}
             </div>
           </div>
