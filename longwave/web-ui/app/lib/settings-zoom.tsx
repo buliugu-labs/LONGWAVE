@@ -24,6 +24,8 @@ type ZoomSession = {
   armSelector?: string;
   /** 仅 close：arm 时落点不可见（如入口在已收起的抽屉里）——缩回改为向左划出屏幕 */
   armMissed?: boolean;
+  /** 仅 close：落空时的退场风格；corner = 提速并朝左上角屏幕外滑走（快链用，更简洁） */
+  missExit?: "corner";
   /** 仅 close：缩回段时长系数（>1 更慢更舒展，<1 更利落）。默认 1 */
   speed?: number;
 };
@@ -39,6 +41,8 @@ type ZoomOrigin = {
   backTo: string;
   /** 打开时所在的 history idx：反放时按它精确回退，不在栈里留陈旧条目 */
   fromIdx: number;
+  /** 落空退场风格（透传给 close 会话）：corner = 提速滑向左上角外 */
+  missExit?: "corner";
 };
 
 /** react-router 写进 history.state 的条目索引（精确回退用；拿不到记 -1，反放走 push 兜底） */
@@ -126,9 +130,10 @@ export function openSettingsZoom(
   /** 该 origin 的返回目的地：宫格条目是 "/settings"，主页快链直达深层页是 "/" */
   backTo = "/",
   armSelector = `a[href="${to}"] [data-zoom-icon]`,
+  missExit?: "corner",
 ) {
   clearTimers();
-  const origin: ZoomOrigin = { rect, color, icon, to, armSelector, backTo, fromIdx: historyIdx() };
+  const origin: ZoomOrigin = { rect, color, icon, to, armSelector, backTo, fromIdx: historyIdx(), missExit };
   useZoomStore.setState((state) => ({
     origins: [...state.origins, origin],
     session: { id: ++sessionId, kind: "open", rect, color, icon },
@@ -166,6 +171,7 @@ export function closeSettingsZoom(navigate: (to: string) => void, from: string, 
       from,
       speed: shrinkSpeed,
       armSelector: origin.armSelector,
+      missExit: origin.missExit,
       rect: origin.rect,
       color: origin.color,
       icon: origin.icon,
@@ -223,12 +229,16 @@ export function armZoomShrink() {
       }
     }
   }
+  const missed = !rect;
+  // corner 风格（快链）：落空退场提速近半——朝左上角滑走本来就该干脆利落
+  const speed = missed && session.missExit === "corner" ? (session.speed ?? 1) * 0.55 : session.speed;
   useZoomStore.setState({
     session: {
       ...session,
       phase: "shrink",
       // 落点全不可见（入口多半在收起的抽屉里）：标记 armMissed，缩回段改向左划出
-      armMissed: !rect,
+      armMissed: missed,
+      ...(speed !== undefined ? { speed } : {}),
       ...(rect
         ? { rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } }
         : {}),
@@ -290,9 +300,12 @@ export function SettingsZoomHost() {
           }
         }
       }
-      // armMissed：对着空气缩回很怪，改成朝左划出屏幕（入口所在抽屉的方向）
+      // armMissed：对着空气缩回很怪，改成划出屏幕（入口所在抽屉的方向）；
+      // corner 风格则朝左上角外滑走，配合提速干脆离场
       const target = missed
-        ? { left: -box.width - 8, top: box.top, width: box.width, height: box.height }
+        ? session.missExit === "corner"
+          ? { left: -box.width - 8, top: -box.height - 8, width: box.width, height: box.height }
+          : { left: -box.width - 8, top: box.top, width: box.width, height: box.height }
         : box;
       const elapsed = now - start;
       const p =

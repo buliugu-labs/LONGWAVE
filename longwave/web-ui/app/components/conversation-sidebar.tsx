@@ -1012,6 +1012,8 @@ export const ConversationSidebar = React.memo(
                   navigate,
                   "/",
                   "[data-zoom-hero='account']",
+                  // 落空（抽屉收起）时提速滑向左上角外——这颗按钮在抽屉顶部，干脆离场
+                  "corner",
                 );
               }}
             >
