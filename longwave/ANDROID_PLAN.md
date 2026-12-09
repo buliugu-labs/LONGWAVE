@@ -48,6 +48,7 @@ Longwave.apk
 - **targetSdk 35+ 强制 edge-to-edge**：WebView 内容顶到状态栏底下（顶栏按钮被时钟压住点不到）；且 **WebView 无视 View padding**，须外套 FrameLayout、insets padding 加容器上（MainActivity 已修）
 - **静态资源版本标记陷阱**：`.lw-static-version` 只认 versionName+Code，同号覆盖安装不会重新解压 assets → 手机上跑旧前端。改前端后要么 `pm clear`，要么升版本号
 - web-ui 侧栏品牌彩条原写死 `w-[315px]`（桌面 21rem 面板），手机抽屉 18rem 装不下会溢出到遮罩；已改 `w-[calc(100%+13px)]` 自适应（源码在归档区 web-ui，非 git）
+- **Android 16 (targetSdk 36) 返回分发默认切到 OnBackInvokedDispatcher**：`enableOnBackInvokedCallback` 缺省即 true，传统 `onBackPressed()` 重写**静默失效**——表现为设置页返回手势直接 finish 回桌面（测试机 Xiaomi 13 Pro / Android 16 / HyperOS V816 实测）。修法：manifest 显式 `android:enableOnBackInvokedCallback="false"` + `onBackPressed()` 里 `web.canGoBack() ? goBack() : super`，SPA 路由靠 history 栈逐级后退（提交 32658ca）
 
 ## 遗留/待决
 - rikkahub-master 已归档 `D:\dev\rikkahub-master-archive`（web-ui 源码在其中）；工作区已改名 `D:\dev\LONGWAVE`（用户手动完成）
