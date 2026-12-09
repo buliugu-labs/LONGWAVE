@@ -6,7 +6,11 @@ import java.io.File
 
 /**
  * 首启把 APK assets/static 解压到 filesDir/static（lw-server 的 --static-root）。
- * 版本标记不一致时整目录重拷，避免旧版本残留文件。
+ * 指纹不一致时整目录重拷，避免旧文件残留。
+ *
+ * 指纹 = assets/static/index.html 的 SHA-256：前端任何构建产物变化都会体现在
+ * index.html（引用哈希文件名），比版本号可靠——同版本号覆盖安装也能触发重解压
+ * （旧实现用 versionName+Code，开发期同号覆盖装机跑的还是旧前端，实测踩过）。
  */
 object Assets {
     private const val TAG = "Longwave"
@@ -16,7 +20,7 @@ object Assets {
     fun ensureExtracted(ctx: Context): File {
         val dest = File(ctx.filesDir, ASSET_ROOT)
         val marker = File(ctx.filesDir, MARKER_NAME)
-        val expect = "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
+        val expect = indexFingerprint(ctx)
         if (dest.isDirectory && marker.isFile && marker.readText() == expect) {
             return dest
         }
@@ -26,6 +30,13 @@ object Assets {
         marker.writeText(expect)
         Log.i(TAG, "static assets extracted to ${dest.absolutePath}")
         return dest
+    }
+
+    private fun indexFingerprint(ctx: Context): String {
+        val bytes = ctx.assets.open("$ASSET_ROOT/index.html").use { it.readBytes() }
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
     }
 
     private fun copyAssetTree(ctx: Context, assetPath: String, out: File) {

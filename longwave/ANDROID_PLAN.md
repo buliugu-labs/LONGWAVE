@@ -32,6 +32,12 @@ Longwave.apk
 - JDK 21：`C:\Program Files\Java\jdk-21.0.11`；Gradle 发行版缓存：gradle-9.6.0-bin ✅
 - 构建脚本（TEMP\opencode）：build_android_so.ps1（cargo-ndk）、build_apk.ps1（gradlew）、scaffold_android.ps1（wrapper/assets/so 拷贝）
 
+## 源码布局（2026-12-09 源码收编后）
+- **前端源码 `longwave/web-ui/`**（从归档区收编入 git；单源码树 + 响应式分叉策略：移动端优化用 Tailwind `md:` 断点和移动专属组件，同一份构建产物 PC/安卓通用）
+- 构建管线：`pnpm install` 一次 → `pnpm build:android`（react-router build + scripts/sync-android.mjs 同步到 android assets）；PC 静态 = `pnpm build` 后手动取 `build/client`
+- 原归档区 `D:\dev\rikkahub-master-archive\web-ui` 退役，以仓库内为准
+- **静态资源指纹**：Assets.kt 用 assets/static/index.html 的 SHA-256 做解压标记（不再是版本号）——同号覆盖安装也能触发重解压，开发期改前端装机不再需要 pm clear
+
 ## 踩坑记录
 - AGP 9.0+：`org.jetbrains.kotlin.android` 插件被禁（内置 Kotlin 支持），声明即报错；rikkahub 主工程 plugins 里也没有它
 - AGP 9.4 compileSdk 新 DSL：`compileSdk { version = release(37) { minorApiLevel = 2 } }`（不是整数）

@@ -29,7 +29,7 @@ android {
     }
 
     buildFeatures {
-        // Assets.kt 用 BuildConfig.VERSION_* 做静态资源版本标记
+        // MainActivity 用 BuildConfig.DEBUG 决定要不要开 WebView 远程调试
         buildConfig = true
     }
 
