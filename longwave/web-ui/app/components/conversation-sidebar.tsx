@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { useIsMobile } from "~/hooks/use-mobile";
 
 import { InfiniteScrollArea } from "~/components/extended/infinite-scroll-area";
 import { Badge } from "~/components/ui/badge";
@@ -804,6 +805,7 @@ export const ConversationSidebar = React.memo(
     const { theme, setTheme, colorTheme, setColorTheme, customThemeCss, setCustomThemeCss } =
       useTheme();
     const navigate = useNavigate();
+    const isMobile = useIsMobile();
 
     const [pickerOpen, setPickerOpen] = React.useState(false);
     const [customThemeOpen, setCustomThemeOpen] = React.useState(false);
@@ -878,6 +880,54 @@ export const ConversationSidebar = React.memo(
         }
       },
       [currentAssistantId, onAssistantChange],
+    );
+
+    // 助手选项列表：移动端/桌面端共用行内容，仅外层滚动容器不同——
+    // 移动端原生滚动 + 高度上限让弹窗贴合内容（不再固定 380px 撑出大片空白），
+    // 桌面端保持 ScrollArea 固定高度不变。
+    const assistantOptionList = (
+      <>
+        {filteredAssistants.map((assistant) => {
+          const selected = assistant.id === currentAssistantId;
+          const switching = switchingAssistantId === assistant.id;
+          const displayName = getAssistantDisplayName(assistant.name);
+          return (
+            <button
+              key={assistant.id}
+              type="button"
+              className={cn(
+                // 移动端：无边框卡片、52px 触控行高；选中项整行底色高亮（显示范围更大）
+                "flex min-h-[52px] w-full items-center gap-3 rounded-lg px-4 text-left transition hover:bg-muted",
+                selected && "bg-accent/60",
+                // 桌面端：维持原有带边框紧凑样式
+                "md:min-h-0 md:border md:px-3 md:py-2",
+                selected && "md:bg-transparent",
+              )}
+              onClick={() => void handleAssistantSelect(assistant.id)}
+              disabled={switchingAssistantId !== null}
+            >
+              <UIAvatar size="sm" name={displayName} avatar={assistant.avatar} />
+              <span className="min-w-0 flex-1 truncate text-sm">{displayName}</span>
+              {selected && !switching && (
+                <Badge variant="secondary" className="gap-1">
+                  <Check className="size-3" />
+                  {t("conversation_sidebar.current")}
+                </Badge>
+              )}
+              {switching && (
+                <Badge variant="secondary" className="text-xs">
+                  {t("conversation_sidebar.switching")}
+                </Badge>
+              )}
+            </button>
+          );
+        })}
+        {filteredAssistants.length === 0 && (
+          <div className="rounded-md border border-dashed px-3 py-8 text-center text-sm text-muted-foreground">
+            {t("conversation_sidebar.no_assistants_by_tag")}
+          </div>
+        )}
+      </>
     );
 
     const handleBackToTop = React.useCallback(() => {
@@ -1133,11 +1183,15 @@ export const ConversationSidebar = React.memo(
                 </button>
               )}
             </div>
-            <DialogContent className="max-h-[80svh] max-w-xl overflow-hidden p-0">
-              <DialogHeader className="border-b px-6 py-4">
+            <DialogContent
+              // 移动端不显示叉号：点遮罩/选择助手即关闭，腾出标题栏空间
+              showCloseButton={!isMobile}
+              className="max-h-[80svh] max-w-xl overflow-hidden p-0 max-md:w-[calc(100%-2.5rem)]"
+            >
+              <DialogHeader className="border-b px-4 py-3 md:px-6 md:py-4">
                 <DialogTitle>{t("conversation_sidebar.select_assistant")}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 px-6 py-4">
+              <div className="space-y-3 px-4 py-3 md:space-y-4 md:px-6 md:py-4">
                 {assistantTags.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {assistantTags.map((tag) => {
@@ -1163,43 +1217,15 @@ export const ConversationSidebar = React.memo(
                   </div>
                 )}
 
-                <ScrollArea className="h-[380px]">
-                  <div className="space-y-2">
-                    {filteredAssistants.map((assistant) => {
-                      const selected = assistant.id === currentAssistantId;
-                      const switching = switchingAssistantId === assistant.id;
-                      const displayName = getAssistantDisplayName(assistant.name);
-                      return (
-                        <button
-                          key={assistant.id}
-                          type="button"
-                          className="flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition hover:bg-muted"
-                          onClick={() => void handleAssistantSelect(assistant.id)}
-                          disabled={switchingAssistantId !== null}
-                        >
-                          <UIAvatar size="sm" name={displayName} avatar={assistant.avatar} />
-                          <span className="min-w-0 flex-1 truncate text-sm">{displayName}</span>
-                          {selected && !switching && (
-                            <Badge variant="secondary" className="gap-1">
-                              <Check className="size-3" />
-                              {t("conversation_sidebar.current")}
-                            </Badge>
-                          )}
-                          {switching && (
-                            <Badge variant="secondary" className="text-xs">
-                              {t("conversation_sidebar.switching")}
-                            </Badge>
-                          )}
-                        </button>
-                      );
-                    })}
-                    {filteredAssistants.length === 0 && (
-                      <div className="rounded-md border border-dashed px-3 py-8 text-center text-sm text-muted-foreground">
-                        {t("conversation_sidebar.no_assistants_by_tag")}
-                      </div>
-                    )}
+                {isMobile ? (
+                  <div className="max-h-[45svh] space-y-1 overflow-y-auto overscroll-contain">
+                    {assistantOptionList}
                   </div>
-                </ScrollArea>
+                ) : (
+                  <ScrollArea className="h-[380px]">
+                    <div className="space-y-2">{assistantOptionList}</div>
+                  </ScrollArea>
+                )}
               </div>
             </DialogContent>
           </Dialog>
