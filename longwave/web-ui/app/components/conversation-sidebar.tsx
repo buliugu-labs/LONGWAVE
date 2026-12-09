@@ -311,6 +311,10 @@ const ConversationListRow = React.memo(
                   aria-label={t("conversation_sidebar.conversation_actions")}
                   title={t("conversation_sidebar.conversation_actions")}
                   disabled={pendingAction !== null}
+                  // 按下瞬间菜单就弹出盖住按钮，:active 闪一下肉眼不可见；
+                  // 改为菜单打开期间触发器保持高亮（foreground/10 叠底色，深浅主题都看得见），
+                  // 作为可感知的按下反馈
+                  className="data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground data-[state=open]:opacity-100"
                   onClick={(event) => {
                     event.stopPropagation();
                   }}
