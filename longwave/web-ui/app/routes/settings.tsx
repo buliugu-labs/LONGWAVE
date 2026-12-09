@@ -3,6 +3,7 @@ import * as React from "react";
 import {
   ArrowLeft,
   Bot,
+  ChevronDown,
   Database,
   Globe,
   Info,
@@ -19,6 +20,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { Button } from "~/components/ui/button";
 import { useSettingsStore } from "~/stores";
+import { cn } from "~/lib/utils";
 import { openSettingsZoom, closeSettingsZoom, armZoomShrink, useZoomClosing, ZOOM_BLOCK_COLOR } from "~/lib/settings-zoom";
 
 export function meta() {
@@ -146,6 +148,8 @@ export default function SettingsPage() {
   );
 
   const [activeKey, setActiveKey] = React.useState<CategoryKey>(rememberedActiveKey);
+  // 移动端手风琴收起的栏目集合；空集 = 全部展开（默认）
+  const [collapsedKeys, setCollapsedKeys] = React.useState<CategoryKey[]>([]);
   const active = CATEGORIES.some((category) => category.key === activeKey)
     ? activeKey
     : CATEGORIES[0].key;
@@ -180,6 +184,26 @@ export default function SettingsPage() {
     if (el) setMarkerBox({ top: el.offsetTop, height: el.offsetHeight });
   }, [activeIndex]);
 
+  // 条目打开转场：桌面右栏与移动端手风琴行共用——拿图标屏幕矩形，色块放大盖屏再切入子页
+  const openEntry =
+    (entry: SettingsEntry) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+      event.preventDefault();
+      const icon = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-zoom-icon]");
+      const rect = icon?.getBoundingClientRect();
+      if (!rect) {
+        navigate(entry.to);
+        return;
+      }
+      openSettingsZoom(
+        { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        ZOOM_BLOCK_COLOR,
+        entry.icon,
+        entry.to,
+        navigate,
+        "/settings", // 子页返回动画回宫格
+      );
+    };
+
   // 返回主页动画飞行中（session.from = "/settings"）：本宫格是源页，先整版缩小淡出等灰块升起
   const zoomClosing = useZoomClosing("/settings");
 
@@ -190,7 +214,7 @@ export default function SettingsPage() {
   });
 
   return (
-    <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8">
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 md:px-10 md:py-8">
       <motion.div
         style={{ transformOrigin: "50% 40%" }}
         animate={zoomClosing ? { opacity: 0, scale: 0.8 } : { opacity: 1, scale: 1 }}
@@ -217,7 +241,7 @@ export default function SettingsPage() {
 
       <h1 className="longwave-settings-title">SETTINGS</h1>
 
-      <div className="mt-12 flex gap-20">
+      <div className="mt-12 flex gap-20 max-md:hidden">
         {/* 左栏：栏目 */}
         <nav ref={navRef} className="relative flex w-44 shrink-0 flex-col gap-4">
           {CATEGORIES.map((category, index) => {
@@ -287,24 +311,7 @@ export default function SettingsPage() {
                       key={entry.to}
                       to={entry.to}
                       className="group flex items-center gap-6"
-                      onClick={(event) => {
-                        // 安卓「应用启动」式转场：拿右侧图标屏幕矩形，色块从它放大盖屏再切入子页
-                        event.preventDefault();
-                        const icon = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-zoom-icon]");
-                        const rect = icon?.getBoundingClientRect();
-                        if (!rect) {
-                          navigate(entry.to);
-                          return;
-                        }
-                        openSettingsZoom(
-                          { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-                          ZOOM_BLOCK_COLOR,
-                          entry.icon,
-                          entry.to,
-                          navigate,
-                          "/settings", // 子页返回动画回宫格
-                        );
-                      }}
+                      onClick={openEntry(entry)}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-3">
@@ -342,6 +349,89 @@ export default function SettingsPage() {
             </motion.div>
           </AnimatePresence>
         </div>
+      </div>
+
+      {/* 移动端：单列手风琴——大类作折叠头（默认展开、可逐组收起），
+          功能项收在大类底下横排展示，不做二级菜单 */}
+      <div className="mt-6 flex flex-col md:hidden">
+        {CATEGORIES.map((category, index) => {
+          const collapsed = collapsedKeys.includes(category.key);
+          return (
+            <div key={category.key} className="border-b border-border/60 last:border-b-0">
+              <button
+                type="button"
+                aria-expanded={!collapsed}
+                className="flex min-h-12 w-full items-center gap-2.5 py-3 text-left"
+                onClick={() =>
+                  setCollapsedKeys((current) =>
+                    current.includes(category.key)
+                      ? current.filter((key) => key !== category.key)
+                      : [...current, category.key],
+                  )
+                }
+              >
+                <span
+                  className="h-4 w-[3px] shrink-0 rounded-full"
+                  style={{ background: CATEGORY_COLORS[index] }}
+                />
+                <span className="flex-1 text-sm font-medium text-foreground">
+                  {t(category.titleKey)}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "size-4 shrink-0 text-muted-foreground transition-transform",
+                    collapsed && "-rotate-90",
+                  )}
+                />
+              </button>
+              {!collapsed && (
+                <div className="flex flex-col pb-2">
+                  {(ENTRIES[category.key] ?? []).map((entry) => {
+                    const Icon = entry.icon;
+                    return (
+                      <Link
+                        key={entry.to}
+                        to={entry.to}
+                        className="group flex min-h-14 items-center gap-3 rounded-lg px-2 transition hover:bg-accent/60"
+                        onClick={openEntry(entry)}
+                      >
+                        <div
+                          data-zoom-icon
+                          className="flex size-9 shrink-0 items-center justify-center rounded-[2px] bg-foreground/10 text-foreground"
+                        >
+                          <Icon className="size-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline gap-2">
+                            <span className="truncate text-sm text-foreground">
+                              {t(entry.titleKey)}
+                            </span>
+                            {entry.statusBadge && (
+                              <span
+                                className={
+                                  terminalMode
+                                    ? "text-xs text-primary"
+                                    : "text-xs text-muted-foreground"
+                                }
+                              >
+                                {terminalMode
+                                  ? t("settings_page.enabled")
+                                  : t("settings_page.account_not_enabled")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {t(entry.descKey)}
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       </motion.div>
     </div>

@@ -58,6 +58,15 @@
   color: #fff;
 }
 
+/* 手机窄屏：标题缩一档，给手风琴让出宽度 */
+@media (max-width: 767px) {
+  .longwave-settings-title {
+    font-size: 24px;
+    letter-spacing: 7px;
+    margin-right: -7px;
+  }
+}
+
 /* 侧栏底部图标按钮：40×40，圆角 2px */
 .longwave-icon-row button {
   width: 40px;
