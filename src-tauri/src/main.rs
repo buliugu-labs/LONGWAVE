@@ -108,7 +108,7 @@ fn main() {
 /// 开发期路径假设（生产打包后用 env LONGWAVE_SERVER/LONGWAVE_STATIC_ROOT 或同目录约定覆盖）：
 ///   shell exe  = src-tauri/target/debug/lw-shell.exe
 ///   server exe = longwave/target/debug/longwave-server.exe
-///   static     = rikkahub-master/web/src/main/resources/static（web-ui 构建产物）
+///   static     = release/Longwave/static（web-ui 构建产物；rikkahub-master 已归档至 D:\dev\rikkahub-master-archive）
 fn resolve_paths() -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")); // .../src-tauri
     let repo = manifest.parent().ok_or("no repo dir")?.to_path_buf();
@@ -129,7 +129,7 @@ fn resolve_paths() -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
     let static_root = if let Ok(p) = std::env::var("LONGWAVE_STATIC_ROOT") {
         PathBuf::from(p)
     } else if cfg!(debug_assertions) {
-        repo.join("rikkahub-master/web/src/main/resources/static")
+        repo.join("release/Longwave/static")
     } else {
         std::env::current_exe()
             .map_err(|e| e.to_string())?
