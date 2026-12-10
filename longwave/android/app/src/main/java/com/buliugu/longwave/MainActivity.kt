@@ -5,10 +5,13 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.animation.ValueAnimator
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.view.WindowInsets
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
@@ -145,6 +148,11 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
         ))
+        // 键盘弹出时 bottom padding 直切会让整列内容硬跳一帧。
+        // 用 ValueAnimator 在旧值->新值之间插值（~220ms，与 IME 自身动画时长
+        // 相当），内容平滑滑上/滑下；快速连按（键盘开合抖动）时从当前动画
+        // 值续接，不回跳。
+        var padAnim: ValueAnimator? = null
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             val ime = insets.getInsets(WindowInsets.Type.ime())
@@ -152,7 +160,22 @@ class MainActivity : Activity() {
             // 若个别 ROM 的 adjustResize 真缩了窗口，ime  inset 为 0，也不会双重缩）。
             // 不处理 IME 的话 WebView 不会缩，内部会对聚焦输入框做 scroll-into-view，
             // 把整列内容上顶、首页 logo 裁出屏幕外。
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            val target = maxOf(bars.bottom, ime.bottom)
+            val current = v.paddingBottom
+            if (current != target) {
+                padAnim?.cancel()
+                val from = (padAnim?.animatedValue as? Float) ?: current.toFloat()
+                padAnim = ValueAnimator.ofFloat(from, target.toFloat()).apply {
+                    duration = 220
+                    // 前快后慢（factor 2）：动画前段抢在 IME 自身弹出动画
+                    // （MIUI ~150-200ms）之前走完大半，输入框不会中途被键盘盖住
+                    interpolator = DecelerateInterpolator(2f)
+                    addUpdateListener {
+                        v.setPadding(bars.left, bars.top, bars.right, Math.round(it.animatedValue as Float))
+                    }
+                    start()
+                }
+            }
             insets
         }
 
