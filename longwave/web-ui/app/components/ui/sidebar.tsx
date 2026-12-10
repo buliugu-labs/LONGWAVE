@@ -216,6 +216,14 @@ function MobileEdgeSwipe() {
   return null
 }
 
+// 移动端抽屉的触摸起点判定（配合 useMobileDrawerDrag 的常挂载抽屉）：
+// 关闭态只认左侧区（视口 75% 内）起滑——这是"拉出"手势的合法起点；
+// 展开态面板自己占住屏幕，起点判定由面板上的监听负责，这里直接放行。
+function mobileDrawerCanStart(open: boolean, clientX: number) {
+  if (open) return true
+  return clientX <= window.innerWidth * 0.75
+}
+
 // 移动端：按住抽屉跟手拖拽（iOS 习惯）——抽屉贴着手指走，可以悬停在任意位置；
 // 松手按行程/甩速定夺：推过 40% 或快速左甩 → 补完滑出并关闭，否则弹回全开。
 // 实现要点：
