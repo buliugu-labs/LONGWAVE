@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 系统深色时换深色父主题：原生窗口装饰（窗口底色/状态栏等）跟随系统，
+         与 MainActivity.applyNightBackground 的手动底色互为兜底。
+         界面（web-ui）主题仍由 __lwNative 桥 + CSS 变量控制，与此无关。 -->
+    <style name="Theme.Longwave" parent="android:Theme.Material.NoActionBar" />
+</resources>

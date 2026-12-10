@@ -66,6 +66,14 @@ class MainActivity : Activity() {
                             ",algDark=" + web.settings.isAlgorithmicDarkeningAllowed
                     }
 
+                    @JavascriptInterface
+                    fun dbgNight(): String = dbgRun {
+                        val uiMode = resources.configuration.uiMode
+                        val night = (uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                            Configuration.UI_MODE_NIGHT_YES
+                        "uiMode=$uiMode night=$night"
+                    }
+
                     private fun dbgRun(block: () -> String): String {
                         var out = "?"
                         val latch = java.util.concurrent.CountDownLatch(1)
@@ -84,6 +92,23 @@ class MainActivity : Activity() {
                 "__lwDebug",
             )
         }
+
+        // 深浅色「跟随系统」的原生真值桥。WebView 的 prefers-color-scheme 在部分
+        // 内核/ROM（小米13Pro/WebView153 实测：系统深色 + 算法取色已开，matchMedia
+        // 仍恒报 light）不随系统深浅色变化，web-ui 的「跟随系统」因此失效。
+        // 系统深浅色的唯一真值是 App 自己的 Configuration.uiMode——直接暴露给 web，
+        // 绕开 WebView 媒体查询管道。桌面（Tauri/WebView2）与浏览器没有这个桥，
+        // web 端检测不到 __lwNative 会自动回退 matchMedia，互不影响。
+        web.addJavascriptInterface(
+            object {
+                // 只读 Configuration，不碰 WebView，JavaBridge 线程直接调安全
+                @JavascriptInterface
+                fun isNight(): Boolean =
+                    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+            },
+            "__lwNative",
+        )
 
         web.settings.apply {
             javaScriptEnabled = true
@@ -140,11 +165,22 @@ class MainActivity : Activity() {
 
     // 深浅色切换时 uiMode 在 configChanges 里、Activity 不重建：原生侧背景
     // （WebView 画布 + 窗口底色，edge-to-edge 下状态栏/手势条区域露的就是它）
-    // 手动跟着换，免得深色模式下顶一条浅色边。web 内容自己会跟——
-    // WebView 收到新 configuration 后 prefers-color-scheme 媒体查询自动更新。
+    // 手动跟着换，免得深色模式下顶一条浅色边。web 内容不会自己跟——部分内核的
+    // prefers-color-scheme 不随 configuration 更新（见 __lwNative 桥注释），
+    // 这里主动把新的深浅色推给 web。
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyNightBackground()
+        pushSystemTheme()
+    }
+
+    /** 把当前系统深浅色推给 web（__lwNative 桥的配套推送，系统深浅色变化时触发） */
+    private fun pushSystemTheme() {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        web.evaluateJavascript(
+            "window.__lwSystemThemeChange && window.__lwSystemThemeChange($night)",
+        ) { }
     }
 
     private fun applyNightBackground() {

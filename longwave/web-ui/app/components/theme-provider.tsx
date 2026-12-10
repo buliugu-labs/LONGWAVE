@@ -131,11 +131,23 @@ export function ThemeProvider({
     const root = window.document.documentElement;
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
+    // Android 壳桥（见 MainActivity 的 __lwNative）：部分内核/ROM 的
+    // prefers-color-scheme 不随系统深浅色变化（恒报 light），「跟随系统」会失效。
+    // 系统深浅色的唯一真值是原生 Configuration.uiMode，有桥时以它为准；
+    // 桌面（Tauri/WebView2）与浏览器没有这个桥，回退 matchMedia，行为不变。
+    const w = window as Window & {
+      __lwNative?: { isNight: () => boolean };
+      __lwSystemThemeChange?: ((isNight: boolean) => void) | null;
+    };
+    const native =
+      w.__lwNative && typeof w.__lwNative.isNight === "function" ? w.__lwNative : null;
+    const systemIsDark = () => (native ? native.isNight() : mediaQuery.matches);
+
     const applyMode = (mode: ThemeMode) => {
       root.classList.remove("light", "dark");
 
       if (mode === "system") {
-        root.classList.add(mediaQuery.matches ? "dark" : "light");
+        root.classList.add(systemIsDark() ? "dark" : "light");
         return;
       }
 
@@ -154,8 +166,17 @@ export function ThemeProvider({
 
     mediaQuery.addEventListener("change", onSystemThemeChange);
 
+    // 原生在系统深浅色变化时（onConfigurationChanged）主动推送；收到后重读原生真值刷新。
+    // 有桥时 matchMedia 在安卓上基本不触发，两条通道并存不冲突。
+    if (native) {
+      w.__lwSystemThemeChange = onSystemThemeChange;
+    }
+
     return () => {
       mediaQuery.removeEventListener("change", onSystemThemeChange);
+      if (native) {
+        w.__lwSystemThemeChange = null;
+      }
     };
   }, [theme]);
 
