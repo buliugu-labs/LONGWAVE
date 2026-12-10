@@ -1,11 +1,22 @@
-﻿*.log
+# 日志与本地测试残留
+*.log
 e2e-*.txt
 e2e-*.json
 test-*.txt
 
-
-# longwave rust workspace + tauri shell
-longwave/target/
-src-tauri/target/
-src-tauri/gen/
+# 构建产物与发布物
+target/
 release/
+dist/
+# Tauri 预构建前端：沿用旧仓库的跟踪状态，不被上面 dist/ 排除
+!terminal/src-tauri/dist/
+*.pdb
+
+# 终端 Tauri 壳
+terminal/src-tauri/gen/
+
+# 终端 web-ui 依赖
+terminal/longwave/web-ui/node_modules/
+
+# 说明：station 运行期数据（webdav-data/engine-data/users.json/tokens.json 等）
+# 由 station/.gitignore 覆盖；终端各子目录另有自己的 .gitignore。

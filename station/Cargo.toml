@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/station-server"]
+# 引擎快照有独立的显式依赖（不继承本 workspace），不要把它们并成 member。
+exclude = ["vendor/lw-ai", "vendor/lw-core", "vendor/lw-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/buliugu-labs/LONGWAVE"
+homepage = "https://longwave.buliugu.cloud"
+
+[workspace.dependencies]
+# D8：开发期 path 依赖引擎 crate，发布前改为锁 git tag。
+# 仓库保留只读快照（vendor/lw-*）让 CI 自包含；本地更新源用
+# `scripts/sync-engine.ps1` 从姊妹仓库同步（lw-ai + lw-core + lw-server）。
+lw-ai = { path = "vendor/lw-ai" }
+lw-core = { path = "vendor/lw-core" }
+lw-server = { path = "vendor/lw-server" }
+
+[profile.release]
+lto = "thin"
+strip = true

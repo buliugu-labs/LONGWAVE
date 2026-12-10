@@ -1,30 +1,23 @@
-长波电台（Longwave Station）
+长波（LONGWAVE）monorepo
 Copyright (c) 2026 cn451000
 
-本程序以 MIT 许可证发布；完整许可证文本见仓库根目录 LICENSE 文件。
+本仓库以 MIT 许可证发布；完整许可证文本见仓库根目录 LICENSE 文件。
 
 官网：https://longwave.buliugu.cloud
-源码仓库：https://github.com/cn451000/LONGWAVE
+源码仓库：https://github.com/buliugu-labs/LONGWAVE
 
-本程序的开发参考了 RikkaHub 的部分实现思路与代码：
-  RikkaHub — https://github.com/rikkahub/rikkahub
-  Copyright (C) RikkaHub contributors
-
-长波与 RikkaHub 无隶属关系，也不承诺与其客户端 drop-in 兼容（详见
-STATION_PLAN.md D1）；许可证由 AGPL-3.0 改为 MIT 的决策记录见
-STATION_PLAN.md D16（2026-12-08）。
-
-本程序包含长波引擎的 MIT 许可快照（`vendor/lw-ai/`、`vendor/lw-core/`、
-`vendor/lw-server/`，分别提供 AI 方言、会话/工具/记忆引擎与 HTTP 端点层）：
-  Copyright (c) RikkaHub contributors
-  MIT 许可文本见各目录 `LICENSE`。
-
-WebUI 内嵌以下字体（未做字形修改，仅原样打包）：
+目录归属：
+- station/ 长波电台（自建服务端，Rust）：开发参考了 RikkaHub 的部分实现思路与代码
+  （https://github.com/rikkahub/rikkahub，Copyright (C) RikkaHub contributors）；
+  许可证由 AGPL-3.0 改挂 MIT 的决策见 station/STATION_PLAN.md D16。
+- terminal/ 长波终端（客户端）：独立 Rust 实现（早期原型的归档说明见
+  terminal/longwave/DEV_ARCHIVE_20261130.md 与 RUST_MIGRATION_PLAN.md），
+  不含 RikkaHub 代码。
+- station/vendor/lw-* 为终端引擎的 MIT 许可快照，许可文本见各目录 LICENSE。
+- WebUI 内嵌字体（未做字形修改，仅原样打包）：
   HarmonyOS Sans SC Regular / Medium / Bold — Copyright 2021 Huawei Device Co., Ltd.
-    以 HarmonyOS Sans Fonts License Agreement 授权；
-    许可全文见 `crates/station-server/src/webui/assets/harmonyos-sans-LICENSE.txt`。
+  以 HarmonyOS Sans Fonts License Agreement 授权；全文见
+  station/crates/station-server/src/webui/assets/harmonyos-sans-LICENSE.txt。
   Geist Mono — Copyright (c) 2024 The Geist Project Authors
-    以 SIL Open Font License 1.1 授权；
-    许可全文见 `crates/station-server/src/webui/assets/geist-OFL.txt`。
-
-WebUI logo 为本项目自制图形，随本程序以 MIT 发布。
+  以 SIL Open Font License 1.1 授权；全文见
+  station/crates/station-server/src/webui/assets/geist-OFL.txt。

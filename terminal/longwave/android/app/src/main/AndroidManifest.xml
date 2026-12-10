@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 壳只访问 127.0.0.1 回环上的 lw-server；外网流量由 Rust 侧 reqwest 自己发 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 16 起（targetSdk 36+）未声明此权限的 App 访问局域网会被系统直接丢包
+         （表现为到 192.168.x.x 的 TCP 连接静默超时，而不是拒连）。同步电台在局域网内，
+         必须声明；低版本系统会忽略未知权限，无副作用。 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <application
+        android:name=".LongwaveApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Longwave">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:enableOnBackInvokedCallback="false">
+            <!-- targetSdk 36 起该开关默认 true：返回会走 OnBackInvokedDispatcher，
+                 传统 onBackPressed() 不再被调，设置页返回手势会直接退出应用。
+                 关掉它走传统分发，由 MainActivity.onBackPressed 先让 SPA history 后退。
+                 （壳不引入 androidx，也不做预测式返回动画） -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
