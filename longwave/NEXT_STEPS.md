@@ -70,36 +70,40 @@
      快速甩 80px→收起（甩速）、左缘慢速短滑 56px→弹回；每次松手内联样式无残留 ✅；
   - composer textarea 44px 手机样式 ✅；
   - A1 同包复验：状态栏独占顶行、无重合、全屏无黑边。
-- 手机回归：判据未动（<768px 仍走 Sheet+跟手拖拽），风险低；15 Ultra 有空可装新包扫一眼。
+- 手机回归：判据未动（<768px 走移动结构，已由 B3 改为常挂载跟手抽屉）。
 
-### B3. 手机端侧边栏拉出改跟手拖拽 —— 🚧 进行中（午休暂停，WIP 已提交）
+### B3. 手机端侧边栏拉出改跟手拖拽 —— ✅ 已完成并 13 Pro 实测通过
 - 用户反馈："平板这个太强了……手机端的侧边栏拉出会卡一下，总感觉有点卡手。"
 - 根因：手机拉出走 **阈值触发**（滑过 56px 才挂载 Sheet 播 Radix 入场关键帧），
-  手指与动画断开 → 顿挫感。收起方向已有跟手（useMobileSheetDrag），拉出方向没有。
-- **方案（已定）**：移动侧栏弃用 Radix Sheet（关闭即卸载，无从跟手），改为
-  **常挂载的 transform 驱动覆盖抽屉**，与平板推挤式同架构：
-  - 面板+遮罩常驻 DOM，关着时 `translateX(-100%)` 屏外 + `pointer-events:none`；
-  - 单一手势 hook 双向接管：关=左缘 75% 区右滑拉出、开=全屏左滑收起；
-  - 拖拽期间内联 `transition:none` 逐帧跟手（面板 transform + 遮罩 opacity 联动）；
+  手指与动画断开 → 顿挫感；只有收起方向有跟手（旧 useMobileSheetDrag）。
+- **实现**：移动侧栏弃用 Radix Sheet（关闭即卸载，无从跟手），改为
+  **常挂载的覆盖抽屉**，与平板推挤式同架构（sidebar.tsx）：
+  - 面板+遮罩常驻 DOM：关闭态 `-translate-x-full` 屏外 + 遮罩 `opacity-0
+    pointer-events-none`；展开态 `translate-x-0` + 遮罩可点（点击关闭）；
+  - 单一 `useMobileDrawerDrag(panel, overlay)` 双向接管：关闭态左侧区
+    （视口 75% 内）右滑拉出、展开态全屏左滑收起；方向不符不接管；
+  - 拖拽期间内联 `transition:none` 逐帧跟手（面板 translate + 遮罩 opacity 联动）；
   - 松手统一「清内联样式 +（提交时）setOpenMobile」→ class 上的
     `transition-transform duration-200` 自动从手指位置补间，四条收尾路径共用一条；
-  - 提交判据与平板一致：行程 >40% 或同向甩速 >0.5px/ms；
-  - 代价：失去 Radix 焦点陷阱/aria（导航抽屉可接受）；返回键 handler、
-    遮罩点击关闭、`data-mobile="true"` 测试锚点都要保留。
-- **当前进度**：typecheck 通过的半成品——sidebar.tsx 里已加 `mobileDrawerCanStart()`
-  起点判定辅助函数；旧的 `MobileEdgeSwipe`（阈值拉出）和 `useMobileSheetDrag`
-  （收起跟手）还在、还在用，Sheet 分支未动。
-- **续作清单**：
-  1. `MobileEdgeSwipe` 删除（职责并入新手势 hook），provider 里 `<MobileEdgeSwipe />` 移除；
-  2. 新 `useMobileDrawerDrag(panel, overlay)`：window 级监听、关态仅左 75% 区起点、
-     开态全屏起点、弹层/resizable 手柄排除、横向主导锁轴、双向跟手、松手清内联+setOpenMobile；
-  3. Sidebar 移动分支换成常挂载 div（面板+遮罩，callback ref 存 state，
-     `aria-hidden` 随开合、关态 pointer-events-none、z-index 高于内容）；
-  4. 删 sidebar.tsx 的 sheet.tsx import（全仓仅此处用 Sheet，sheet.tsx 文件保留不删）；
-  5. pnpm build → sync-android → gradle → 装 13 Pro（e81dc0d0，有 35 条测试会话，
-     只点开列表别发消息耗配额）+ 平板回归；CDP 矩阵验：中途 1:1 跟手、
-     短滑弹回、甩速提交、无内联残留；
-  6. 更新本文档 + 提交。
+  - 提交判据与平板一致：行程 >40% 或同向甩速 >0.5px/ms（共用 DRAWER_* 常量）；
+  - 保留：返回键逐级关闭（registerNativeBackHandler 未动）、遮罩点击关闭、
+    顶栏开关切换、`data-mobile="true"` 测试锚点、`aria-hidden` 随开合；
+  - 阴影只在展开态加（`shadow-lg` 条件类）——关闭态紧贴屏幕左缘，
+    阴影会渗出右缘形成暗边；
+  - 代价：失去 Radix 焦点陷阱/aria 语义（导航抽屉可接受，平板推挤布局本就没有）。
+- **踩坑记录 4（重要）**：Tailwind v4 的 `-translate-x-full` / `translate-x-0` 编译
+  到 CSS **`translate` 属性**（不是 `transform`）。拖拽时若内联 `transform`，两个位移
+  会叠加——关闭态拉出时前 288px 被抵消（表现为"拖半天抽屉才出来"）。内联必须用
+  同属性 `panel.style.translate`；`transition-transform` 在 v4 里已含
+  `transform, translate, scale, rotate`，收尾补间照常生效。
+- 验证（e81dc0d0 / 13 Pro，Android 16，CDP 合成触摸，viewport 411×873）：
+  - 拉出 1:1 跟手（手指 dx 30/80/140/200 → 面板 x -258/-208/-148/-88，恰好 = dx-288）；
+    遮罩 opacity 同步（dx/288）；
+  - 慢速拉出 170px → 展开（行程提交）；松手采样 x -118→-84→-44→-8→0 平滑补间；
+  - 展开态全屏左滑 1:1 跟手（-30/-80/-140）→ 收起；短滑 70px → 弹回；快甩 90px → 展开发；
+  - 遮罩点击关闭 ✅；顶栏开关开/合 ✅；反向手势（关闭态左滑）不接管 ✅；
+  - 每次松手内联 translate/transition 零残留；关闭态无阴影渗出。
+- 回归：平板推挤式代码路径未动，结构类 `md:` 未动；桌面端不受影响。
 
 ### B2. 返回键层级（此前挂账）
 - Android 返回键在下拉菜单打开时一次把菜单和抽屉都关了；理想逐级关（先菜单后抽屉）。
