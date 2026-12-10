@@ -33,6 +33,36 @@ pub const ITEM_SETTINGS: &str = "SETTINGS";
 pub const ITEM_CONVERSATIONS: &str = "CONVERSATIONS";
 pub const ITEM_FILES: &str = "FILES";
 
+/// 兼容旧版 WebDAV 备份口径：老设置的 items 里存的是 `DATABASE`（设置+会话同库），
+/// 同步引擎只认 SETTINGS/CONVERSATIONS/FILES。UI 展示时已做同样的映射，
+/// 但旧备份恢复出来的配置不会自动重写，所以这里按设置项处理。
+fn normalize_item(item: &str) -> String {
+    if item.eq_ignore_ascii_case("DATABASE") {
+        ITEM_SETTINGS.to_string()
+    } else {
+        item.to_string()
+    }
+}
+
+/// 规整用户输入的电台地址：
+/// - 允许不带 scheme（默认 `http://`，自建电台默认明文）；
+/// - 兼容从电台后台抄来的 `.../dav` 后缀（客户端自己会拼 `/dav`，重复会 404）。
+fn normalize_base_url(raw: &str) -> String {
+    let mut base = raw.trim().trim_end_matches('/');
+    let lowered = base.to_ascii_lowercase();
+    if let Some(prefix) = lowered.strip_suffix("/dav") {
+        base = base[..prefix.len()].trim_end_matches('/');
+    }
+    if base.is_empty() {
+        return String::new();
+    }
+    if base.contains("://") {
+        base.to_string()
+    } else {
+        format!("http://{base}")
+    }
+}
+
 // ---------------------------------------------------------------------------
 // manifest / baseline 形状
 // ---------------------------------------------------------------------------
@@ -279,12 +309,7 @@ impl SyncEngine {
         if !enabled {
             return None;
         }
-        let base = station
-            .get("baseUrl")?
-            .as_str()?
-            .trim()
-            .trim_end_matches('/')
-            .to_string();
+        let base = normalize_base_url(station.get("baseUrl")?.as_str()?);
         let token = station.get("token")?.as_str()?.trim().to_string();
         if base.is_empty() || token.is_empty() {
             return None;
@@ -295,7 +320,8 @@ impl SyncEngine {
             .and_then(|v| v.as_array())
             .map(|arr| {
                 arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
+                    .filter_map(|v| v.as_str())
+                    .map(normalize_item)
                     .collect()
             })
             .unwrap_or_else(|| {
@@ -1138,5 +1164,31 @@ mod tests {
         assert!(f2.base.is_pinned);
         assert_eq!(n2[0].messages, nodes[0].messages);
         assert_eq!(f2.config, r#"{"enableWebSearch":true}"#);
+    }
+
+    #[test]
+    fn base_url_normalization_tolerates_paste_mistakes() {
+        assert_eq!(normalize_base_url("192.168.1.16:19080"), "http://192.168.1.16:19080");
+        assert_eq!(
+            normalize_base_url(" 192.168.1.16:19080/ "),
+            "http://192.168.1.16:19080"
+        );
+        assert_eq!(
+            normalize_base_url("http://192.168.1.16:19080/dav"),
+            "http://192.168.1.16:19080"
+        );
+        assert_eq!(
+            normalize_base_url("https://example.com/dav/"),
+            "https://example.com"
+        );
+        assert_eq!(normalize_base_url("http://host:19080"), "http://host:19080");
+        assert_eq!(normalize_base_url("  "), "");
+    }
+
+    #[test]
+    fn legacy_database_item_maps_to_settings() {
+        assert_eq!(normalize_item("DATABASE"), ITEM_SETTINGS);
+        assert_eq!(normalize_item("FILES"), ITEM_FILES);
+        assert_eq!(normalize_item("CONVERSATIONS"), ITEM_CONVERSATIONS);
     }
 }
