@@ -147,7 +147,12 @@ class MainActivity : Activity() {
         ))
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val ime = insets.getInsets(WindowInsets.Type.ime())
+            // 键盘弹起时容器底部让出 IME 高度（与手势条取大，避免叠加双重 padding；
+            // 若个别 ROM 的 adjustResize 真缩了窗口，ime  inset 为 0，也不会双重缩）。
+            // 不处理 IME 的话 WebView 不会缩，内部会对聚焦输入框做 scroll-into-view，
+            // 把整列内容上顶、首页 logo 裁出屏幕外。
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             insets
         }
 
