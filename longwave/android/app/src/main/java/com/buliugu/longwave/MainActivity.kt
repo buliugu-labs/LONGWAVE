@@ -152,10 +152,19 @@ class MainActivity : Activity() {
         // 用 ValueAnimator 在旧值->新值之间插值（~220ms，与 IME 自身动画时长
         // 相当），内容平滑滑上/滑下；快速连按（键盘开合抖动）时从当前动画
         // 值续接，不回跳。
+        // 注意：top/left/right 必须每次 dispatch 立即生效——bottom 不变时
+        // （如 HyperOS 4 手势条 bottom inset 恒 0）不能跳过 setPadding，
+        // 否则状态栏 inset 收了不用，顶栏压到状态栏底下（15 Ultra 实测）。
         var padAnim: ValueAnimator? = null
+        var sideL = 0
+        var sideT = 0
+        var sideR = 0
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             val ime = insets.getInsets(WindowInsets.Type.ime())
+            sideL = bars.left
+            sideT = bars.top
+            sideR = bars.right
             // 键盘弹起时容器底部让出 IME 高度（与手势条取大，避免叠加双重 padding；
             // 若个别 ROM 的 adjustResize 真缩了窗口，ime  inset 为 0，也不会双重缩）。
             // 不处理 IME 的话 WebView 不会缩，内部会对聚焦输入框做 scroll-into-view，
@@ -171,10 +180,13 @@ class MainActivity : Activity() {
                     // （MIUI ~150-200ms）之前走完大半，输入框不会中途被键盘盖住
                     interpolator = DecelerateInterpolator(2f)
                     addUpdateListener {
-                        v.setPadding(bars.left, bars.top, bars.right, Math.round(it.animatedValue as Float))
+                        v.setPadding(sideL, sideT, sideR, Math.round(it.animatedValue as Float))
                     }
                     start()
                 }
+            } else if (v.paddingTop != sideT || v.paddingLeft != sideL || v.paddingRight != sideR) {
+                // bottom 没变但侧边/顶部变了：立即应用，不陪动画
+                v.setPadding(sideL, sideT, sideR, current)
             }
             insets
         }
