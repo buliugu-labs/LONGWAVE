@@ -3,28 +3,25 @@ import * as React from "react";
 const MOBILE_BREAKPOINT = 768;
 
 /**
- * 移动/触摸布局判据：窄视口 **或** 粗指针（触摸设备）。
- * 平板宽度越过 768 但主指针是手指——纯宽度判据会把它丢进桌面布局
- * （hover 依赖的 affordance、小触摸目标、无抽屉手势），实测难用；
- * 与 app.css 的 mob:/desk: 自定义变体保持同一判据（宽度 + pointer）。
- * 触摸笔记本主指针通常是 fine（触控板），仍走桌面布局，不受影响。
+ * 移动/桌面「结构」判据：纯视口宽度。
+ * - 手机（<768px）→ 移动结构：Sidebar 走 Sheet 覆盖抽屉、单列布局；
+ * - 宽屏（含平板）→ 桌面推挤结构：Sidebar 与内容并排共存（DeepSeek/桌面端形态），
+ *   平板用户明确要求共存式而非覆盖式。
+ * 触摸行为增强（大触点、手机样式输入框、边缘滑动手势）由 pointer: coarse
+ * 另行判定（见 app.css 的 desk:/mob: 变体与本文件无关的 CSS 媒体查询），
+ * 与本钩子正交：平板 = 桌面结构 + 触摸行为。
  */
 export function useIsMobile() {
   const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined);
 
   React.useEffect(() => {
-    const width = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-    const touch = window.matchMedia("(pointer: coarse)");
+    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
     const onChange = () => {
-      setIsMobile(width.matches || touch.matches);
+      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
     };
-    width.addEventListener("change", onChange);
-    touch.addEventListener("change", onChange);
-    onChange();
-    return () => {
-      width.removeEventListener("change", onChange);
-      touch.removeEventListener("change", onChange);
-    };
+    mql.addEventListener("change", onChange);
+    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+    return () => mql.removeEventListener("change", onChange);
   }, []);
 
   return !!isMobile;

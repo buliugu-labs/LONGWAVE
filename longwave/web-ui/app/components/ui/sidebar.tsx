@@ -162,20 +162,24 @@ function SidebarProvider({
   )
 }
 
-// 移动端：从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例）。
+// 从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例），两种形态共用：
+// - 移动端（Sheet 覆盖抽屉）：抽屉关着时等拉出；
+// - 宽屏推挤式（平板，侧栏与内容共存）：侧栏收着时等拉出。
 // 实现要点：
 // - document 级 passive 监听，不渲染任何元素 → 不挡左缘内容的点击（侧栏开关按钮照常可点）
 // - 触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；Telegram 类应用同策略）
 // - Android 全面屏手势的"返回"区占最外缘 ~20dp，从那里起滑会被系统吃掉，属预期
 // - 要求横向位移主导（|dx| > 1.2|dy|）+ 行程 ≥56px，避免误触纵向滚动/普通点击
-// - 只负责"拉出"；关闭走 MobileSheetDrag 的跟手拖拽（阈值式左滑已并入拖拽，避免双手势打架）
+// - 只负责"拉出"；手机关闭走 MobileSheetDrag 的跟手拖拽，平板关闭走
+//   SidebarCollapseDrag（阈值式，推挤布局不做跟手）
 const EDGE_SWIPE_TRAVEL = 56
 
 function MobileEdgeSwipe() {
-  const { isMobile, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar()
 
   React.useEffect(() => {
-    if (!isMobile || openMobile) return
+    // 移动端：抽屉关着才等拉出；推挤式：侧栏收着才等拉出
+    if (isMobile ? openMobile : open) return
 
     let startX = 0
     let startY = 0
@@ -196,7 +200,8 @@ function MobileEdgeSwipe() {
       const dy = t.clientY - startY
       if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
         tracking = false
-        setOpenMobile(true)
+        if (isMobile) setOpenMobile(true)
+        else setOpen(true)
       }
     }
     const onTouchEnd = () => {
@@ -211,7 +216,7 @@ function MobileEdgeSwipe() {
       window.removeEventListener("touchmove", onTouchMove)
       window.removeEventListener("touchend", onTouchEnd)
     }
-  }, [isMobile, openMobile, setOpenMobile])
+  }, [isMobile, openMobile, setOpenMobile, open, setOpen])
 
   return null
 }
@@ -331,6 +336,55 @@ function useMobileSheetDrag(panel: HTMLDivElement | null) {
   }, [isMobile, openMobile, setOpenMobile, panel])
 }
 
+// 宽屏推挤式（平板）：在侧栏上右滑收起——侧栏与内容共存形态的"推回"手势，
+// 收起后内容让位铺满；再拉出走左缘滑动（MobileEdgeSwipe）或顶栏开关。
+// 阈值触发（横向主导 + 行程 ≥EDGE_SWIPE_TRAVEL），复用容器已有的 200ms 过渡；
+// passive 监听不拦默认行为，侧栏内会话列表的纵向滚动不受扰。
+// 暂不做跟手：推挤布局有 gap 占位 + 固定容器两个联动元素，跟手同步成本高，
+// 先阈值版跑通，视反馈再升级。
+function useSidebarCollapseDrag(panel: HTMLDivElement | null) {
+  const { isMobile, open, setOpen } = useSidebar()
+
+  React.useEffect(() => {
+    if (isMobile || !open || !panel) return
+
+    let startX = 0
+    let startY = 0
+    let tracking = false
+
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (t === undefined) return
+      startX = t.clientX
+      startY = t.clientY
+      tracking = true
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking) return
+      const t = e.touches[0]
+      if (t === undefined) return
+      const dx = t.clientX - startX
+      const dy = t.clientY - startY
+      if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        tracking = false
+        setOpen(false)
+      }
+    }
+    const onTouchEnd = () => {
+      tracking = false
+    }
+
+    panel.addEventListener("touchstart", onTouchStart, { passive: true })
+    panel.addEventListener("touchmove", onTouchMove, { passive: true })
+    panel.addEventListener("touchend", onTouchEnd)
+    return () => {
+      panel.removeEventListener("touchstart", onTouchStart)
+      panel.removeEventListener("touchmove", onTouchMove)
+      panel.removeEventListener("touchend", onTouchEnd)
+    }
+  }, [isMobile, open, setOpen, panel])
+}
+
 function Sidebar({
   side = "left",
   variant = "sidebar",
@@ -348,6 +402,9 @@ function Sidebar({
   // effect 里 querySelector 扑空），存进 state 让拖拽 effect 随元素到位而重跑
   const [mobilePanel, setMobilePanel] = React.useState<HTMLDivElement | null>(null)
   useMobileSheetDrag(mobilePanel)
+  // 推挤式（平板）收起手势挂的面板元素
+  const [desktopPanel, setDesktopPanel] = React.useState<HTMLDivElement | null>(null)
+  useSidebarCollapseDrag(desktopPanel)
 
   if (collapsible === "none") {
     return (
@@ -392,7 +449,7 @@ function Sidebar({
 
   return (
     <div
-      className="group peer text-sidebar-foreground hidden desk:block"
+      className="group peer text-sidebar-foreground hidden md:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-variant={variant}
@@ -413,8 +470,9 @@ function Sidebar({
       />
       <div
         data-slot="sidebar-container"
+        ref={setDesktopPanel}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear desk:flex",
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
@@ -495,7 +553,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       data-slot="sidebar-inset"
       className={cn(
         "bg-background relative flex w-full flex-1 flex-col",
-        "desk:peer-data-[variant=inset]:m-2 desk:peer-data-[variant=inset]:ml-0 desk:peer-data-[variant=inset]:rounded-xl desk:peer-data-[variant=inset]:shadow-sm desk:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
         className
       )}
       {...props}
