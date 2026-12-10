@@ -313,8 +313,11 @@ const ConversationListRow = React.memo(
                   disabled={pendingAction !== null}
                   // 按下瞬间菜单就弹出盖住按钮，:active 闪一下肉眼不可见；
                   // 改为菜单打开期间触发器保持高亮（foreground/10 叠底色，深浅主题都看得见），
-                  // 作为可感知的按下反馈
-                  className="data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground data-[state=open]:opacity-100"
+                  // 作为可感知的按下反馈。
+                  // 移动端默认隐藏三个点（列表更干净）：菜单入口走整行长按（onContextMenu）；
+                  // 指针设备保持原逻辑（默认隐藏，hover/focus 显示）。
+                  // 打开期间无论端都点亮触发器，让长按/悬停的用户知道菜单属于哪一行。
+                  className="data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground data-[state=open]:opacity-100 max-md:pointer-events-none max-md:opacity-0 max-md:data-[state=open]:opacity-100"
                   onClick={(event) => {
                     event.stopPropagation();
                   }}

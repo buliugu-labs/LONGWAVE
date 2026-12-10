@@ -342,9 +342,11 @@ input[type="number"]::-webkit-outer-spin-button {
     scrollbar-color: var(--border) transparent;
   }
 
+  /* 细 + 微方：轨道 8px，thumb 靠 2px 透明内边距再收窄到 4px 可见宽，
+     圆角 3px（胶囊 -> 略带方角的细条） */
   *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
   }
 
   *::-webkit-scrollbar-track {
@@ -353,7 +355,7 @@ input[type="number"]::-webkit-outer-spin-button {
 
   *::-webkit-scrollbar-thumb {
     background-color: var(--border);
-    border-radius: 9999px;
+    border-radius: 3px;
     border: 2px solid transparent;
     background-clip: content-box;
   }
