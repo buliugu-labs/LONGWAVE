@@ -1,11 +1,17 @@
+# LONGWAVE
+
+极简、本地优先的跨平台 AI 终端。由 Tauri + Rust 驱动，配备自托管的长波电台 (Longwave Station) 实现无缝同步。
+
+官网：<https://longwave.buliugu.cloud> ｜ 源码仓库：<https://github.com/cn451000/LONGWAVE>
+
+---
+
 <p align="center"><img src="crates/station-server/src/webui/assets/logo.png" alt="Longwave Station" width="112"></p>
 
 # 长波电台（Longwave Station）
 
 长波（Longwave）全平台的数据中枢：**电台**是自建服务端，**终端**是客户端 App。
 本仓库只包含电台（Rust），与 RikkaHub 无隶属关系（D1）。
-
-官网：<https://longwave.buliugu.cloud> ｜ 源码仓库：<https://github.com/cn451000/LONGWAVE>
 
 > **状态（2026-12-04）**
 > - S0 ✅ 仓库骨架 / 配置 / 双栈监听 / CI
