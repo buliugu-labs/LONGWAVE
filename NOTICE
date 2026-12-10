@@ -1,22 +1,23 @@
 长波电台（Longwave Station）
-Copyright (C) 2026 Longwave contributors
+Copyright (c) 2026 cn451000
 
-本程序是自由软件：你可以根据自由软件基金会发布的 GNU Affero 通用公共许可证
-（GNU Affero General Public License）第 3 版或（由你选择）任何更新版本的条件
-重新发布和/或修改它。完整许可证文本见仓库根目录 LICENSE 文件。
+本程序以 MIT 许可证发布；完整许可证文本见仓库根目录 LICENSE 文件。
 
-本程序基于 RikkaHub 的部分实现思路与代码：
+官网：https://longwave.buliugu.cloud
+源码仓库：https://github.com/cn451000/LONGWAVE
+
+本程序的开发参考了 RikkaHub 的部分实现思路与代码：
   RikkaHub — https://github.com/rikkahub/rikkahub
   Copyright (C) RikkaHub contributors
-  以 GNU AGPL-3.0 授权。
 
-长波与 RikkaHub 无隶属关系，也不承诺与其客户端 drop-in 兼容；复用部分遵循
-AGPL-3.0 的署名与开源义务（详见 STATION_PLAN.md D1）。
+长波与 RikkaHub 无隶属关系，也不承诺与其客户端 drop-in 兼容（详见
+STATION_PLAN.md D1）；许可证由 AGPL-3.0 改为 MIT 的决策记录见
+STATION_PLAN.md D16（2026-12-08）。
 
 本程序包含长波引擎的 MIT 许可快照（`vendor/lw-ai/`、`vendor/lw-core/`、
 `vendor/lw-server/`，分别提供 AI 方言、会话/工具/记忆引擎与 HTTP 端点层）：
   Copyright (c) RikkaHub contributors
-  MIT 许可文本见各目录 `LICENSE`。MIT 与 AGPL-3.0 兼容。
+  MIT 许可文本见各目录 `LICENSE`。
 
 WebUI 内嵌以下字体（未做字形修改，仅原样打包）：
   HarmonyOS Sans SC Regular / Medium / Bold — Copyright 2021 Huawei Device Co., Ltd.
@@ -26,4 +27,4 @@ WebUI 内嵌以下字体（未做字形修改，仅原样打包）：
     以 SIL Open Font License 1.1 授权；
     许可全文见 `crates/station-server/src/webui/assets/geist-OFL.txt`。
 
-WebUI logo 为本项目自制图形，随本程序以 AGPL-3.0 发布。
+WebUI logo 为本项目自制图形，随本程序以 MIT 发布。

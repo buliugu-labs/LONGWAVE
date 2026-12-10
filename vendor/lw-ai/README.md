@@ -4,7 +4,7 @@
 `longwave_station` 在没有同级仓库时也能独立构建，并保证 CI 可复现。
 
 - 上游：`D:\dev\rikkahub_windows\longwave\crates\lw-ai`（开发期真实来源）
-- 许可证：MIT（见 `LICENSE`）；station 整体仍为 AGPL-3.0，MIT 代码可被引入。
+- 许可证：MIT（见 `LICENSE`）；station 整体为 MIT（D16），MIT 代码可直接引入。
 - 不要直接修改本目录。更新快照：
 
 ```powershell

@@ -5,6 +5,8 @@
 长波（Longwave）全平台的数据中枢：**电台**是自建服务端，**终端**是客户端 App。
 本仓库只包含电台（Rust），与 RikkaHub 无隶属关系（D1）。
 
+官网：<https://longwave.buliugu.cloud> ｜ 源码仓库：<https://github.com/cn451000/LONGWAVE>
+
 > **状态（2026-12-04）**
 > - S0 ✅ 仓库骨架 / 配置 / 双栈监听 / CI
 > - S1 ✅ WebDAV 数据面（`/dav`）+ users + 终端 Bearer token
@@ -12,9 +14,9 @@
 > - S3 ✅ AI 代理（`/v1`）协议冻结 + lw-ai 接线 + provider/key 存储
 > - S4 ✅ 账号引擎（`/api`）：LW 终端模式会话/设置/MCP/记忆/附件在电台执行
 > - S5 部署文档；S6 断点续传/推送
-> - 许可证：**AGPL-3.0**（见 [LICENSE](LICENSE) / [NOTICE](NOTICE)）
-> - 计划与决策记录：[STATION_PLAN.md](STATION_PLAN.md)（D1–D19）
-> - 终端线对接：`D:\dev\LONGWAVE_STATION_LOG.md`、`D:\dev\LONGWAVE_STATION_API.md`（v0.4）
+> - 许可证：**MIT**（见 [LICENSE](LICENSE) / [NOTICE](NOTICE)；D16，2026-12-08 起）
+> - 计划与决策记录：[STATION_PLAN.md](STATION_PLAN.md)（D1–D23）
+> - 终端线对接：`D:\dev\LONGWAVE_STATION_LOG.md`、`D:\dev\LONGWAVE_STATION_API.md`（v0.8）
 > - Kotlin 参照实现已打 tag `kotlin-reference-s1` 留档后移除（D6）；协议仍以
 >   [LIVE_SYNC_PROTOCOL.md](LIVE_SYNC_PROTOCOL.md) 为准。
 
@@ -267,8 +269,9 @@ Linux/NAS 用 systemd 或容器直接跑二进制（容器镜像见上）。
   仅用于 WebDAV 语义对拍与移植参照，不再维护。
 - `vendor/lw-ai/`、`vendor/lw-core/`、`vendor/lw-server/` 是长波引擎的 MIT 快照
   （上游 `rikkahub_windows/longwave/crates/`），分别用于 `/v1` 的 SSE 归一化与
-  `/api` 的会话/工具/记忆引擎；MIT 与 AGPL-3.0 兼容，署名见各目录 `LICENSE`。
-- 本项目以 **AGPL-3.0** 发布；复用 RikkaHub（AGPL-3.0）部分代码/实现思路，
-  归属与许可声明见 [NOTICE](NOTICE) 与 STATION_PLAN D1。
+  `/api` 的会话/工具/记忆引擎；署名见各目录 `LICENSE`。
+- 本项目以 **MIT** 发布（D16，2026-12-08 起，替代原 AGPL-3.0）；开发参考了
+  RikkaHub 的部分实现思路与代码，署名与许可声明见 [NOTICE](NOTICE)
+  与 STATION_PLAN D1/D16。
 - WebUI 内嵌字体：HarmonyOS Sans SC Bold（Huawei，HarmonyOS Sans 字体许可，未修改）与
   Geist（SIL OFL 1.1）；许可全文在 `crates/station-server/src/webui/assets/`。

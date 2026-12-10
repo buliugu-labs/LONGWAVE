@@ -33,7 +33,7 @@
 | D13 | **备份内容默认全选** | 设置树 + 会话/消息 + 附件默认全同步，用户可取消（如只同步设置） |
 | D14 | **全新命名，不做旧名回退** | 二进制 `LongwaveStation(.exe)`、配置 `station.json`；`users.json`/数据布局沿用（迁移便利，见 D1） |
 | D15 | **默认端口保留 19080** | 现有文档/防火墙说明/测试全基于此，无常见服务冲突 |
-| D16 | **许可证 AGPL-3.0** | 直接继承 RikkaHub 的开源协议；仓库根 `LICENSE` + `NOTICE` 归属声明，不更改上游授权 |
+| D16 | **许可证 MIT**（2026-12-08，替代原 AGPL-3.0 决策） | 仓库根 `LICENSE` 换为 MIT；`NOTICE` 保留 RikkaHub/引擎快照/字体署名；`vendor/lw-*` 快照本身即 MIT；仓库上线 GitHub `cn451000/LONGWAVE`，官网 `longwave.buliugu.cloud` |
 | D17 | **LW 终端模式：引擎整体在电台（覆盖 D7/D10 的旧红线）** | 账号登录电台后，会话树/存储、agent loop、MCP 工具、记忆、附件全部在电台执行。终端只保留 UI 与 `/api` 客户端；`/v1` 仍作为无状态代理保留给其他用途。LW only 形态仍用终端本地引擎 |
 | D18 | **引擎 API 复用 lw-server 端点层** | station 不重写 `/api/*` 契约：每账号一份 `lw_core::ChatService` + 独立 SQLite/settings/files，`lw-server` 路由经 Bearer 鉴权后按账号分发；终端两种形态看到同一套 `/api` 契约 |
 | D19 | **provider 单一真源仍在 `/v1/providers`** | 引擎 settings 里的 `providers` 是只读投影，`apiKey` 恒为空；`/api/settings/provider*` 返回 403；真正的 key 仅由 station 的 `AiProvider` 包装在调用上游前注入 |
@@ -236,7 +236,7 @@ S2 实现备注（2026-12-02）：
 - 数据搬迁：`storage.rs` 热切换 + 失败回滚；配置合并写回保留 `adminUser` 等未知字段。
 - token：管理端签发 / 吊销；删除用户连带吊销其 token（D9）。2026-12-08 起明文与哈希一并保存，管理端可再次展示/复制（D23）。
 - 打包：多阶段 `Dockerfile` + `docker-compose.yml`；`scripts/package-windows.ps1` 出 zip。
-- 许可证：AGPL-3.0（`LICENSE` + `NOTICE`，继承 RikkaHub 授权）。
+- 许可证：MIT（`LICENSE` + `NOTICE`；D16，2026-12-08 起由 AGPL-3.0 改挂）。
 - 测试：45 项全绿（16 单元 + 11 管理面 + 16 WebDAV + 2 存量兼容）。
 
 S1 实现备注（2026-12-02）：

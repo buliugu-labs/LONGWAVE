@@ -8,6 +8,9 @@ exclude = ["vendor/lw-ai", "vendor/lw-core", "vendor/lw-server"]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/cn451000/LONGWAVE"
+homepage = "https://longwave.buliugu.cloud"
 
 [workspace.dependencies]
 # D8：开发期 path 依赖引擎 crate，发布前改为锁 git tag。
