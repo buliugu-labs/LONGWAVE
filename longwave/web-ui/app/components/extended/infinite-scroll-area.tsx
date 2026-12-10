@@ -66,6 +66,14 @@ function InfiniteScrollArea({
         hasMore={hasMore}
         loader={effectiveLoader}
         scrollableTarget={scrollTargetId}
+        // The library hardcodes `overflow: auto` inline on this wrapper, but the
+        // wrapper is not the scroller — the outer div (scrollableTarget) is.
+        // On mobile the action buttons' enlarged touch hit areas (pseudo-elements)
+        // extend a few px past the list, and the accidental auto container turns
+        // that into phantom horizontal + vertical scrollbars. `clip` removes the
+        // accidental scroll container without ever cutting real content (the
+        // wrapper's height is auto, so it always fits its content exactly).
+        style={{ overflow: "clip" }}
       >
         {children}
       </InfiniteScroll>
