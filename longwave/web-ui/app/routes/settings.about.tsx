@@ -1,3 +1,6 @@
+import type { ComponentType } from "react";
+
+import { ExternalLink, Github, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { SettingsPageShell } from "~/components/settings/menu";
@@ -5,6 +8,40 @@ import Logo from "~/components/logo";
 
 const BRAND_GRADIENT =
   "linear-gradient(90deg, #cc00c0 0%, #cc00c0 20%, #fe6400 56%, #fe6400 68%, #00cc94 100%)";
+
+const REPOSITORY_URL = "https://github.com/cn451000/LONGWAVE";
+const WEBSITE_URL = "https://longwave.buliugu.cloud";
+
+/** 外链行：与菜单行同款几何，右侧换成「打开外部链接」图标 */
+function AboutLink({
+  href,
+  icon: Icon,
+  title,
+  description,
+}: {
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 rounded-xl px-4 py-3.5 transition-colors hover:bg-accent/50 active:bg-accent/70"
+    >
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+        <Icon className="size-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{title}</div>
+        <div className="mt-0.5 truncate text-xs text-muted-foreground">{description}</div>
+      </div>
+      <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
+    </a>
+  );
+}
 
 export default function SettingsAboutPage() {
   const { t } = useTranslation();
@@ -27,19 +64,20 @@ export default function SettingsAboutPage() {
         </div>
       </div>
 
-      {/* 链接位占位：后续放 Longwave 自己的仓库/官网地址 */}
+      {/* 仓库与官网：各端共用同一张关于页（Android WebView / Windows Tauri / 浏览器） */}
       <div className="space-y-1">
-        <div className="flex items-center gap-3 rounded-xl px-4 py-3">
-          <div className="h-4 w-44 rounded bg-muted/40" />
-        </div>
-        <div className="flex items-center gap-3 rounded-xl px-4 py-3">
-          <div className="h-4 w-44 rounded bg-muted/40" />
-        </div>
-      </div>
-
-      <div className="space-y-1 px-4 py-3 text-xs text-muted-foreground">
-        <div>UA: {navigator.userAgent}</div>
-        <div>Platform: {navigator.platform}</div>
+        <AboutLink
+          href={REPOSITORY_URL}
+          icon={Github}
+          title={t("settings_page.about_github")}
+          description="github.com/cn451000/LONGWAVE"
+        />
+        <AboutLink
+          href={WEBSITE_URL}
+          icon={Globe}
+          title={t("settings_page.about_website")}
+          description="longwave.buliugu.cloud"
+        />
       </div>
     </SettingsPageShell>
   );

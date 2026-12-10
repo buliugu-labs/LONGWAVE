@@ -79,10 +79,32 @@ fn main() {
                 .parse()
                 .expect("valid loopback url");
             // 窗口本体在 tauri.conf.json 声明（dragDropEnabled:false 只存在于窗口配置，
-            // builder 没有该 setter）：先 about:blank 不可见创建，握手完成再 navigate+show
-            let win = app
-                .get_webview_window("main")
-                .ok_or("main window declared in config but missing")?;
+            // builder 没有该 setter）：配置置 create=false，这里 from_config 手动建，
+            // 才能挂上导航钩子。站内导航留在 WebView；外链（关于页的 GitHub/官网、
+            // 对话里的引用链接等）交给系统默认浏览器——否则主 WebView 会自己导航走，
+            // 整个应用变成网页且没有地址栏可回。
+            let cfg = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .ok_or("main window declared in config but missing")?
+                .clone();
+            let win = tauri::WebviewWindowBuilder::from_config(&handle, &cfg)?
+                .on_navigation(|target| {
+                    if is_internal_url(target) {
+                        true
+                    } else {
+                        open_external(target);
+                        false
+                    }
+                })
+                .on_new_window(|target, _features| {
+                    open_external(&target);
+                    tauri::webview::NewWindowResponse::Deny
+                })
+                .build()?;
             win.navigate(url)?;
             win.show()?;
 
@@ -105,6 +127,39 @@ fn main() {
                 kill_sidecar(app);
             }
         });
+}
+
+// ---------------------------------------------------------------------------
+// 导航策略：站内留 WebView，外链交系统浏览器
+// ---------------------------------------------------------------------------
+
+/// 站内页面（本机回环 server 与初始化空白页）留在 WebView。
+fn is_internal_url(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "http" | "https" => matches!(
+            url.host_str(),
+            Some("127.0.0.1") | Some("localhost") | Some("::1") | Some("[::1]")
+        ),
+        "about" | "data" | "blob" => true,
+        _ => false,
+    }
+}
+
+/// 外链交给系统默认浏览器。Windows 走 rundll32（不经 cmd，URL 里的 `&` 不会被
+/// 当命令分隔符二次解析）；其他平台交给 xdg-open。
+fn open_external(url: &tauri::Url) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url.as_str()])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("xdg-open").arg(url.as_str()).spawn();
+    }
 }
 
 // ---------------------------------------------------------------------------

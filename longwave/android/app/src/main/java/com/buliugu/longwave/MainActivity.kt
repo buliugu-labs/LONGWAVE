@@ -2,6 +2,7 @@ package com.buliugu.longwave
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -16,6 +17,7 @@ import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -135,8 +137,27 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        // 所有导航留在 WebView 内（SPA 路由 + 回环 API）
-        web.webViewClient = WebViewClient()
+        // 站内导航留在 WebView 内（SPA 路由 + 回环 API）；外链（关于页的
+        // GitHub/官网、消息里的引用链接等）交给系统浏览器——否则一点外链
+        // 整个应用就被导航到外站，WebView 里没有地址栏可回。
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest,
+            ): Boolean {
+                val url = request.url
+                val internal = url.host?.let { it in INTERNAL_HOSTS } == true
+                if (internal) return false
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, url))
+                    true
+                } catch (e: Exception) {
+                    // 没有能处理该 scheme 的应用：留在原地，别把 WebView 带走
+                    Log.w(TAG, "no activity for $url", e)
+                    true
+                }
+            }
+        }
 
         // targetSdk 35+ 强制 edge-to-edge：内容默认延伸到状态栏/手势条底下，
         // web-ui 顶栏按钮（侧边栏开关）会被状态栏时钟压住点不到。
@@ -287,5 +308,8 @@ class MainActivity : Activity() {
         private const val TAG = "Longwave"
         private const val WEB_TAG = "LongwaveWeb"
         private const val BACK_WATCHDOG_MS = 300L
+
+        /** WebView 自己的内容只来自本机回环 server */
+        private val INTERNAL_HOSTS = setOf("127.0.0.1", "localhost", "::1", "[::1]")
     }
 }

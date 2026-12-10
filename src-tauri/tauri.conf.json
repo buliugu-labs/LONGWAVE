@@ -10,6 +10,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Longwave",
         "url": "about:blank",
         "width": 1920,
