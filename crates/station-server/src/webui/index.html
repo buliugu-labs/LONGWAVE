@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="application-name" content="Longwave Station">
+<meta name="description" content="Longwave Station · 长波电台管理端">
+<title>长波电台 · 管理</title>
+<link rel="icon" type="image/png" href="assets/logo.png">
+<style>
+  /* 字体随二进制内嵌：Geist Mono（SIL OFL）负责拉丁字母与数字，
+     HarmonyOS Sans SC（HarmonyOS Sans 字体许可）负责中文。 */
+  @font-face {
+    font-family: "Geist Mono";
+    src: url("assets/geist-mono-latin.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+      U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+      U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: "Geist Mono";
+    src: url("assets/geist-mono-latin-ext.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+      U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+      U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: "HarmonyOS Sans SC";
+    src: url("assets/harmonyos-sans-sc-regular.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "HarmonyOS Sans SC";
+    src: url("assets/harmonyos-sans-sc-medium.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "HarmonyOS Sans SC";
+    src: url("assets/harmonyos-sans-sc-bold.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --sidebar: oklch(0.985 0 0);
+    --ok: oklch(0.55 0.14 155);
+    --warn: oklch(0.6 0.14 70);
+    --radius: 0.625rem;
+    --font-sans: "Geist Mono", "HarmonyOS Sans SC", ui-sans-serif, system-ui, -apple-system,
+      "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    color-scheme: light;
+  }
+  .dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.371 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(0.275 0 0);
+    --input: oklch(0.325 0 0);
+    --ring: oklch(0.556 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --ok: oklch(0.75 0.15 155);
+    --warn: oklch(0.8 0.14 75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scrollbar-gutter: stable; }
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font: 14px/1.65 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: color-mix(in oklab, var(--primary) 22%, transparent); }
+  * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--border); border-radius: 9999px;
+    border: 2px solid transparent; background-clip: content-box;
+  }
+
+  /* ---------- 侧栏 ---------- */
+  .shell { display: flex; min-height: 100vh; }
+  .sidebar {
+    flex: 0 0 272px; width: 272px; height: 100vh; position: sticky; top: 0;
+    padding: 10px; align-self: flex-start;
+  }
+  .side-panel {
+    height: 100%; display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 6px;
+    background: rgba(11, 11, 15, 0.045);
+    backdrop-filter: blur(40px) saturate(1.8);
+    -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  }
+  .dark .side-panel { background: rgba(0, 0, 0, 0.26); }
+  .brand-strip {
+    height: 2px; flex: none;
+    background: linear-gradient(90deg, #cc00c0 0%, #cc00c0 20%, #fe6400 56%, #fe6400 68%, #00cc94 100%);
+  }
+  .brand { display: flex; align-items: center; gap: 16px; padding: 18px 14px 20px; }
+  .brand img { width: 40px; height: 40px; flex: none; }
+  .dark .brand img, .dark .login-brand img { filter: invert(1); }
+  .wordmark {
+    font-family: "Geist Mono", ui-monospace, monospace;
+    font-weight: 300; font-size: 24px; line-height: 1; letter-spacing: 7px;
+    margin-right: -7px; color: var(--foreground); white-space: nowrap;
+  }
+  .nav { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
+  .nav button {
+    position: relative; display: flex; align-items: center; gap: 11px;
+    width: 100%; text-align: left; padding: 10px 12px 10px 14px;
+    border: 0; border-radius: 12px; background: transparent;
+    color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer;
+    transition: background-color 150ms, color 150ms;
+  }
+  .nav button::before {
+    content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%;
+    width: 2px; height: 0; border-radius: 2px;
+    background: var(--nav-c, var(--primary)); transition: height 180ms ease;
+  }
+  .nav button svg { width: 16px; height: 16px; flex: none; }
+  .nav button:hover:not(.on) {
+    background: color-mix(in oklab, var(--accent) 55%, transparent);
+    color: var(--foreground);
+  }
+  .nav button.on {
+    background: color-mix(in oklab, var(--primary) 5%, transparent);
+    color: var(--foreground); font-weight: 500;
+  }
+  .nav button.on::before { height: 16px; }
+  .side-foot {
+    margin-top: auto; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 12px 14px;
+  }
+  .foot-meta {
+    display: flex; flex-direction: column; gap: 1px;
+    font-size: 10px; letter-spacing: 0.08em; color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .theme-btn { width: 34px; height: 34px; padding: 0; border-radius: 8px; }
+  .theme-btn svg { width: 16px; height: 16px; }
+  .dark .theme-sun { display: none; }
+  .theme-moon { display: none; }
+  .dark .theme-moon { display: block; }
+
+  /* ---------- 主区 ---------- */
+  main { flex: 1; min-width: 0; padding: 40px 44px 72px; }
+  #app, #login, #setup { max-width: 1000px; margin: 0 auto; }
+  .page-head { margin: 0 0 34px; }
+  .page-title {
+    font-family: "Geist Mono", ui-monospace, monospace;
+    font-weight: 600; font-size: 36px; line-height: 1; letter-spacing: 12px;
+    margin: 0 0 12px -2px; text-transform: uppercase; color: var(--foreground);
+  }
+  .page-sub { margin: 0; font-size: 13px; color: var(--muted-foreground); }
+
+  .section { margin-bottom: 40px; }
+  .section:last-child { margin-bottom: 0; }
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 12px; margin-bottom: 10px; padding: 0 4px;
+  }
+  .section-title {
+    margin: 0; font-size: 13px; font-weight: 500; letter-spacing: 0.02em;
+    color: var(--muted-foreground);
+  }
+  .section-note { font-size: 12px; color: var(--muted-foreground); }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px; }
+  .stat { padding: 14px 16px; border-radius: 12px; transition: background-color 150ms; }
+  .stat:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
+  .stat .k {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .stat .v {
+    margin-top: 4px; font-size: 16px; line-height: 1.4; word-break: break-all;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0 2px; }
+  thead th {
+    text-align: left; padding: 6px 16px; white-space: nowrap;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted-foreground);
+  }
+  tbody td {
+    padding: 12px 16px; font-size: 13.5px; white-space: nowrap;
+    vertical-align: middle; background: transparent;
+    transition: background-color 150ms;
+  }
+  tbody tr:hover td { background: color-mix(in oklab, var(--accent) 50%, transparent); }
+  tbody tr td:first-child { border-radius: 12px 0 0 12px; }
+  tbody tr td:last-child { border-radius: 0 12px 12px 0; }
+  tbody tr.empty:hover td { background: transparent; }
+  tbody tr.empty td {
+    padding: 30px 16px; text-align: center; color: var(--muted-foreground);
+  }
+  td.path { white-space: normal; word-break: break-all; max-width: 420px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  td.token-cell { white-space: normal; min-width: 260px; max-width: 360px; }
+  td.token-cell code {
+    font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px;
+    word-break: break-all; user-select: all;
+  }
+  td.token-cell .btn { margin-left: 8px; vertical-align: middle; }
+
+  .tag {
+    display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
+    border-radius: 999px; font-size: 11px; letter-spacing: 0.02em;
+    background: color-mix(in oklab, var(--muted-foreground) 13%, transparent);
+    color: var(--muted-foreground);
+  }
+  .tag.admin { background: var(--primary); color: var(--primary-foreground); }
+
+  /* ---------- 表单 ---------- */
+  button { font: inherit; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 36px; padding: 0 16px; border: 0; border-radius: 10px;
+    background: var(--primary); color: var(--primary-foreground);
+    font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    transition: opacity 150ms, background-color 150ms;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.88; }
+  .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .btn.ghost { background: transparent; color: var(--foreground); }
+  .btn.ghost:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--accent) 75%, transparent); opacity: 1;
+  }
+  .btn.danger { background: transparent; color: var(--destructive); }
+  .btn.danger:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--destructive) 12%, transparent); opacity: 1;
+  }
+  .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.theme-btn { width: 36px; height: 36px; padding: 0; border-radius: 10px; }
+  .btn.theme-btn svg { width: 16px; height: 16px; flex: none; }
+
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .field > label { font-size: 12px; color: var(--muted-foreground); }
+  input:not([type="checkbox"]), select {
+    height: 36px; width: 100%; min-width: 0;
+    border: 0; border-bottom: 1px solid color-mix(in oklab, var(--input) 70%, transparent);
+    border-radius: 0; background: transparent; color: var(--foreground);
+    padding: 0 2px; font: inherit; font-size: 14px; outline: none;
+    transition: border-color 150ms;
+  }
+  input:not([type="checkbox"]):hover, select:hover { border-bottom-color: var(--input); }
+  input:not([type="checkbox"]):focus, select:focus { border-bottom-color: var(--primary); }
+  input::placeholder { color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); }
+  input[type="checkbox"] {
+    width: 16px; height: 16px; margin: 0; accent-color: var(--primary);
+    vertical-align: -3px;
+  }
+  input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  select { appearance: none; -webkit-appearance: none; padding-right: 1.4rem; }
+  .form-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px 26px;
+  }
+  .field-line { display: flex; align-items: center; gap: 8px; }
+  .field-line input { flex: 1; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .actions {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px;
+  }
+  .spacer { flex: 1; }
+  .hint { margin: 10px 0 0; font-size: 12px; line-height: 1.75; color: var(--muted-foreground); }
+  .err { font-size: 12px; color: var(--destructive); min-height: 18px; }
+
+  .banner {
+    display: flex; align-items: flex-start; gap: 12px; margin-bottom: 24px;
+    padding: 12px 16px; border-radius: 12px; font-size: 13px;
+    background: color-mix(in oklab, var(--destructive) 9%, transparent);
+    color: var(--foreground);
+  }
+  .banner.warn { background: color-mix(in oklab, var(--warn) 15%, transparent); }
+  .banner.success { background: color-mix(in oklab, var(--ok) 12%, transparent); }
+  .banner code { background: color-mix(in oklab, var(--foreground) 7%, transparent); }
+
+  code {
+    font-family: inherit; font-size: 0.94em;
+    background: color-mix(in oklab, var(--muted) 80%, transparent);
+    padding: 1px 6px; border-radius: 6px;
+    overflow-wrap: break-word;
+  }
+  .navlink {
+    color: var(--foreground); cursor: pointer; text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, var(--primary) 35%, transparent);
+    text-underline-offset: 3px;
+  }
+  .navlink:hover { text-decoration-color: var(--primary); }
+  .crumb { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+  .crumb button {
+    background: transparent; border: 0; border-radius: 6px; padding: 3px 4px;
+    color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .crumb button:hover { color: var(--foreground); }
+  .crumb button.on { color: var(--foreground); box-shadow: inset 0 -2px 0 var(--primary); }
+  .m200 { color: var(--ok); }
+  .m4xx { color: var(--warn); }
+  .m5xx { color: var(--destructive); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- AI 引擎 ---------- */
+  .provider-list { display: flex; flex-direction: column; gap: 2px; }
+  .provider-row {
+    display: flex; align-items: center; gap: 14px; padding: 11px 16px;
+    border-radius: 12px; cursor: pointer; transition: background-color 150ms;
+  }
+  .provider-row:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
+  .provider-avatar {
+    width: 38px; height: 38px; flex: none; display: grid; place-items: center;
+    border-radius: 11px; font-size: 13px; font-weight: 600;
+    background: color-mix(in oklab, var(--primary) 9%, transparent);
+    color: var(--foreground);
+  }
+  .provider-main { flex: 1; min-width: 0; }
+  .provider-name { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+  .provider-sub {
+    margin-top: 1px; font-size: 12px; color: var(--muted-foreground);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tag.warn { background: color-mix(in oklab, var(--warn) 18%, transparent); color: var(--warn); }
+  .empty-hint {
+    padding: 26px 16px; border-radius: 12px; text-align: center;
+    font-size: 13px; color: var(--muted-foreground);
+    background: color-mix(in oklab, var(--muted) 45%, transparent);
+  }
+  .ai-model-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 18px; align-items: center; padding: 10px 16px; border-radius: 12px;
+    transition: background-color 150ms;
+  }
+  .ai-model-row:hover { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+  .ai-model-row .lbl { font-size: 13.5px; }
+  .ai-model-row .desc { margin-top: 1px; font-size: 11.5px; color: var(--muted-foreground); }
+  .ai-model-row select { font-size: 13px; }
+  .ai-prompt { padding: 12px 16px 16px; border-radius: 12px; }
+  .ai-prompt + .ai-prompt { margin-top: 4px; }
+  .ai-prompt .section-head { margin-bottom: 4px; }
+  textarea {
+    width: 100%; min-height: 90px; resize: vertical;
+    border: 0; border-bottom: 1px solid color-mix(in oklab, var(--input) 70%, transparent);
+    background: transparent; color: var(--foreground);
+    padding: 8px 2px; font: inherit; font-size: 13px; line-height: 1.6;
+    outline: none; transition: border-color 150ms;
+  }
+  textarea:hover { border-bottom-color: var(--input); }
+  textarea:focus { border-bottom-color: var(--primary); }
+  .ai-tabs {
+    display: flex; gap: 6px; margin: 8px 0 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ai-tabs button {
+    position: relative; border: 0; background: transparent; padding: 8px 10px;
+    color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .ai-tabs button.on { color: var(--foreground); }
+  .ai-tabs button.on::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px;
+    height: 2px; border-radius: 2px; background: var(--primary);
+  }
+  .ai-modal-card { width: min(720px, 94vw); max-height: 90vh; overflow: auto; }
+  .ai-model-list {
+    max-height: 260px; overflow: auto; margin-top: 6px; padding: 2px;
+    border-radius: 10px; background: color-mix(in oklab, var(--muted) 45%, transparent);
+  }
+  .ai-model-item {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    border-radius: 8px; font-size: 13px;
+  }
+  .ai-model-item:hover { background: color-mix(in oklab, var(--accent) 65%, transparent); }
+  .ai-model-item .grow { flex: 1; min-width: 0; }
+  .ai-model-item .mid { font-size: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+
+  /* ---------- 登录 / 首次启动 ---------- */
+  #login, #setup { max-width: 360px; margin: 13vh auto 0; padding: 0 20px; }
+  #setup { margin-top: 9vh; }
+  .login-brand {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    margin-bottom: 30px; text-align: center;
+  }
+  .login-brand img { width: 64px; height: 64px; }
+  .login-sub {
+    font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
+    color: var(--muted-foreground); margin-top: 2px;
+  }
+  #login .field, #setup .field { margin-bottom: 16px; }
+  #login .btn, #setup .btn { width: 100%; height: 40px; margin-top: 8px; }
+  .setup-intro {
+    margin: 0 0 22px; text-align: center; font-size: 13px; line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+  .setup-badge {
+    display: flex; width: fit-content; align-items: center; gap: 6px; margin: 0 auto 18px;
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; letter-spacing: 0.08em;
+    color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+
+  /* ---------- 目录选择弹窗 ---------- */
+  .modal {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+    padding: 16px; background: color-mix(in oklab, #000 42%, transparent);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .modal-card {
+    width: min(520px, 94vw); padding: 22px; border-radius: 16px;
+    background: var(--background); color: var(--foreground);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
+  }
+  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .modal-head h2 { margin: 0; font-size: 14px; font-weight: 500; }
+  .modal-head .btn { margin-left: auto; }
+  .dirlist {
+    max-height: 46vh; overflow: auto; margin-top: 12px; padding: 4px;
+    border-radius: 12px; background: color-mix(in oklab, var(--muted) 65%, transparent);
+  }
+  .dirlist .drow {
+    padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    transition: background-color 120ms;
+  }
+  .dirlist .drow:hover { background: color-mix(in oklab, var(--accent) 75%, transparent); }
+  .dirlist .drow.up { font-weight: 500; }
+  .dirlist .empty { padding: 14px 12px; color: var(--muted-foreground); font-size: 13px; }
+
+  @media (max-width: 860px) {
+    .shell { display: block; }
+    .sidebar { position: static; width: auto; height: auto; padding: 8px; }
+    .side-panel { height: auto; }
+    .brand { padding: 14px 14px 12px; gap: 12px; }
+    .brand img { width: 32px; height: 32px; }
+    .wordmark { font-size: 18px; letter-spacing: 5px; margin-right: -5px; }
+    .nav { flex-direction: row; overflow-x: auto; gap: 4px; padding: 2px 8px 8px; }
+    .nav button { width: auto; white-space: nowrap; padding: 8px 12px; }
+    .nav button svg { display: none; }
+    .nav button::before { display: none; }
+    .side-foot { padding: 0 14px 10px; }
+    .foot-meta { flex-direction: row; gap: 10px; }
+    main { padding: 28px 18px 48px; }
+    .page-head { margin-bottom: 26px; }
+    .page-title { font-size: 26px; letter-spacing: 7px; margin-right: -7px; margin-left: 0; }
+    .stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+    .form-grid { grid-template-columns: 1fr; }
+    .ai-model-row { grid-template-columns: 1fr; gap: 6px; }
+    thead th, tbody td { padding-left: 10px; padding-right: 10px; }
+    #login, #setup { margin-top: 8vh; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside id="sidebar" class="sidebar" hidden>
+    <div class="side-panel">
+      <div class="brand-strip"></div>
+      <div class="brand">
+        <img src="assets/logo.png" alt="长波电台">
+        <span class="wordmark">LONGWAVE</span>
+      </div>
+      <nav class="nav">
+        <button id="tabStatus" class="on" style="--nav-c:#00cc94">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>状态</span>
+        </button>
+        <button id="tabAi" style="--nav-c:#8b5cf6">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.6 4.9a4 4 0 0 1-2.5 2.5L3 12l4.9 1.6a4 4 0 0 1 2.5 2.5L12 21l1.6-4.9a4 4 0 0 1 2.5-2.5L21 12l-4.9-1.6a4 4 0 0 1-2.5-2.5Z"/><path d="M5 3v3M3.5 4.5h3M19 18v3M17.5 19.5h3"/></svg>
+          <span>AI 引擎</span>
+        </button>
+        <button id="tabUsers" style="--nav-c:#3b82f6">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>用户</span>
+        </button>
+        <button id="tabTokens" style="--nav-c:#fe6400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          <span>终端令牌</span>
+        </button>
+        <button id="tabFiles" style="--nav-c:#cc00c0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+          <span>文件</span>
+        </button>
+        <button id="tabLogs" style="--nav-c:#ff3b3a">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>同步日志</span>
+        </button>
+        <button id="tabSettings" style="--nav-c:var(--primary)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+      <div class="side-foot">
+        <div class="foot-meta"><span id="hdrVer"></span><span>MIT</span></div>
+        <button id="themeBtn" class="btn ghost theme-btn" aria-label="切换深浅色" title="切换深浅色">
+          <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="login" hidden>
+      <div class="login-brand">
+        <img src="assets/logo.png" alt="长波电台">
+        <span class="wordmark">LONGWAVE</span>
+        <span class="login-sub">Station Console</span>
+      </div>
+      <div class="field">
+        <label for="lgUser">用户名</label>
+        <input id="lgUser" autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="lgPass">密码</label>
+        <input id="lgPass" type="password" autocomplete="current-password">
+      </div>
+      <div class="err" id="lgErr"></div>
+      <button id="lgBtn" class="btn">登录</button>
+      <p class="hint" style="text-align:center">使用管理员账号登录。</p>
+    </div>
+
+    <div id="setup" hidden>
+      <div class="login-brand">
+        <img src="assets/logo.png" alt="长波电台">
+        <span class="wordmark">LONGWAVE</span>
+        <span class="login-sub">Station Console · First Run</span>
+      </div>
+      <div class="setup-badge">首次启动</div>
+      <p class="setup-intro">创建第一个管理员账号，即可启用账号体系、终端令牌与 WebDAV 同步。<br>此页面仅在电台还没有任何账号时出现。</p>
+      <div class="field">
+        <label for="suUser">管理员用户名</label>
+        <input id="suUser" autocomplete="username" placeholder="2–64 位字母、数字、_ 或 -">
+      </div>
+      <div class="field">
+        <label for="suPass">密码</label>
+        <input id="suPass" type="password" autocomplete="new-password" placeholder="至少 6 位">
+      </div>
+      <div class="field">
+        <label for="suPass2">确认密码</label>
+        <input id="suPass2" type="password" autocomplete="new-password">
+      </div>
+      <div class="err" id="suErr"></div>
+      <button id="suBtn" class="btn">创建管理员并登录</button>
+      <p class="hint" style="text-align:center">创建成功后自动登录；之后可用此账号在「用户」页添加其他账号。</p>
+    </div>
+
+    <div id="app" hidden>
+      <header class="page-head">
+        <h1 class="page-title" id="pageTitle">STATUS</h1>
+        <p class="page-sub" id="pageSub">服务器运行状态与存储概览</p>
+      </header>
+
+      <div id="openBanner" class="banner warn" hidden>
+        <span>当前没有任何用户（开放模式，无鉴权）。仅适合本机调试，请刷新页面完成首次管理员注册。</span>
+      </div>
+      <div id="apiErr" class="banner" hidden>
+        <span>接口请求失败（<span id="apiErrText"></span>）——服务器可能正在重启，页面每 10 秒自动重试。</span>
+      </div>
+
+      <div id="paneStatus">
+        <section class="section">
+          <div class="section-head"><h2 class="section-title">服务器</h2></div>
+          <div class="stats" id="statusGrid"></div>
+        </section>
+        <section class="section">
+          <div class="section-head"><h2 class="section-title">存储</h2></div>
+          <div class="stats" id="storageGrid"></div>
+        </section>
+      </div>
+
+      <div id="paneAi" hidden>
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">账号</h2>
+            <span class="section-note">provider、默认模型与提示词按账号隔离</span>
+          </div>
+          <div class="form-grid" style="grid-template-columns:minmax(220px,320px) auto">
+            <div class="field">
+              <label for="aiUser">选择账号</label>
+              <select id="aiUser"></select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <div class="field-line">
+                <button id="aiReload" class="btn ghost sm">刷新</button>
+                <span class="hint" id="aiMsg" style="margin:0"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">提供商</h2>
+            <button id="aiAdd" class="btn sm">新增提供商</button>
+          </div>
+          <div id="aiProviders" class="provider-list"></div>
+          <p class="hint">provider 元数据与 key 分开保存：key 只落在电台的 <code>provider-secrets.json</code>（Unix 0600），终端与 <code>settings.json</code> 永远拿不到明文。支持任意 OpenAI 兼容服务（OpenAI、Ollama、LM Studio、Unsloth、Strata、自建网关）。</p>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">模型管理</h2>
+            <span class="section-note">终端「模型与服务」中的默认模型与自动任务</span>
+          </div>
+          <div id="aiModelRows"></div>
+        </section>
+      </div>
+
+      <div id="paneUsers" hidden>
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">账号</h2>
+            <span class="section-note">同名提交即重置密码</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>用户名</th><th>角色</th><th>对象数</th><th>占用</th><th>创建时间</th><th></th></tr></thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head"><h2 class="section-title">新建 / 重置账号</h2></div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="nuName">用户名</label>
+              <input id="nuName" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="nuPass">密码（至少 6 位）</label>
+              <input id="nuPass" type="password" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="actions">
+            <label class="check"><input type="checkbox" id="nuAdmin"> 管理员</label>
+            <span class="spacer"></span>
+            <span class="err" id="nuErr"></span>
+            <button id="nuBtn" class="btn">添加 / 重置密码</button>
+          </div>
+          <p class="hint">删号保留数据目录（<code>webdav-data/&lt;user&gt;/</code>），不会连带删除已同步的文件。</p>
+        </section>
+      </div>
+
+      <div id="paneTokens" hidden>
+        <section class="section">
+          <div class="section-head"><h2 class="section-title">已签发令牌</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>用户</th><th>标签</th><th>令牌</th><th>创建时间</th><th>最近使用</th><th></th></tr></thead>
+              <tbody id="tokensBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head"><h2 class="section-title">签发新令牌</h2></div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="tkUser">用户名</label>
+              <input id="tkUser" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="tkLabel">标签</label>
+              <input id="tkLabel" placeholder="如：桌面端" autocomplete="off">
+            </div>
+          </div>
+          <div class="actions">
+            <span class="err" id="tkErr"></span>
+            <span class="spacer"></span>
+            <button id="tkBtn" class="btn">签发令牌</button>
+          </div>
+          <div id="tkOut" class="banner success" hidden style="margin-top:18px;margin-bottom:0">
+            <div style="flex:1;min-width:0">
+              <div>令牌明文（可随时在上方列表再次复制）</div>
+              <div style="margin-top:8px"><code id="tkPlain" style="word-break:break-all"></code></div>
+            </div>
+            <button class="btn ghost sm" id="tkCopy">复制</button>
+          </div>
+          <p class="hint">把令牌复制到终端「设置 → 账号」页的「访问令牌」栏即可登录。终端用 <code>Authorization: Bearer &lt;token&gt;</code> 访问 <code>/dav</code> 与 <code>/v1</code>；删除用户会连带吊销其令牌。</p>
+        </section>
+      </div>
+
+      <div id="paneFiles" hidden>
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">当前登录账号</h2>
+            <button class="btn ghost sm" id="flRefresh">刷新</button>
+          </div>
+          <div class="crumb" id="flCrumb"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>名称</th><th>大小</th><th>修改时间</th></tr></thead>
+              <tbody id="filesBody"></tbody>
+            </table>
+          </div>
+          <p class="hint" id="flHint"></p>
+        </section>
+      </div>
+
+      <div id="paneLogs" hidden>
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">最近写操作</h2>
+            <button class="btn ghost sm" id="logRefresh">刷新</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>用户</th><th>方法</th><th>路径</th><th>状态</th><th>大小</th></tr></thead>
+              <tbody id="logsBody"></tbody>
+            </table>
+          </div>
+          <p class="hint">内存环形缓冲最近 500 条；配置 logFile 后落盘 JSONL 可审计。</p>
+        </section>
+      </div>
+
+      <div id="paneSettings" hidden>
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">终端接入地址</h2>
+            <span class="section-note">终端 → 设置 → 备份 → WebDAV</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>URL（后接挂载点，见下方）</th><th></th></tr></thead>
+              <tbody id="connBody"></tbody>
+            </table>
+          </div>
+          <p class="hint">手机/其他电脑填局域网 IP 或域名（带 <code>[]</code> 的是 IPv6 地址），<b>不要填 127.0.0.1 / [::1]</b>（那是服务器自己）。若挂载点非 <code>/dav</code>，以实际挂载点为准。</p>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">服务器设置</h2>
+            <span class="section-note">数据根目录保存即生效，其余需重启</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="stHost">监听地址</label>
+              <input id="stHost" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stPort">端口</label>
+              <input id="stPort" type="number" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stMount">WebDAV 挂载</label>
+              <input id="stMount" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stAdminMount">管理端挂载</label>
+              <input id="stAdminMount" autocomplete="off">
+            </div>
+            <div class="field" style="grid-column:1/-1">
+              <label for="stRoot">数据根目录（保存路径，可改）</label>
+              <div class="field-line">
+                <input id="stRoot" autocomplete="off">
+                <button id="dirPick" class="btn ghost sm">浏览…</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="stUsersFile">用户文件</label>
+              <input id="stUsersFile" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stTokensFile">令牌文件</label>
+              <input id="stTokensFile" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stLogFile">日志文件（空 = 仅内存）</label>
+              <input id="stLogFile" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stProvidersFile">AI provider 文件</label>
+              <input id="stProvidersFile" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="stProviderSecretsFile">AI key 文件（Unix 0600）</label>
+              <input id="stProviderSecretsFile" autocomplete="off">
+            </div>
+          </div>
+          <div class="actions">
+            <button id="stSave" class="btn">保存</button>
+            <span class="hint" id="stMsg" style="margin:0"></span>
+          </div>
+          <p class="hint">监听地址建议 <code>::</code>（双栈：同时监听所有网卡的 IPv4 + IPv6）；也可填 <code>0.0.0.0</code>（仅 IPv4）或某个具体地址。填 <code>127.0.0.1</code> / <code>::1</code> 只有服务器自己能连。公网部署务必套 HTTPS 反代。</p>
+          <p class="hint">改<b>数据根目录</b>会立即切换并把所有用户数据搬到新路径（同盘瞬移、跨盘复制，搬完才生效；目标目录必须为空，失败自动回滚不丢数据）。建议搬迁前暂停各端同步。</p>
+          <p class="hint">界面字体：Geist Mono（SIL OFL 1.1）· HarmonyOS Sans SC（Huawei，HarmonyOS Sans 字体许可）。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="dirModal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>选择服务器上的文件夹</h2>
+      <button class="btn ghost sm" id="dirCancel">取消</button>
+    </div>
+    <div class="hint" id="dirPath" style="margin:0"></div>
+    <div id="dirList" class="dirlist"></div>
+    <div class="actions">
+      <span class="hint" style="flex:1;margin:0">将选中你正在浏览的目录本身</span>
+      <button id="dirOk" class="btn">使用此文件夹</button>
+    </div>
+  </div>
+</div>
+
+<div id="aiAddModal" class="modal" hidden>
+  <div class="modal-card" style="width:min(460px,94vw)">
+    <div class="modal-head">
+      <h2>新增提供商</h2>
+      <button class="btn ghost sm" id="aiAddClose">取消</button>
+    </div>
+    <p class="hint" style="margin-top:0">选择预设后填写 API Key 与模型；也可以从「自定义」开始。</p>
+    <div id="aiTemplates" class="dirlist"></div>
+  </div>
+</div>
+
+<div id="aiProviderModal" class="modal" hidden>
+  <div class="modal-card ai-modal-card">
+    <div class="modal-head">
+      <h2 id="aiProviderTitle">编辑提供商</h2>
+      <button class="btn ghost sm" id="aiProviderClose">关闭</button>
+    </div>
+    <div class="ai-tabs">
+      <button type="button" data-aitab="config" class="on">配置</button>
+      <button type="button" data-aitab="models">模型</button>
+    </div>
+
+    <div id="aiTabConfig">
+      <div class="form-grid">
+        <div class="field">
+          <label for="aiPName">名称</label>
+          <input id="aiPName" autocomplete="off" placeholder="OpenAI">
+        </div>
+        <div class="field">
+          <label for="aiPKind">协议</label>
+          <input id="aiPKind" value="OpenAI 兼容" disabled>
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label for="aiPBase">Base URL</label>
+          <input id="aiPBase" autocomplete="off" placeholder="https://api.openai.com/v1">
+        </div>
+        <div class="field">
+          <label for="aiPPath">Chat 路径</label>
+          <input id="aiPPath" autocomplete="off" placeholder="/chat/completions">
+        </div>
+        <div class="field">
+          <label for="aiPKey">API Key</label>
+          <input id="aiPKey" type="password" autocomplete="new-password" placeholder="sk-...">
+        </div>
+        <div class="field" style="grid-column:1/-1; gap:10px">
+          <label class="check"><input type="checkbox" id="aiPClearKey"> 清除已保存的 key</label>
+          <label class="check"><input type="checkbox" id="aiPReasoning"> 回传历史 reasoning</label>
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label for="aiPHeaders">自定义请求头（每行 <code>Name: Value</code>）</label>
+          <textarea id="aiPHeaders" rows="3" placeholder="X-Proxy-Token: ..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div id="aiTabModels" hidden>
+      <div class="section-head" style="padding:0">
+        <span class="section-note" id="aiModelCount">模型</span>
+        <button id="aiFetchModels" class="btn ghost sm">获取模型</button>
+      </div>
+      <div id="aiModelList" class="ai-model-list"></div>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr auto; align-items:end; margin-top:14px">
+        <div class="field">
+          <label for="aiNewModel">模型 ID</label>
+          <input id="aiNewModel" autocomplete="off" placeholder="gpt-4o">
+        </div>
+        <div class="field">
+          <label for="aiNewModelName">显示名（可选）</label>
+          <input id="aiNewModelName" autocomplete="off">
+        </div>
+        <button id="aiAddModel" class="btn ghost sm" style="margin-bottom:2px">添加</button>
+      </div>
+      <p class="hint">「获取模型」读取上游 <code>/models</code>，不会立即落盘；点「保存」后才写入。</p>
+    </div>
+
+    <div class="actions">
+      <span class="err" id="aiProviderErr"></span>
+      <span class="spacer"></span>
+      <button id="aiProviderDelete" class="btn danger" hidden>删除</button>
+      <button id="aiProviderSave" class="btn">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const BASE = location.pathname.replace(/\/+$/, ''); // 管理挂载点，如 /admin
+  const AUTH_KEY = 'lw-auth';
+  const THEME_KEY = 'lw-theme';
+  let auth = sessionStorage.getItem(AUTH_KEY) || '';
+  const $ = (id) => document.getElementById(id);
+
+  // ---- 深浅色：跟随系统，可手动切换并记住 ----
+  (function initTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
+    const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.classList.toggle('dark', dark);
+  })();
+  $('themeBtn').onclick = () => {
+    const dark = !document.documentElement.classList.contains('dark');
+    document.documentElement.classList.toggle('dark', dark);
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (_) {}
+  };
+
+  function showLogin() {
+    $('login').hidden = false; $('setup').hidden = true; $('app').hidden = true; $('sidebar').hidden = true;
+    sessionStorage.removeItem(AUTH_KEY); auth = '';
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  function showSetup() {
+    $('login').hidden = true; $('setup').hidden = false; $('app').hidden = true; $('sidebar').hidden = true;
+    sessionStorage.removeItem(AUTH_KEY); auth = '';
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    setTimeout(() => $('suUser').focus(), 0);
+  }
+  function showApp() {
+    $('login').hidden = true; $('setup').hidden = true; $('app').hidden = false; $('sidebar').hidden = false;
+    setPage(currentTab());
+    refreshAll();
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(refreshActive, 10000);
+  }
+
+  async function api(path, opts = {}) {
+    opts.headers = Object.assign({ 'Authorization': 'Basic ' + auth }, opts.headers || {});
+    const res = await fetch(BASE + '/api' + path, opts);
+    if (res.status === 401) { showLogin(); throw new Error('unauthorized'); }
+    return res;
+  }
+
+  // 网络容错：服务器重启等瞬时失败时给出可见错误并由自动重试自愈
+  function apiFail(e) {
+    if (e && e.message === 'unauthorized') return;
+    $('apiErrText').textContent = (e && e.message) || 'network error';
+    $('apiErr').hidden = false;
+  }
+  const apiOk = () => { $('apiErr').hidden = true; };
+
+  // ---- formatters ----
+  const fmtBytes = (n) => {
+    if (n < 1024) return n + ' B';
+    const u = ['KB', 'MB', 'GB', 'TB']; let i = -1; let v = n;
+    do { v /= 1024; i++; } while (v >= 1024 && i < u.length - 1);
+    return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[i];
+  };
+  const fmtTime = (ts) => ts ? new Date(ts).toLocaleString('zh-CN', { hour12: false }) : '—';
+  const fmtUptime = (s) => {
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return (d ? d + '天' : '') + (h || d ? h + '时' : '') + m + '分';
+  };
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // 复制到剪贴板：局域网 http 下 navigator.clipboard 常被判定为非安全上下文，
+  // 因此保留 textarea + execCommand 回退，避免「复制失败」导致令牌拿不到。
+  async function copyText(text, btn) {
+    const label = btn ? btn.textContent : '';
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    if (btn) {
+      btn.textContent = ok ? '已复制' : '请长按选择';
+      setTimeout(() => { btn.textContent = label; }, ok ? 1200 : 2000);
+    }
+    return ok;
+  }
+
+  // ---- 页面标题 ----
+  const PAGE_META = {
+    tabStatus: ['STATUS', '服务器运行状态与存储概览'],
+    tabAi: ['AI ENGINE', '账号级 AI 提供商、模型与提示词'],
+    tabUsers: ['USERS', '账号、角色与容量'],
+    tabTokens: ['TOKENS', '终端 Bearer 令牌'],
+    tabFiles: ['FILES', '当前登录账号的 WebDAV 同步数据'],
+    tabLogs: ['LOGS', '最近的写操作记录'],
+    tabSettings: ['SETTINGS', '终端接入地址与服务器配置'],
+  };
+  function setPage(id) {
+    const [title, sub] = PAGE_META[id] || PAGE_META.tabStatus;
+    $('pageTitle').textContent = title;
+    $('pageSub').textContent = sub;
+  }
+
+  // ---- status ----
+  async function loadStatus() {
+    const s = await (await api('/status')).json();
+    $('hdrVer').textContent = 'v' + s.version;
+    $('openBanner').hidden = !s.openAccess;
+    $('statusGrid').innerHTML = [
+      ['版本', s.version], ['监听', s.host + ':' + s.port], ['WebDAV', s.mount],
+      ['管理端', BASE + '/'], ['运行时长', fmtUptime(s.uptimeSeconds)],
+    ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+    $('storageGrid').innerHTML = [
+      ['存储根', s.root], ['用户隔离', s.perUserIsolation ? '启用（每用户独立命名空间）' : '未启用（开放模式）'],
+      ['用户数', s.userCount], ['终端令牌', s.tokenCount],
+      ['对象总数', s.totalObjects], ['总占用', fmtBytes(s.totalBytes)],
+      ['日志文件', s.logFile || '（仅内存）'],
+    ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+    apiOk();
+  }
+
+  // ---- users ----
+  async function loadUsers() {
+    const users = await (await api('/users')).json();
+    $('usersBody').innerHTML = users.map(u => `<tr>
+      <td>${esc(u.name)}</td>
+      <td>${u.admin ? '<span class="tag admin">admin</span>' : '<span class="tag">user</span>'}</td>
+      <td class="num">${u.objects}</td>
+      <td class="num">${fmtBytes(u.bytes)}</td>
+      <td class="num">${fmtTime(u.createdAt)}</td>
+      <td><button class="btn danger sm" data-del="${esc(u.name)}">删除</button></td>
+    </tr>`).join('') || '<tr class="empty"><td colspan="6">暂无用户</td></tr>';
+    apiOk();
+    $('usersBody').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('确认删除用户 ' + b.dataset.del + ' ？（数据目录会保留）')) return;
+      const res = await api('/users/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+      if (!res.ok) { $('nuErr').textContent = (await res.json()).message || '删除失败'; return; }
+      loadUsers();
+    });
+  }
+
+  // ---- terminal tokens ----
+  async function loadTokens() {
+    const tokens = await (await api('/tokens')).json();
+    $('tokensBody').innerHTML = tokens.map(t => {
+      const secret = t.token
+        ? `<code>${esc(t.token)}</code><button class="btn ghost sm" data-copy-token="${esc(t.token)}">复制</button>`
+        : `<span class="hint" style="margin:0">旧令牌不可显示</span><button class="btn ghost sm" data-reissue="${esc(t.user)}" data-label="${esc(t.label)}" data-id="${esc(t.id)}">重新签发</button>`;
+      return `<tr>
+      <td>${esc(t.user)}</td>
+      <td>${esc(t.label)}</td>
+      <td class="token-cell">${secret}</td>
+      <td class="num">${fmtTime(t.createdAt)}</td>
+      <td class="num">${fmtTime(t.lastUsedAt)}</td>
+      <td><button class="btn danger sm" data-revoke="${esc(t.id)}">吊销</button></td>
+    </tr>`;
+    }).join('') || '<tr class="empty"><td colspan="6">尚未签发令牌</td></tr>';
+    apiOk();
+    $('tokensBody').querySelectorAll('[data-copy-token]').forEach(b =>
+      b.onclick = () => copyText(b.dataset.copyToken, b));
+    $('tokensBody').querySelectorAll('[data-reissue]').forEach(b => b.onclick = async () => {
+      const user = b.dataset.reissue;
+      if (!confirm(`为 ${user} 重新签发令牌？旧令牌会立即失效，已登录的终端需要改用新令牌。`)) return;
+      const del = await api('/tokens/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+      if (!del.ok) { $('tkErr').textContent = (await del.json()).message || '旧令牌吊销失败'; return; }
+      await issueToken(user, b.dataset.label);
+    });
+    $('tokensBody').querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
+      if (!confirm('确认吊销该令牌？使用它的终端会立即失去访问权限。')) return;
+      const res = await api('/tokens/' + encodeURIComponent(b.dataset.revoke), { method: 'DELETE' });
+      if (!res.ok) { $('tkErr').textContent = (await res.json()).message || '吊销失败'; return; }
+      loadTokens();
+    });
+  }
+
+  // ---- logs ----
+  async function loadLogs() {
+    const { entries } = await (await api('/logs?limit=200')).json();
+    $('logsBody').innerHTML = entries.map(e => `<tr>
+      <td class="num">${fmtTime(e.ts)}</td>
+      <td>${esc(e.user)}</td>
+      <td><span class="tag">${e.method}</span></td>
+      <td class="path">${esc(e.path)}</td>
+      <td class="num ${e.status < 300 ? 'm200' : e.status < 500 ? 'm4xx' : 'm5xx'}">${e.status}</td>
+      <td class="num">${e.bytes ? fmtBytes(e.bytes) : ''}</td>
+    </tr>`).join('') || '<tr class="empty"><td colspan="6">尚无写操作</td></tr>';
+    apiOk();
+  }
+
+  // ---- 文件浏览器（当前登录账号的 WebDAV 命名空间） ----
+  let filesCur = '';
+  async function loadFiles() {
+    const res = await api('/files?path=' + encodeURIComponent(filesCur));
+    if (!res.ok) {
+      const msg = (await res.json().catch(() => ({}))).message || ('HTTP ' + res.status);
+      $('filesBody').innerHTML = `<tr class="empty"><td colspan="3">${esc(msg)}</td></tr>`;
+      $('flHint').textContent = '';
+      apiOk();
+      return;
+    }
+    const d = await res.json();
+    let acc = '';
+    const crumbs = ['<button data-cd="">根目录</button>'];
+    (filesCur ? filesCur.split('/') : []).forEach(p => {
+      acc = acc ? acc + '/' + p : p;
+      crumbs.push(`<span style="color:var(--muted-foreground)">/</span><button data-cd="${esc(acc)}">${esc(p)}</button>`);
+    });
+    $('flCrumb').innerHTML = crumbs.join(' ');
+    $('flCrumb').querySelectorAll('[data-cd]').forEach(b => b.onclick = () => { filesCur = b.dataset.cd; loadFiles().catch(apiFail); });
+    $('filesBody').innerHTML = d.entries.map(e => `<tr>
+      <td>${e.dir
+        ? `<span class="navlink" data-cd2="${esc(e.path)}">📁 ${esc(e.name)}</span>`
+        : `<span class="navlink" data-dl="${esc(e.path)}">📄 ${esc(e.name)}</span>`}</td>
+      <td class="num">${e.dir ? '—' : fmtBytes(e.size)}</td>
+      <td class="num">${fmtTime(e.mtime)}</td>
+    </tr>`).join('') || '<tr class="empty"><td colspan="3">该账号下暂无已同步的数据</td></tr>';
+    $('filesBody').querySelectorAll('[data-cd2]').forEach(s => s.onclick = () => { filesCur = s.dataset.cd2; loadFiles().catch(apiFail); });
+    $('filesBody').querySelectorAll('[data-dl]').forEach(s => s.onclick = () => downloadFile(s.dataset.dl, s.textContent.replace(/^📄\s*/, '').trim()));
+    $('flHint').textContent = d.truncated ? '目录过大，仅显示前 1000 项' : '';
+    apiOk();
+  }
+  async function downloadFile(rel, name) {
+    const res = await api('/files/download?path=' + encodeURIComponent(rel));
+    if (!res.ok) { $('flHint').textContent = '下载失败（HTTP ' + res.status + '）'; return; }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name.replace(/[\\/:*?"<>|]/g, '_');
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // ---- 服务器目录选择弹窗 ----
+  let dirCur = null;
+  async function browseDir(path) {
+    const d = await (await api('/browse' + (path ? '?path=' + encodeURIComponent(path) : ''))).json();
+    dirCur = d.path;
+    $('dirPath').textContent = d.path || '（磁盘列表 — 请进入一个磁盘）';
+    const rows = [];
+    if (d.path) rows.push('<div class="drow up" id="dirUp">⬆ 上一级</div>');
+    d.entries.forEach(e => rows.push(`<div class="drow" data-go="${esc(e.path)}">📁 ${esc(e.name)}</div>`));
+    if (d.truncated) rows.push('<div class="drow" style="cursor:default;color:var(--muted-foreground)">子目录过多，仅显示前 300 个</div>');
+    $('dirList').innerHTML = rows.join('') || '<div class="empty">无子目录</div>';
+    const up = $('dirUp');
+    if (up) up.onclick = () => browseDir(d.parent);
+    $('dirList').querySelectorAll('[data-go]').forEach(r => r.onclick = () => browseDir(r.dataset.go));
+    $('dirOk').disabled = !d.path;
+    apiOk();
+  }
+  $('dirPick').onclick = () => { $('dirModal').hidden = false; browseDir(null).catch(apiFail); };
+  $('dirCancel').onclick = () => { $('dirModal').hidden = true; };
+  $('dirOk').onclick = () => { if (dirCur) $('stRoot').value = dirCur; $('dirModal').hidden = true; };
+  $('dirModal').addEventListener('click', e => { if (e.target === $('dirModal')) $('dirModal').hidden = true; });
+  $('dirModal').addEventListener('keydown', e => { if (e.key === 'Escape') $('dirModal').hidden = true; });
+
+  function refreshAll() {
+    loadStatus().catch(apiFail);
+    loadUsers().catch(apiFail);
+    loadTokens().catch(apiFail);
+    loadFiles().catch(apiFail);
+    loadLogs().catch(apiFail);
+  }
+
+  // full=false 时只刷新接入地址清单（轮询用，不能覆盖用户正在编辑的表单）
+  async function loadSettings(full = true) {
+    const st = await (await api('/status')).json();
+    $('connBody').innerHTML = (st.lanUrls || []).map(u => `<tr>
+      <td><code>${esc(u)}</code></td>
+      <td><button class="btn ghost sm" data-copy="${esc(u)}">复制</button></td>
+    </tr>`).join('') || '<tr class="empty"><td colspan="2">未发现可用地址</td></tr>';
+    $('connBody').querySelectorAll('[data-copy]').forEach(b =>
+      b.onclick = () => copyText(b.dataset.copy, b));
+    if (full) {
+      const cf = await (await api('/config')).json();
+      $('stHost').value = cf.host; $('stPort').value = cf.port; $('stMount').value = cf.mount;
+      $('stAdminMount').value = cf.adminMount; $('stRoot').value = cf.root;
+      $('stUsersFile').value = cf.usersFile; $('stTokensFile').value = cf.tokensFile;
+      $('stProvidersFile').value = cf.providersFile; $('stProviderSecretsFile').value = cf.providerSecretsFile;
+      $('stLogFile').value = cf.logFile;
+      $('stMsg').textContent = '';
+    }
+    apiOk();
+  }
+
+  $('stSave').onclick = async () => {
+    $('stMsg').textContent = '';
+    const body = JSON.stringify({
+      host: $('stHost').value.trim(), port: Number($('stPort').value),
+      mount: $('stMount').value.trim(), adminMount: $('stAdminMount').value.trim(),
+      root: $('stRoot').value.trim(), usersFile: $('stUsersFile').value.trim(),
+      tokensFile: $('stTokensFile').value.trim(), logFile: $('stLogFile').value.trim(),
+      providersFile: $('stProvidersFile').value.trim(),
+      providerSecretsFile: $('stProviderSecretsFile').value.trim(),
+    });
+    const res = await api('/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) { $('stMsg').textContent = '❌ ' + ((await res.json()).message || '保存失败'); return; }
+    const r = await res.json();
+    let msg = '✅ 已写入 ' + r.configPath;
+    if (r.rootChanged) msg += `；保存路径已切换并搬迁数据（原 ${r.oldRoot}，即时生效）`;
+    msg += r.restartRequired ? '；其余改动重启服务后生效' : '';
+    $('stMsg').textContent = msg;
+    if (r.rootChanged) loadSettings().catch(apiFail);
+  };
+
+  // ---- AI 引擎（模型与服务） ----
+  const AI_REASONING = ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const AI_TEMPLATES = [
+    { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+    { name: 'Ollama', baseUrl: 'http://localhost:11434/v1' },
+    { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1' },
+    { name: 'Unsloth', baseUrl: 'http://localhost:8888/v1' },
+    { name: 'Strata', baseUrl: 'http://127.0.0.1:8080/v1' },
+    { name: '自定义', baseUrl: '' },
+  ];
+  // 与 lw-core request.rs 的 DEFAULT_* 保持一致；留空会显式覆盖为默认文本。
+  const AI_PROMPTS = {
+    titlePrompt: [
+      'I will give you some dialogue content in the `<content>` block.',
+      'You need to summarize the conversation between user and assistant into a short title.',
+      "1. The title language should be consistent with the user's primary language",
+      '2. Do not use punctuation or other special symbols',
+      '3. Reply directly with the title',
+      '4. Summarize using {locale} language',
+      '5. The title should not exceed 10 characters',
+      '',
+      '<content>',
+      '{content}',
+      '</content>',
+    ].join('\n'),
+    suggestionPrompt: [
+      'I will provide you with some chat content in the `<content>` block, including conversations between the User and the AI assistant.',
+      'You need to act as the **User** to reply to the assistant, generating 3~5 appropriate and contextually relevant responses to help the assistant improve its answers.',
+      '',
+      'Rules:',
+      '1. Reply directly with suggestions, do not add any formatting, and separate suggestions with newlines, no need to add markdown list formats.',
+      '2. Use {locale} language.',
+      '3. Ensure each suggestion is valid.',
+      '4. Each suggestion should not exceed 10 characters.',
+      "5. Imitate the user's previous conversational style.",
+      '6. Act as a User, not an Assistant!',
+      '',
+      '<content>',
+      '{content}',
+      '</content>',
+    ].join('\n'),
+  };
+  const AI_MODEL_SLOTS = [
+    ['chatModelId', '默认对话模型', '新会话未指定模型时使用', false],
+    ['fastModelId', '快速模型', '标题、建议等轻量任务', false],
+    ['memoryModelId', '记忆模型', '留空跟随默认对话模型', true],
+    ['imageGenerationModelId', '图像模型', '图像生成任务', true],
+    ['translateModeId', '翻译模型', '划词翻译', true],
+    ['ocrModelId', 'OCR 模型', '图片文字识别', true],
+  ];
+
+  let aiUser = '';
+  let aiProviders = [];
+  let aiSettings = {};
+  let aiEditing = null;
+
+  function aiSetMsg(text, ok) {
+    const el = $('aiMsg');
+    el.textContent = text || '';
+    el.style.color = ok === false ? 'var(--destructive)' : ok === true ? 'var(--ok)' : '';
+  }
+
+  async function aiCall(method, path, body) {
+    const opts = { method };
+    if (body !== undefined) {
+      opts.headers = { 'Content-Type': 'application/json' };
+      opts.body = JSON.stringify(body);
+    }
+    const res = await api('/ai/' + path + '?user=' + encodeURIComponent(aiUser), opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+    return data;
+  }
+
+  async function loadAiUsers() {
+    const users = await (await api('/users')).json();
+    const sel = $('aiUser');
+    if (!users.length) {
+      sel.innerHTML = '<option value="">（暂无账号）</option>';
+      aiUser = '';
+      $('aiProviders').innerHTML = '<div class="empty-hint">先在「用户」页创建账号。</div>';
+      $('aiModelRows').innerHTML = '';
+      return;
+    }
+    let saved = '';
+    try { saved = localStorage.getItem('lw-ai-user') || ''; } catch (_) {}
+    const pick = users.some(u => u.name === saved) ? saved : (users.find(u => u.admin) || users[0]).name;
+    sel.innerHTML = users.map(u => `<option value="${esc(u.name)}">${esc(u.name)}${u.admin ? ' · 管理员' : ''}</option>`).join('');
+    sel.value = pick;
+    aiUser = pick;
+    await loadAi();
+  }
+
+  async function loadAi() {
+    if (!aiUser) return;
+    aiSetMsg('');
+    const [providers, settings] = await Promise.all([
+      aiCall('GET', 'providers'),
+      aiCall('GET', 'settings'),
+    ]);
+    aiProviders = providers.providers || [];
+    aiSettings = settings || {};
+    renderAiProviders();
+    renderAiModels();
+    apiOk();
+  }
+
+  function renderAiProviders() {
+    const box = $('aiProviders');
+    if (!aiProviders.length) {
+      box.innerHTML = '<div class="empty-hint">该账号还没有 provider。点右上角「新增提供商」开始。</div>';
+      return;
+    }
+    box.innerHTML = aiProviders.map(p => {
+      const initial = (p.name || '?').trim().slice(0, 2).toUpperCase();
+      return `<div class="provider-row" data-ai-open="${esc(p.id)}">
+        <div class="provider-avatar">${esc(initial)}</div>
+        <div class="provider-main">
+          <div class="provider-name"><span>${esc(p.name)}</span><span class="tag">${esc(p.kind)}</span>${p.hasKey ? '' : '<span class="tag warn">未设置 key</span>'}</div>
+          <div class="provider-sub">${esc(p.baseUrl)} · ${p.models.length} 个模型</div>
+        </div>
+        <span class="tag">${p.models.length} 模型</span>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-ai-open]').forEach(row => {
+      row.onclick = () => {
+        const provider = aiProviders.find(p => p.id === row.dataset.aiOpen);
+        if (provider) openAiProvider(provider);
+      };
+    });
+  }
+
+  function aiModelOptions() {
+    const out = [];
+    aiProviders.forEach(p => (p.models || []).forEach(m => {
+      out.push({ value: m.id, label: p.name + ' · ' + (m.displayName || m.modelId) });
+    }));
+    return out;
+  }
+
+  function aiModelSelect(key, allowClear) {
+    const current = aiSettings[key] || '';
+    const options = aiModelOptions();
+    let html = `<option value=""${current ? '' : ' selected'}>${allowClear ? '跟随默认' : '未设置'}</option>`;
+    let found = !current;
+    options.forEach(option => {
+      const on = option.value === current;
+      if (on) found = true;
+      html += `<option value="${esc(option.value)}"${on ? ' selected' : ''}>${esc(option.label)}</option>`;
+    });
+    if (!found) html += `<option value="${esc(current)}" selected>（缺失）${esc(current)}</option>`;
+    return `<select data-ai-model="${key}">${html}</select>`;
+  }
+
+  function renderAiModels() {
+    const box = $('aiModelRows');
+    if (!aiProviders.length) {
+      box.innerHTML = '<div class="empty-hint">先添加 provider 与模型，默认模型下拉框才会有候选。</div>';
+      return;
+    }
+    let html = '';
+    AI_MODEL_SLOTS.forEach(([key, label, desc, allowClear]) => {
+      html += `<div class="ai-model-row"><div><div class="lbl">${label}</div><div class="desc">${desc}</div></div>${aiModelSelect(key, allowClear)}</div>`;
+    });
+    ['fastModelReasoningLevel', 'memoryModelReasoningLevel'].forEach((key, index) => {
+      const current = aiSettings[key] || 'auto';
+      const opts = AI_REASONING.map(level => `<option value="${level}"${level === current ? ' selected' : ''}>${level}</option>`).join('');
+      html += `<div class="ai-model-row"><div><div class="lbl">${index ? '记忆模型' : '快速模型'}推理级别</div><div class="desc">auto 跟随模型能力</div></div><select data-ai-level="${key}">${opts}</select></div>`;
+    });
+    [['enableAutoTitle', '自动生成标题', '会话稳定后自动生成短标题'], ['enableSuggestion', '自动生成建议', '生成 3–5 条快捷回复']].forEach(([key, label, desc]) => {
+      const on = aiSettings[key] !== false;
+      html += `<div class="ai-model-row"><div><div class="lbl">${label}</div><div class="desc">${desc}</div></div><label class="check"><input type="checkbox" data-ai-toggle="${key}"${on ? ' checked' : ''}></label></div>`;
+    });
+    [['titlePrompt', '标题提示词', '{content} {locale}'], ['suggestionPrompt', '建议提示词', '{content} {locale}']].forEach(([key, label, hint]) => {
+      const value = aiSettings[key] || AI_PROMPTS[key];
+      html += `<div class="ai-prompt">
+        <div class="section-head" style="padding:0">
+          <div><div class="lbl">${label}</div><div class="desc">${hint}</div></div>
+          <button class="btn ghost sm" data-ai-reset="${key}">恢复默认</button>
+        </div>
+        <textarea rows="5" data-ai-prompt="${key}">${esc(value)}</textarea>
+      </div>`;
+    });
+    box.innerHTML = html;
+
+    box.querySelectorAll('[data-ai-model]').forEach(sel => {
+      sel.onchange = () => saveAiSettings({ [sel.dataset.aiModel]: sel.value || null });
+    });
+    box.querySelectorAll('[data-ai-level]').forEach(sel => {
+      sel.onchange = () => saveAiSettings({ [sel.dataset.aiLevel]: sel.value });
+    });
+    box.querySelectorAll('[data-ai-toggle]').forEach(cb => {
+      cb.onchange = () => saveAiSettings({ [cb.dataset.aiToggle]: cb.checked });
+    });
+    box.querySelectorAll('[data-ai-prompt]').forEach(area => {
+      area.onblur = () => {
+        const key = area.dataset.aiPrompt;
+        const current = aiSettings[key] || AI_PROMPTS[key];
+        if (area.value !== current) saveAiSettings({ [key]: area.value });
+      };
+    });
+    box.querySelectorAll('[data-ai-reset]').forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.aiReset;
+        const area = box.querySelector(`[data-ai-prompt="${key}"]`);
+        area.value = AI_PROMPTS[key];
+        saveAiSettings({ [key]: AI_PROMPTS[key] });
+      };
+    });
+  }
+
+  async function saveAiSettings(fields) {
+    try {
+      aiSettings = await aiCall('PUT', 'settings', fields);
+      aiSetMsg('已保存', true);
+      setTimeout(() => { if ($('aiMsg').textContent === '已保存') aiSetMsg(''); }, 1600);
+    } catch (e) {
+      aiSetMsg('保存失败：' + e.message, false);
+    }
+  }
+
+  function setAiTab(tab) {
+    document.querySelectorAll('[data-aitab]').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.aitab === tab);
+    });
+    $('aiTabConfig').hidden = tab !== 'config';
+    $('aiTabModels').hidden = tab !== 'models';
+  }
+
+  function openAiProvider(provider) {
+    aiEditing = provider
+      ? JSON.parse(JSON.stringify(provider))
+      : {
+        id: '', name: '', kind: 'openai', baseUrl: '',
+        chatCompletionsPath: '/chat/completions', includeHistoryReasoning: true,
+        customHeaders: [], models: [], hasKey: false,
+      };
+    $('aiProviderTitle').textContent = provider ? '编辑提供商' : '新增提供商';
+    $('aiPName').value = aiEditing.name || '';
+    $('aiPBase').value = aiEditing.baseUrl || '';
+    $('aiPPath').value = aiEditing.chatCompletionsPath || '/chat/completions';
+    $('aiPReasoning').checked = aiEditing.includeHistoryReasoning !== false;
+    $('aiPKey').value = '';
+    $('aiPKey').placeholder = aiEditing.hasKey ? '已保存（留空保持不变）' : 'sk-...';
+    $('aiPClearKey').checked = false;
+    $('aiPHeaders').value = (aiEditing.customHeaders || []).map(h => h.name + ': ' + h.value).join('\n');
+    $('aiProviderErr').textContent = '';
+    $('aiProviderDelete').hidden = !provider;
+    setAiTab('config');
+    renderAiEditorModels();
+    $('aiProviderModal').hidden = false;
+    setTimeout(() => $('aiPName').focus(), 0);
+  }
+
+  function renderAiEditorModels() {
+    const models = aiEditing.models || [];
+    $('aiModelCount').textContent = '模型 · ' + models.length;
+    const box = $('aiModelList');
+    box.innerHTML = models.map((m, index) => `<div class="ai-model-item">
+      <div class="grow"><div>${esc(m.displayName || m.modelId)}</div><div class="mid">${esc(m.modelId)}</div></div>
+      <button class="btn danger sm" data-ai-rm="${index}">移除</button>
+    </div>`).join('') || '<div class="empty-hint">还没有模型。点「获取模型」或手动添加。</div>';
+    box.querySelectorAll('[data-ai-rm]').forEach(btn => {
+      btn.onclick = () => {
+        aiEditing.models.splice(Number(btn.dataset.aiRm), 1);
+        renderAiEditorModels();
+      };
+    });
+  }
+
+  function parseAiHeaders(text) {
+    const out = [];
+    text.split('\n').map(line => line.trim()).filter(Boolean).forEach(line => {
+      const index = line.indexOf(':');
+      if (index <= 0) throw new Error('请求头格式应为 Name: Value');
+      out.push({ name: line.slice(0, index).trim(), value: line.slice(index + 1).trim() });
+    });
+    return out;
+  }
+
+  async function saveAiProvider() {
+    const err = $('aiProviderErr');
+    err.textContent = '';
+    let headers;
+    try {
+      headers = parseAiHeaders($('aiPHeaders').value);
+    } catch (e) {
+      err.textContent = e.message;
+      return;
+    }
+    const body = {
+      name: $('aiPName').value.trim(),
+      kind: 'openai',
+      baseUrl: $('aiPBase').value.trim(),
+      chatCompletionsPath: $('aiPPath').value.trim(),
+      includeHistoryReasoning: $('aiPReasoning').checked,
+      customHeaders: headers,
+      models: (aiEditing.models || []).map(m => ({
+        id: m.id || undefined,
+        modelId: m.modelId,
+        displayName: m.displayName || m.modelId,
+      })),
+    };
+    const key = $('aiPKey').value;
+    if ($('aiPClearKey').checked) body.apiKey = '';
+    else if (key !== '') body.apiKey = key;
+    $('aiProviderSave').disabled = true;
+    try {
+      const saved = aiEditing.id
+        ? await aiCall('PUT', 'providers/' + encodeURIComponent(aiEditing.id), body)
+        : await aiCall('POST', 'providers', body);
+      $('aiProviderModal').hidden = true;
+      aiSetMsg('已保存 provider「' + saved.name + '」', true);
+      await loadAi();
+    } catch (e) {
+      err.textContent = e.message;
+    } finally {
+      $('aiProviderSave').disabled = false;
+    }
+  }
+
+  async function deleteAiProvider() {
+    if (!aiEditing || !aiEditing.id) return;
+    if (!confirm('确认删除 provider「' + aiEditing.name + '」？其模型与 key 会一并删除。')) return;
+    try {
+      await aiCall('DELETE', 'providers/' + encodeURIComponent(aiEditing.id));
+      $('aiProviderModal').hidden = true;
+      aiSetMsg('已删除 provider', true);
+      await loadAi();
+    } catch (e) {
+      $('aiProviderErr').textContent = e.message;
+    }
+  }
+
+  async function fetchAiModels() {
+    if (!aiEditing || !aiEditing.id) {
+      $('aiProviderErr').textContent = '请先保存 provider，再获取模型';
+      return;
+    }
+    $('aiProviderErr').textContent = '';
+    $('aiFetchModels').disabled = true;
+    try {
+      const result = await aiCall('POST', 'providers/' + encodeURIComponent(aiEditing.id) + '/fetch-models');
+      const existing = new Map((aiEditing.models || []).map(m => [m.modelId, m]));
+      aiEditing.models = (result.models || []).map(m => existing.get(m.modelId) || {
+        modelId: m.modelId,
+        displayName: m.displayName || m.modelId,
+      });
+      renderAiEditorModels();
+    } catch (e) {
+      $('aiProviderErr').textContent = e.message;
+    } finally {
+      $('aiFetchModels').disabled = false;
+    }
+  }
+
+  function addAiModel() {
+    const modelId = $('aiNewModel').value.trim();
+    if (!modelId) {
+      $('aiProviderErr').textContent = '请填写模型 ID';
+      return;
+    }
+    if ((aiEditing.models || []).some(m => m.modelId === modelId)) {
+      $('aiProviderErr').textContent = '模型已存在';
+      return;
+    }
+    const displayName = $('aiNewModelName').value.trim();
+    aiEditing.models = aiEditing.models || [];
+    aiEditing.models.push({ modelId, displayName: displayName || modelId });
+    $('aiNewModel').value = '';
+    $('aiNewModelName').value = '';
+    $('aiProviderErr').textContent = '';
+    renderAiEditorModels();
+  }
+
+  function openAiTemplates() {
+    const box = $('aiTemplates');
+    box.innerHTML = AI_TEMPLATES.map((tpl, index) => `<div class="drow" data-ai-tpl="${index}">
+      <div>${esc(tpl.name)}</div>
+      <div class="mid" style="font-size:12px;color:var(--muted-foreground)">${esc(tpl.baseUrl || '手动填写 Base URL')}</div>
+    </div>`).join('');
+    box.querySelectorAll('[data-ai-tpl]').forEach(row => {
+      row.onclick = () => {
+        const tpl = AI_TEMPLATES[Number(row.dataset.aiTpl)];
+        $('aiAddModal').hidden = true;
+        openAiProvider(null);
+        aiEditing.name = tpl.name === '自定义' ? '' : tpl.name;
+        aiEditing.baseUrl = tpl.baseUrl;
+        $('aiPName').value = aiEditing.name;
+        $('aiPBase').value = aiEditing.baseUrl;
+      };
+    });
+    $('aiAddModal').hidden = false;
+  }
+
+  $('aiUser').onchange = () => {
+    aiUser = $('aiUser').value;
+    try { localStorage.setItem('lw-ai-user', aiUser); } catch (_) {}
+    loadAi().catch(apiFail);
+  };
+  $('aiReload').onclick = () => loadAiUsers().catch(apiFail);
+  $('aiAdd').onclick = openAiTemplates;
+  $('aiAddClose').onclick = () => { $('aiAddModal').hidden = true; };
+  $('aiAddModal').addEventListener('click', e => { if (e.target === $('aiAddModal')) $('aiAddModal').hidden = true; });
+  document.querySelectorAll('[data-aitab]').forEach(btn => btn.onclick = () => setAiTab(btn.dataset.aitab));
+  $('aiProviderClose').onclick = () => { $('aiProviderModal').hidden = true; };
+  $('aiProviderModal').addEventListener('click', e => { if (e.target === $('aiProviderModal')) $('aiProviderModal').hidden = true; });
+  $('aiProviderSave').onclick = saveAiProvider;
+  $('aiProviderDelete').onclick = deleteAiProvider;
+  $('aiFetchModels').onclick = fetchAiModels;
+  $('aiAddModel').onclick = addAiModel;
+  $('aiNewModel').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addAiModel(); } });
+
+  // ---- tabs ----
+  const tabs = { tabStatus: 'paneStatus', tabAi: 'paneAi', tabUsers: 'paneUsers', tabTokens: 'paneTokens', tabFiles: 'paneFiles', tabLogs: 'paneLogs', tabSettings: 'paneSettings' };
+  const currentTab = () => Object.keys(tabs).find(k => $(k).classList.contains('on')) || 'tabStatus';
+  Object.keys(tabs).forEach(id => $(id).onclick = () => {
+    Object.keys(tabs).forEach(k => { $(k).classList.toggle('on', k === id); $(tabs[k]).hidden = k !== id; });
+    setPage(id);
+    if (id === 'tabSettings') loadSettings().catch(apiFail);
+    if (id === 'tabFiles') loadFiles().catch(apiFail);
+    if (id === 'tabTokens') loadTokens().catch(apiFail);
+    if (id === 'tabAi') loadAiUsers().catch(apiFail);
+  });
+
+  // 当前可见页每 10s 自动刷新（AI 页不轮询，避免覆盖正在编辑的表单）
+  function refreshActive() {
+    if ($('app').hidden) return;
+    const cur = currentTab();
+    const f = cur === 'tabUsers' ? loadUsers : cur === 'tabTokens' ? loadTokens : cur === 'tabFiles' ? loadFiles : cur === 'tabLogs' ? loadLogs : cur === 'tabSettings' ? () => loadSettings(false) : cur === 'tabAi' ? null : loadStatus;
+    if (f) f().catch(apiFail);
+  }
+  let pollTimer = null;
+
+  // ---- login ----
+  async function tryLogin(user, pass) {
+    const token = btoa(unescape(encodeURIComponent(user + ':' + pass)));
+    const res = await fetch(BASE + '/api/status', { headers: { 'Authorization': 'Basic ' + token } });
+    if (res.status === 401) return false;
+    auth = token; sessionStorage.setItem(AUTH_KEY, token);
+    return true;
+  }
+  $('lgBtn').onclick = async () => {
+    $('lgErr').textContent = '';
+    if (await tryLogin($('lgUser').value, $('lgPass').value)) showApp();
+    else $('lgErr').textContent = '用户名或密码错误（或该账号无管理员权限）';
+  };
+  $('lgPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('lgBtn').click(); });
+
+  // ---- 首次启动：注册第一个管理员 ----
+  async function submitSetup() {
+    $('suErr').textContent = '';
+    const name = $('suUser').value.trim();
+    const pass = $('suPass').value;
+    const pass2 = $('suPass2').value;
+    if (!name) { $('suErr').textContent = '请填写管理员用户名'; return; }
+    if (pass.length < 6) { $('suErr').textContent = '密码至少 6 位'; return; }
+    if (pass !== pass2) { $('suErr').textContent = '两次输入的密码不一致'; return; }
+    $('suBtn').disabled = true;
+    try {
+      const res = await fetch(BASE + '/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, password: pass }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $('suErr').textContent = data.message || ('创建失败（' + res.status + '）');
+        return;
+      }
+      if (await tryLogin(name, pass)) showApp();
+      else { showLogin(); $('lgErr').textContent = '账号已创建，请登录'; }
+    } catch (e) {
+      $('suErr').textContent = '网络错误：' + ((e && e.message) || e);
+    } finally {
+      $('suBtn').disabled = false;
+    }
+  }
+  $('suBtn').onclick = submitSetup;
+  ['suUser', 'suPass', 'suPass2'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') submitSetup(); });
+  });
+
+  // ---- create/reset user ----
+  $('nuBtn').onclick = async () => {
+    $('nuErr').textContent = '';
+    const body = JSON.stringify({ name: $('nuName').value.trim(), password: $('nuPass').value, admin: $('nuAdmin').checked });
+    const res = await api('/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) { $('nuErr').textContent = (await res.json()).message || '失败'; return; }
+    $('nuName').value = ''; $('nuPass').value = ''; $('nuAdmin').checked = false;
+    loadUsers();
+  };
+
+  // ---- issue token ----
+  async function issueToken(user, label) {
+    $('tkErr').textContent = ''; $('tkOut').hidden = true;
+    const body = JSON.stringify({ user, label });
+    const res = await api('/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) { $('tkErr').textContent = (await res.json()).message || '签发失败'; return null; }
+    const r = await res.json();
+    $('tkPlain').textContent = r.token;
+    $('tkOut').hidden = false;
+    $('tkOut').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    loadTokens();
+    return r;
+  }
+  $('tkBtn').onclick = async () => {
+    const user = $('tkUser').value.trim();
+    if (!user) { $('tkErr').textContent = '请填写用户名'; return; }
+    if (await issueToken(user, $('tkLabel').value.trim())) {
+      $('tkUser').value = ''; $('tkLabel').value = '';
+    }
+  };
+  $('tkCopy').onclick = () => copyText($('tkPlain').textContent, $('tkCopy'));
+
+  $('logRefresh').onclick = () => loadLogs().catch(apiFail);
+  $('flRefresh').onclick = () => loadFiles().catch(apiFail);
+
+  // ---- boot ----
+  async function boot() {
+    if (auth) {
+      const [u, p] = authDecode(auth);
+      if (await tryLogin(u, p)) { showApp(); return; }
+    }
+    // 无任何用户时 /api/status 在开放模式下可直接读取 → 展示首次启动注册页
+    try {
+      const res = await fetch(BASE + '/api/status');
+      if (res.ok) {
+        const s = await res.json();
+        if (s.openAccess) { showSetup(); return; }
+      }
+    } catch (_) {}
+    showLogin();
+  }
+  boot();
+  function authDecode(t) { return decodeURIComponent(escape(atob(t))).split(':'); }
+})();
+</script>
+</body>
+</html>

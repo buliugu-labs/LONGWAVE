@@ -1,0 +1,17 @@
+{
+  "host": "::",
+  "port": 19080,
+  "root": "webdav-data",
+  "mount": "/dav",
+  "adminMount": "/admin",
+  "usersFile": "users.json",
+  "tokensFile": "tokens.json",
+  "providersFile": "providers.json",
+  "providerSecretsFile": "provider-secrets.json",
+  "engineDir": "engine-data",
+  "logFile": "",
+  "users": {},
+  "tokens": {},
+  "adminUser": "",
+  "adminPassword": ""
+}

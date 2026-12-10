@@ -1,0 +1,15 @@
+.git
+.github
+.gitignore
+target
+dist
+webdav-data
+engine-data
+users.json
+tokens.json
+providers.json
+provider-secrets.json
+station.json
+access.log
+*.md
+!README.md
