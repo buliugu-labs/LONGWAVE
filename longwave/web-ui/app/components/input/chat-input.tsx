@@ -651,11 +651,11 @@ function ChatInputInner({
                 }}
               placeholder={placeholder}
               disabled={!ready || disabled}
-              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 max-md:h-11 max-md:min-h-0 max-md:pt-3"
+              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:h-11 mob:min-h-0 mob:pt-3"
               rows={2}
             />
             {/* 移动端：发送按钮悬在输入区右下角（略离横线，与占位文字同高）；输入区压矮一档 */}
-            <div className="absolute right-1 bottom-1.5 md:hidden">
+            <div className="absolute right-1 bottom-1.5 desk:hidden">
               {renderSendButton()}
             </div>
           </div>
@@ -789,7 +789,7 @@ function ChatInputInner({
               />
               <ReasoningPickerButton disabled={!canSwitchModel} conversation={conversation} />
               {/* 桌面端发送在工具行最右；移动端它已挪到输入框上方，这里隐藏 */}
-              {renderSendButton("hidden md:inline-flex")}
+              {renderSendButton("hidden desk:inline-flex")}
             </div>
           </div>
           <p className="sr-only">

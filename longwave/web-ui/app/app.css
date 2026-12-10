@@ -96,6 +96,22 @@
   mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgba(0, 0, 0, 0) 100%);
 }
 
+/* 触摸设备：消息操作按钮适当调大（视觉 24→32px，热区再外扩 6px 至 44px）。
+   判据与 desk:/mob: 变体一致（pointer: coarse）；桌面鼠标不受影响。 */
+@media (pointer: coarse) {
+  [data-slot="message-actions"] > button {
+    position: relative;
+    width: 2rem;
+    height: 2rem;
+  }
+
+  [data-slot="message-actions"] > button::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}
+
 /* 数字输入的 Chromium 原生 spinner 小方块，一并灭掉 */
 input[type="number"] {
   appearance: textfield;
@@ -142,6 +158,21 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 @custom-variant dark (&:is(.dark *));
+
+/* 布局分叉判据 = 宽度 + 指针类型（平板/手机触摸走移动布局，桌面宽窗才走桌面布局）：
+   desk = 宽且细指针（鼠标/触控板）；mob = 窄或粗指针（触摸）。
+   二者互补：任何设备恰好命中其一。替代旧的纯宽度 md:/max-md: 断点。
+   注意：mob 必须用块式 + 两个独立 @media——简写形式的逗号媒体查询列表会被
+   Tailwind 变体解析器截掉后半（实测 (pointer: coarse) 分支丢失，平板不命中）。 */
+@custom-variant desk (@media (width >= 48rem) and (pointer: fine));
+@custom-variant mob {
+  @media (width < 48rem) {
+    @slot;
+  }
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
 
 :root {
   /* 声明页面支持深浅两套配色：WebView 的算法取色（algorithmic darkening）

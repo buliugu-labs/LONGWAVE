@@ -24,7 +24,7 @@ export function SectionShell({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 md:px-10 md:py-8">
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 desk:px-10 desk:py-8">
       <div className="mb-2 flex items-center gap-2">
         <Button variant="ghost" size="icon-sm" asChild aria-label={t("settings_page.back")}>
           <Link to={assistantSectionPath(assistantId)}>

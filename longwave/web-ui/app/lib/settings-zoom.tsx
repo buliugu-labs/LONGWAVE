@@ -216,7 +216,7 @@ export function closeSettingsZoomIfRecorded(navigate: (to: string) => void, from
 export function armZoomShrink() {
   const { session } = useZoomStore.getState();
   if (!session || session.kind !== "close" || session.phase !== "rise") return;
-  // 同一 href 可能有多行命中（桌面右栏被 max-md:hidden 藏进 DOM 仍参与 querySelector，
+  // 同一 href 可能有多行命中（桌面右栏被 mob:hidden 藏进 DOM 仍参与 querySelector，
   // display:none 的元素 rect 全 0）——取第一个真实可见的，否则灰块会缩回左上角
   let rect: DOMRect | undefined;
   const selector = session.armSelector;

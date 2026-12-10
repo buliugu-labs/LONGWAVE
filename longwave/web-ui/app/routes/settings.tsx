@@ -239,7 +239,7 @@ export default function SettingsPage() {
   });
 
   return (
-    <div className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 md:px-10 md:py-8">
+    <div className="mx-auto min-h-svh w-full max-w-5xl px-4 py-6 desk:px-10 desk:py-8">
       <motion.div
         style={{ transformOrigin: "50% 40%" }}
         animate={zoomClosing ? { opacity: 0, scale: 0.8 } : { opacity: 1, scale: 1 }}
@@ -266,7 +266,7 @@ export default function SettingsPage() {
 
       <h1 className="longwave-settings-title">SETTINGS</h1>
 
-      <div className="mt-12 flex gap-20 max-md:hidden">
+      <div className="mt-12 flex gap-20 mob:hidden">
         {/* 左栏：栏目 */}
         <nav ref={navRef} className="relative flex w-44 shrink-0 flex-col gap-4">
           {CATEGORIES.map((category, index) => {
@@ -378,7 +378,7 @@ export default function SettingsPage() {
 
       {/* 移动端：单列手风琴——大类作折叠头（默认展开、可逐组收起），
           功能项收在大类底下横排展示，不做二级菜单 */}
-      <div className="mt-6 flex flex-col md:hidden">
+      <div className="mt-6 flex flex-col desk:hidden">
         {CATEGORIES.map((category, index) => {
           const collapsed = collapsedKeys.includes(category.key);
           return (

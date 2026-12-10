@@ -317,7 +317,7 @@ const ConversationListRow = React.memo(
                   // 移动端默认隐藏三个点（列表更干净）：菜单入口走整行长按（onContextMenu）；
                   // 指针设备保持原逻辑（默认隐藏，hover/focus 显示）。
                   // 打开期间无论端都点亮触发器，让长按/悬停的用户知道菜单属于哪一行。
-                  className="data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground data-[state=open]:opacity-100 max-md:pointer-events-none max-md:opacity-0 max-md:data-[state=open]:opacity-100"
+                  className="data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground data-[state=open]:opacity-100 mob:pointer-events-none mob:opacity-0 mob:data-[state=open]:opacity-100"
                   onClick={(event) => {
                     event.stopPropagation();
                   }}
@@ -907,8 +907,8 @@ export const ConversationSidebar = React.memo(
                 "flex min-h-[52px] w-full items-center gap-3 rounded-lg px-4 text-left transition hover:bg-muted active:opacity-70",
                 selected && "bg-accent/60",
                 // 桌面端：维持原有带边框紧凑样式
-                "md:min-h-0 md:border md:px-3 md:py-2",
-                selected && "md:bg-transparent",
+                "desk:min-h-0 desk:border desk:px-3 desk:py-2",
+                selected && "desk:bg-transparent",
               )}
               onClick={() => void handleAssistantSelect(assistant.id)}
               disabled={switchingAssistantId !== null}
@@ -1004,7 +1004,7 @@ export const ConversationSidebar = React.memo(
               aria-label={t("settings_page.entry_account")}
               title={t("settings_page.entry_account")}
               data-zoom-hero="account"
-              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition hover:bg-accent hover:text-foreground active:scale-90 active:bg-foreground/10 focus-visible:ring-ring/50 focus-visible:ring-[3px] max-md:focus-visible:ring-0"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground outline-none transition hover:bg-accent hover:text-foreground active:scale-90 active:bg-foreground/10 focus-visible:ring-ring/50 focus-visible:ring-[3px] mob:focus-visible:ring-0"
               onClick={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 openSettingsZoom(
@@ -1167,7 +1167,7 @@ export const ConversationSidebar = React.memo(
                   aria-label={t("settings_page.assistants")}
                   title={t("settings_page.assistants")}
                   data-zoom-hero="assistant"
-                  className="absolute top-1/2 left-2.5 size-[38px] -translate-y-1/2 rounded-full outline-none transition hover:opacity-80 active:scale-90 active:opacity-60 focus-visible:ring-ring/50 focus-visible:ring-[3px] max-md:focus-visible:ring-0"
+                  className="absolute top-1/2 left-2.5 size-[38px] -translate-y-1/2 rounded-full outline-none transition hover:opacity-80 active:scale-90 active:opacity-60 focus-visible:ring-ring/50 focus-visible:ring-[3px] mob:focus-visible:ring-0"
                   onClick={(event) => {
                     // 走缩放转场栈：灰块从头像圆钮爆发直达该助手的三级页，页内返回键缩回这枚头像（backTo="/"）
                     const rect = event.currentTarget.getBoundingClientRect();
@@ -1195,12 +1195,12 @@ export const ConversationSidebar = React.memo(
             <DialogContent
               // 移动端不显示叉号：点遮罩/选择助手即关闭，腾出标题栏空间
               showCloseButton={!isMobile}
-              className="max-h-[80svh] max-w-xl overflow-hidden p-0 max-md:w-[calc(100%-2.5rem)]"
+              className="max-h-[80svh] max-w-xl overflow-hidden p-0 mob:w-[calc(100%-2.5rem)]"
             >
-              <DialogHeader className="border-b px-4 py-3 md:px-6 md:py-4">
+              <DialogHeader className="border-b px-4 py-3 desk:px-6 desk:py-4">
                 <DialogTitle>{t("conversation_sidebar.select_assistant")}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-3 px-4 py-3 md:space-y-4 md:px-6 md:py-4">
+              <div className="space-y-3 px-4 py-3 desk:space-y-4 desk:px-6 desk:py-4">
                 {assistantTags.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {assistantTags.map((tag) => {

@@ -1062,7 +1062,7 @@ function ConversationsPageInner() {
       className={cn(
         "flex flex-1 flex-col min-h-0 overflow-hidden",
         // 移动端：新对话输入区沉底（拇指可达）；桌面端保持垂直居中
-        isNewChat && "md:justify-center",
+        isNewChat && "desk:justify-center",
       )}
     >
       {!isNewChat && (
@@ -1087,10 +1087,10 @@ function ConversationsPageInner() {
       )}
 
       {/* 移动端新对话：这层撑满剩余高度并成列，欢迎区居中、ChatInput 沉底 */}
-      <div className={cn(isNewChat && "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col")}>
+      <div className={cn(isNewChat && "mob:flex mob:min-h-0 mob:flex-1 mob:flex-col")}>
         {isNewChat && (
           // 移动端：欢迎区占满剩余空间并居中（logo 不跟着输入框沉底），输入框自然落底
-          <div className="mb-4 text-center max-md:flex max-md:flex-1 max-md:flex-col max-md:items-center max-md:justify-center">
+          <div className="mb-4 text-center mob:flex mob:flex-1 mob:flex-col mob:items-center mob:justify-center">
             <div className="mb-3 flex justify-center">
               <div className="[&>svg]:size-16">
                 <Logo className="size-16 text-primary" />

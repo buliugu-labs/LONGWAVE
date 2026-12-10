@@ -353,6 +353,7 @@ const ChatMessageActionsRow = React.memo(({
 
   return (
     <div
+      data-slot="message-actions"
       className={cn(
         "flex w-full items-center gap-1",
         alignRight ? "justify-end" : "justify-start",
