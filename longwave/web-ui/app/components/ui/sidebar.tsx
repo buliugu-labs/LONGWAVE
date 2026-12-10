@@ -162,24 +162,20 @@ function SidebarProvider({
   )
 }
 
-// 从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例），两种形态共用：
-// - 移动端（Sheet 覆盖抽屉）：抽屉关着时等拉出；
-// - 宽屏推挤式（平板，侧栏与内容共存）：侧栏收着时等拉出。
+// 移动端：从左缘右滑拉出侧边栏（iOS/安卓聊天应用惯例）。
 // 实现要点：
 // - document 级 passive 监听，不渲染任何元素 → 不挡左缘内容的点击（侧栏开关按钮照常可点）
 // - 触发区宽 = 视口 75%（用户实测反馈：窄边缘带太难触发；Telegram 类应用同策略）
 // - Android 全面屏手势的"返回"区占最外缘 ~20dp，从那里起滑会被系统吃掉，属预期
 // - 要求横向位移主导（|dx| > 1.2|dy|）+ 行程 ≥56px，避免误触纵向滚动/普通点击
-// - 只负责"拉出"；手机关闭走 MobileSheetDrag 的跟手拖拽，平板关闭走
-//   SidebarCollapseDrag（阈值式，推挤布局不做跟手）
+// - 只管移动端阈值式拉出；宽屏推挤式（平板）的拉出/收起都走 usePushSidebarDrag 跟手拖拽
 const EDGE_SWIPE_TRAVEL = 56
 
 function MobileEdgeSwipe() {
-  const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar()
+  const { isMobile, openMobile, setOpenMobile } = useSidebar()
 
   React.useEffect(() => {
-    // 移动端：抽屉关着才等拉出；推挤式：侧栏收着才等拉出
-    if (isMobile ? openMobile : open) return
+    if (!isMobile || openMobile) return
 
     let startX = 0
     let startY = 0
@@ -200,8 +196,7 @@ function MobileEdgeSwipe() {
       const dy = t.clientY - startY
       if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
         tracking = false
-        if (isMobile) setOpenMobile(true)
-        else setOpen(true)
+        setOpenMobile(true)
       }
     }
     const onTouchEnd = () => {
@@ -216,7 +211,7 @@ function MobileEdgeSwipe() {
       window.removeEventListener("touchmove", onTouchMove)
       window.removeEventListener("touchend", onTouchEnd)
     }
-  }, [isMobile, openMobile, setOpenMobile, open, setOpen])
+  }, [isMobile, openMobile, setOpenMobile])
 
   return null
 }
@@ -336,28 +331,66 @@ function useMobileSheetDrag(panel: HTMLDivElement | null) {
   }, [isMobile, openMobile, setOpenMobile, panel])
 }
 
-// 宽屏推挤式（平板）：在侧栏上右滑收起——侧栏与内容共存形态的"推回"手势，
-// 收起后内容让位铺满；再拉出走左缘滑动（MobileEdgeSwipe）或顶栏开关。
-// 阈值触发（横向主导 + 行程 ≥EDGE_SWIPE_TRAVEL），复用容器已有的 200ms 过渡；
-// passive 监听不拦默认行为，侧栏内会话列表的纵向滚动不受扰。
-// 暂不做跟手：推挤布局有 gap 占位 + 固定容器两个联动元素，跟手同步成本高，
-// 先阈值版跑通，视反馈再升级。
-function useSidebarCollapseDrag(panel: HTMLDivElement | null) {
+// 宽屏推挤式（平板）跟手拖拽：侧栏贴着手指走，可悬停在任意位置，
+// 松手按行程/甩速定夺（与手机抽屉同手感标准：推过 40% 或同向快甩 → 提交，否则弹回）。
+// - 收起态：从左侧区（视口 75% 内）右滑 → 侧栏跟手滑入，占位条同步展宽（内容被推开）；
+// - 展开态：全屏幕任意位置左滑 → 侧栏跟手滑出，占位条同步收窄（用户实测：
+//   "在侧栏上右滑收起"反人类，改全屏左滑）；
+// - 方向与状态不匹配的手势不接管（展开态右滑/收起态左滑 = 无视）。
+// 实现要点：
+// - 联动两元素：占位条 width + 容器 left；拖拽期间内联 transition:none 逐帧跟手；
+// - 松手统一「清内联样式 +（提交时）setOpen」：计算值回到 class 驱动值，
+//   组件已有的 transition-[left/width] duration-200 从手指位置自动补间到目标——
+//   提交与弹回共用同一条收尾路径，无需手写 settle 动画；
+// - 横向主导（|dx|>10 且 |dx|>1.2|dy|）才接管，接管后 preventDefault 锁轴，
+//   纵向滚动/普通点击不受扰；
+// - 弹层（菜单/对话框/popper）与分隔拖拽柄内的触摸不算手势起点。
+const PUSH_LOCK_DX = 10
+const PUSH_COMMIT_PROGRESS = 0.4
+const PUSH_FLICK_VELOCITY = 0.5 // px/ms，同向甩速超过即提交
+
+function usePushSidebarDrag(panel: HTMLDivElement | null, gap: HTMLDivElement | null) {
   const { isMobile, open, setOpen } = useSidebar()
 
   React.useEffect(() => {
-    if (isMobile || !open || !panel) return
+    if (isMobile || !panel || !gap) return
 
     let startX = 0
     let startY = 0
+    let startAt = 0
+    let rawDx = 0
     let tracking = false
+    let dragging = false
+    let clamped = 0
+
+    const clearInline = () => {
+      panel.style.transition = ""
+      panel.style.left = ""
+      gap.style.transition = ""
+      gap.style.width = ""
+    }
 
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0]
       if (t === undefined) return
+      const el = e.target
+      if (
+        el instanceof Element &&
+        el.closest(
+          '[role="menu"],[role="dialog"],[role="separator"],[data-slot="resizable-handle"],[data-radix-popper-content-wrapper]',
+        )
+      ) {
+        return
+      }
+      // 拉出（收起态）需从左侧区起滑；收起（展开态）全屏幕任意位置
+      if (!open && t.clientX > window.innerWidth * 0.75) return
       startX = t.clientX
       startY = t.clientY
+      startAt = performance.now()
+      rawDx = 0
       tracking = true
+      dragging = false
+      clamped = 0
     }
     const onTouchMove = (e: TouchEvent) => {
       if (!tracking) return
@@ -365,24 +398,64 @@ function useSidebarCollapseDrag(panel: HTMLDivElement | null) {
       if (t === undefined) return
       const dx = t.clientX - startX
       const dy = t.clientY - startY
-      if (dx >= EDGE_SWIPE_TRAVEL && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        tracking = false
-        setOpen(false)
+      rawDx = dx
+      if (!dragging) {
+        if (Math.abs(dx) <= PUSH_LOCK_DX || Math.abs(dx) <= Math.abs(dy) * 1.2) return
+        // 方向要与当前状态匹配：展开态只认左滑（收起），收起态只认右滑（拉出）
+        if (open ? dx > 0 : dx < 0) {
+          tracking = false
+          return
+        }
+        dragging = true
+        panel.style.transition = "none"
+        gap.style.transition = "none"
+      }
+      e.preventDefault()
+      const width = panel.offsetWidth || 1
+      if (open) {
+        // 收起：left 0→-width，占位条 width→0
+        clamped = Math.min(0, Math.max(-width, dx))
+        panel.style.left = `${clamped}px`
+        gap.style.width = `${Math.max(0, width + clamped)}px`
+      } else {
+        // 拉出：left -width→0，占位条 width 0→width
+        clamped = Math.min(width, Math.max(0, dx))
+        panel.style.left = `${clamped - width}px`
+        gap.style.width = `${clamped}px`
       }
     }
-    const onTouchEnd = () => {
+    const finish = (cancelled: boolean) => {
+      if (!tracking) return
       tracking = false
+      if (!dragging) return
+      dragging = false
+      const width = panel.offsetWidth || 1
+      const progress = (open ? -clamped : clamped) / width
+      const velocity = rawDx / Math.max(1, performance.now() - startAt)
+      const commit =
+        !cancelled &&
+        (progress > PUSH_COMMIT_PROGRESS ||
+          (open ? velocity < -PUSH_FLICK_VELOCITY : velocity > PUSH_FLICK_VELOCITY))
+      // 清内联 → class 值 + 已有过渡接手补间；提交则同时翻状态
+      clearInline()
+      if (commit) setOpen(!open)
     }
+    const onTouchEnd = () => finish(false)
+    const onTouchCancel = () => finish(true)
 
-    panel.addEventListener("touchstart", onTouchStart, { passive: true })
-    panel.addEventListener("touchmove", onTouchMove, { passive: true })
-    panel.addEventListener("touchend", onTouchEnd)
+    window.addEventListener("touchstart", onTouchStart, { passive: true })
+    window.addEventListener("touchmove", onTouchMove, { passive: false })
+    window.addEventListener("touchend", onTouchEnd)
+    window.addEventListener("touchcancel", onTouchCancel)
     return () => {
-      panel.removeEventListener("touchstart", onTouchStart)
-      panel.removeEventListener("touchmove", onTouchMove)
-      panel.removeEventListener("touchend", onTouchEnd)
+      window.removeEventListener("touchstart", onTouchStart)
+      window.removeEventListener("touchmove", onTouchMove)
+      window.removeEventListener("touchend", onTouchEnd)
+      window.removeEventListener("touchcancel", onTouchCancel)
+      // 兜底清场：拖拽中途组件卸载/状态外变时不留残姿
+      clearInline()
     }
-  }, [isMobile, open, setOpen, panel])
+  }, [isMobile, open, setOpen, panel, gap])
 }
 
 function Sidebar({
@@ -402,9 +475,10 @@ function Sidebar({
   // effect 里 querySelector 扑空），存进 state 让拖拽 effect 随元素到位而重跑
   const [mobilePanel, setMobilePanel] = React.useState<HTMLDivElement | null>(null)
   useMobileSheetDrag(mobilePanel)
-  // 推挤式（平板）收起手势挂的面板元素
+  // 推挤式（平板）跟手拖拽挂的两个联动元素：侧栏容器 + 占位条
   const [desktopPanel, setDesktopPanel] = React.useState<HTMLDivElement | null>(null)
-  useSidebarCollapseDrag(desktopPanel)
+  const [desktopGap, setDesktopGap] = React.useState<HTMLDivElement | null>(null)
+  usePushSidebarDrag(desktopPanel, desktopGap)
 
   if (collapsible === "none") {
     return (
@@ -459,6 +533,7 @@ function Sidebar({
       {/* This is what handles the sidebar gap on desktop */}
       <div
         data-slot="sidebar-gap"
+        ref={setDesktopGap}
         className={cn(
           "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
