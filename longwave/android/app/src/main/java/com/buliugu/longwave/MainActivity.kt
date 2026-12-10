@@ -149,13 +149,16 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
         ))
         // 键盘弹出时 bottom padding 直切会让整列内容硬跳一帧。
-        // 用 ValueAnimator 在旧值->新值之间插值（~220ms，与 IME 自身动画时长
-        // 相当），内容平滑滑上/滑下；快速连按（键盘开合抖动）时从当前动画
-        // 值续接，不回跳。
+        // 用 ValueAnimator 在旧值->新值之间插值（220ms，与 IME 自身动画时长
+        // 相当），内容平滑滑上/滑下。
+        // 关键：只在「目标值变化」时启动动画——WebView 自身 relayout 会反复触发
+        // insets 重派发（目标值不变），若每次都重启动画，位移会变成指数拖尾
+        //（平板实测：220ms 的动画被拖成 ~1s 的爬行）。
         // 注意：top/left/right 必须每次 dispatch 立即生效——bottom 不变时
         // （如 HyperOS 4 手势条 bottom inset 恒 0）不能跳过 setPadding，
         // 否则状态栏 inset 收了不用，顶栏压到状态栏底下（15 Ultra 实测）。
         var padAnim: ValueAnimator? = null
+        var lastTarget = -1
         var sideL = 0
         var sideT = 0
         var sideR = 0
@@ -170,25 +173,42 @@ class MainActivity : Activity() {
             // 不处理 IME 的话 WebView 不会缩，内部会对聚焦输入框做 scroll-into-view，
             // 把整列内容上顶、首页 logo 裁出屏幕外。
             val target = maxOf(bars.bottom, ime.bottom)
-            val current = v.paddingBottom
-            if (current != target) {
+            if (target != lastTarget) {
+                lastTarget = target
                 padAnim?.cancel()
-                val from = (padAnim?.animatedValue as? Float) ?: current.toFloat()
-                padAnim = ValueAnimator.ofFloat(from, target.toFloat()).apply {
-                    duration = 220
-                    // 前快后慢（factor 2）：动画前段抢在 IME 自身弹出动画
-                    // （MIUI ~150-200ms）之前走完大半，输入框不会中途被键盘盖住
-                    interpolator = DecelerateInterpolator(2f)
-                    addUpdateListener {
-                        v.setPadding(sideL, sideT, sideR, Math.round(it.animatedValue as Float))
+                val from = v.paddingBottom.toFloat()
+                if (from == target.toFloat()) {
+                    v.setPadding(sideL, sideT, sideR, target)
+                } else {
+                    padAnim = ValueAnimator.ofFloat(from, target.toFloat()).apply {
+                        duration = 220
+                        // 前快后慢（factor 2）：动画前段抢在 IME 自身弹出动画
+                        // （MIUI ~150-200ms）之前走完大半，输入框不会中途被键盘盖住
+                        interpolator = DecelerateInterpolator(2f)
+                        addUpdateListener {
+                            v.setPadding(sideL, sideT, sideR, Math.round(it.animatedValue as Float))
+                        }
+                        start()
                     }
-                    start()
                 }
-            } else if (v.paddingTop != sideT || v.paddingLeft != sideL || v.paddingRight != sideR) {
-                // bottom 没变但侧边/顶部变了：立即应用，不陪动画
-                v.setPadding(sideL, sideT, sideR, current)
+            } else if (padAnim?.isRunning != true &&
+                (v.paddingBottom != target || v.paddingTop != sideT ||
+                    v.paddingLeft != sideL || v.paddingRight != sideR)
+            ) {
+                // 目标未变且无动画在跑：把四边（尤其 A1 的 top）立即补齐
+                v.setPadding(sideL, sideT, sideR, target)
             }
-            insets
+            // 消费 IME insets，别让 WebView 再做一次「OSK 视觉视口缩短」：
+            // 否则 Chromium 自己的 scroll-into-view（视觉视口偏移可冲到上百 px）
+            // 和我们这层 padding 动画抢同一段位移，键盘弹起时整页鬼畜抖动
+            // （平板实测：visualViewport.height 逐帧 311↔324 抖、offsetTop 0→124→0）。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsets.Builder(insets)
+                    .setInsets(WindowInsets.Type.ime(), android.graphics.Insets.NONE)
+                    .build()
+            } else {
+                insets
+            }
         }
 
         setContentView(root)

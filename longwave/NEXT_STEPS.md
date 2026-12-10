@@ -11,6 +11,8 @@
 
 ## P0 等接机诊断（需要把问题机插上电脑）
 
+> A1/A2 均已定位修复；平板已实测，15 Ultra 待接机复验。
+
 ### A1. Android 17 / HyperOS 4 上顶栏与状态栏 / 灵动岛重合 —— ✅ 已修复（15 Ultra 实测通过，待平板复验）
 - 根因（15 Ultra 接机日志实锤，非 Android 17 insets 语义变化）：
   insets 数值一直是对的（`bars.top=169`），但 `MainActivity` 的 padding 逻辑有 bug——
@@ -26,12 +28,37 @@
   CDP `Input.dispatchTouchEvent`（CSS 像素坐标，不是设备像素）。
 - 待办：小米平板 7 Pro 装上同版本 APK 复验（同一根因，理论上一并治好）。
 
-### A2. 应用内高刷不生效（平板实测）
-- 现象：系统设置「高刷新率应用」里 Longwave 开关已开，应用内体验仍是纯低刷。
-- 诊断步骤：应用前台时 `dumpsys display` / `dumpsys window` 看实际 display mode 与
-  `preferredDisplayModeId` → 查 HyperOS 4 的 per-app 高刷机制是否要求应用主动请求。
-- 候选修法：`WindowManager.LayoutParams.preferredDisplayModeId` 显式请求最高档；
-  或核实 WebView 合成器是否有独立刷新率策略（Chromium 侧省电降刷）。
+### A2. “应用内高刷不生效”实为误诊 → 键盘弹起时壳层鬼畜 —— ✅ 已定位并修复
+- 用户二次观察：**高刷本身正常**（其他动画都是高刷）；真正问题是点输入框、虚拟键盘弹起时
+  整个 webui 壳"鬼畜"，看起来像掉帧。
+- CDP 逐帧采集实锤（旧包，平板 120Hz，rAF 间隔 8ms）：
+  - `innerHeight`（布局视口）744→323 单调收缩，但尾巴拖了 ~1s；
+  - **`visualViewport.height` 逐帧 311↔324 抖（±13 CSS px ≈ 36 设备像素）、
+    `visualViewport.offsetTop` 0→124→0 冲高回落**——这一抖就是"鬼畜"观感来源。
+- 根因（两个叠加）：
+  1. 两套机制抢同一段位移：壳层 ValueAnimator 逐帧 animate paddingBottom（布局视口缩），
+     Chromium 自己的 OSK 视觉视口处理（视觉视口缩 + scroll-into-view）也在缩；
+     两者节奏不同步 → 视觉视口在布局视口里反复校正；
+  2. 动画被 WebView relayout 触发的 insets 重派发反复重启（目标值没变也重启 220ms 动画）
+     → 位移变指数拖尾，220ms 动画拖成 ~1s 爬行。
+- 修法（MainActivity.kt）：
+  1. **消费 IME insets**：`WindowInsets.Builder(insets).setInsets(ime, Insets.NONE)`
+     （API 30+）——WebView 收不到键盘 insets，Chromium 的 OSK 视口处理不再参与，
+     键盘让位只由壳层 padding 这一条路径负责；
+  2. **动画只在目标值变化时启动**（`lastTarget` 门控）：同一目标的重复派发全部忽略，
+     杜绝拖尾；
+  3. 保留 A1 语义：top/left/right 每次 dispatch 立即生效（无动画运行时也补齐四边）。
+- 配套 web 兜底（`root.tsx` KeyboardFocusGuard）：消费 IME 后 Chromium 不再自动
+  scroll-into-view；视口明显变矮（>50px）且聚焦输入框真的出界时，等两帧布局稳定后
+  `scrollIntoView({block:"nearest"})` 一次。底部 composer 天然贴底不受影响。
+- 验证（f1f1225c / 平板 7 Pro，CDP 逐帧采集，修复后）：
+  - 开键盘：744→323 约 250ms 单调完成，**vvh 方向变化 0、vvTop 全程 0、零抖动**；
+  - 关键盘：323→744 同样单调，约 250ms；
+  - 首页 composer 位于键盘上方、侧栏共存布局不受影响（截图确认）；
+  - 复验次数 ≥3 轮，每轮结果一致。
+- 兼容：API < 30 不做消费（返回原 insets），老系统本来就是窗口真縮（adjustResize 生效），
+  无此抖动；13 Pro / 15 Ultra 待装新包回归（改动在壳层通用路径）。
+- 备注：这条也解释了为什么"看起来没高刷"——鬼畜期间视觉抖动盖过了高刷的顺滑感。
 
 ## P1 可立即开工（不依赖设备）
 

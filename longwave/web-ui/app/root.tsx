@@ -72,12 +72,48 @@ function AppContent() {
     <ThemeProvider defaultTheme="system">
       <SettingsThemeSync />
       <NativeBackBridge />
+      <KeyboardFocusGuard />
       <Outlet />
       <WebAuthGate />
       <SettingsZoomHost />
       <Toaster position="top-center"/>
     </ThemeProvider>
   );
+}
+
+/**
+ * 键盘弹出把视口压矮后的兜底：确保聚焦的输入框仍留在可视区内。
+ * 背景：native 壳消费了 IME insets（见 MainActivity.kt——不消费的话 Chromium 的
+ * OSK 视觉视口处理会和壳层 padding 动画抢同一段位移，键盘弹起时整页鬼畜抖动），
+ * 副作用是 Chromium 不再自动把聚焦元素滚到键盘上方。底部 composer 天然贴底不受
+ * 影响；可滚动页面中部的输入框（如助手编辑页的提示词）可能被键盘盖住。
+ * 保守策略：只在视口明显变矮（键盘弹出方向）且元素真的出界时才 nearest 滚动一次。
+ */
+function KeyboardFocusGuard() {
+  React.useEffect(() => {
+    let lastH = window.innerHeight;
+    const onResize = () => {
+      const h = window.innerHeight;
+      const shrunk = h < lastH - 50;
+      lastH = h;
+      if (!shrunk) return;
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement)) return;
+      if (!el.matches('input, textarea, [contenteditable="true"]')) return;
+      // 等两帧让这次 resize 的布局稳定（键盘动画期间 resize 会连发）
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom > window.innerHeight || rect.top < 0) {
+            el.scrollIntoView({ block: "nearest" });
+          }
+        }),
+      );
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return null;
 }
 
 export default function App() {
