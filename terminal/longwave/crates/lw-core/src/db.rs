@@ -321,6 +321,37 @@ impl Db {
         })
     }
 
+    /// 新建文件夹：sort_index 追加到当前助手末尾
+    pub fn create_folder(&self, assistant_id: &str, name: &str) -> Result<FolderRow> {
+        let conn = self.conn.lock().unwrap();
+        let id = uuid::Uuid::new_v4().to_string();
+        let created_at = chrono::Utc::now().timestamp_millis();
+        let sort_index: i32 = conn.query_row(
+            "SELECT COALESCE(MAX(sort_index), -1) + 1 FROM folder WHERE assistant_id = ?1",
+            [assistant_id],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "INSERT INTO folder (id, assistant_id, name, sort_index, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, assistant_id, name, sort_index, created_at],
+        )?;
+        Ok(FolderRow {
+            id,
+            assistant_id: assistant_id.to_string(),
+            name: name.to_string(),
+            sort_index,
+            created_at,
+        })
+    }
+
+    /// 改名；返回文件夹是否存在
+    pub fn rename_folder(&self, id: &str, name: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let changed =
+            conn.execute("UPDATE folder SET name = ?2 WHERE id = ?1", params![id, name])?;
+        Ok(changed > 0)
+    }
+
     pub fn get_conversation(&self, id: &str) -> Result<Option<ConversationFull>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
@@ -576,15 +607,15 @@ impl Db {
         })
     }
 
-    pub fn delete_folder(&self, id: &str) -> Result<()> {
+    pub fn delete_folder(&self, id: &str) -> Result<bool> {
         self.in_tx(|tx| {
             // Kotlin：删文件夹只把里面的会话置回未归档，不删会话
             tx.execute(
                 "UPDATE conversation SET folder_id = NULL WHERE folder_id = ?1",
                 [id],
             )?;
-            tx.execute("DELETE FROM folder WHERE id = ?1", [id])?;
-            Ok(())
+            let changed = tx.execute("DELETE FROM folder WHERE id = ?1", [id])?;
+            Ok(changed > 0)
         })
     }
 

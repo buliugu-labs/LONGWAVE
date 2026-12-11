@@ -17,7 +17,7 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{delete, post};
 use axum::{routing::get, Router};
 
 use crate::AppState;
@@ -30,7 +30,12 @@ use crate::ChatState;
 pub fn api_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/events", get(events::events_sse))
-        .route("/folders", get(folders::folders_list))
+        .route(
+            "/folders",
+            get(folders::folders_list).post(folders::folder_create),
+        )
+        .route("/folders/{id}/rename", post(folders::folder_rename))
+        .route("/folders/{id}", delete(folders::folder_delete))
         .route("/ai-icon", get(crate::ai_icon::ai_icon))
         // /conversations/* 全部挂在 ChatState 子 trie（见 chat_api_routes），
         // 这里不能留 /conversations/paged：同路径 merge 会 panic
