@@ -210,6 +210,7 @@ impl DavService {
             if let Some(user) = self.tokens.verify(token) {
                 // token 指向的用户被删除后自动失效
                 if self.store.get(&user).is_some() {
+                    self.tokens.mark_used(token);
                     return Ok(self.user_principal(&user));
                 }
             }

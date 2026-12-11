@@ -171,6 +171,7 @@ impl V1Service {
         if self.users.get(&user).is_none() {
             return Err(unauthorized("token owner no longer exists"));
         }
+        self.tokens.mark_used(token);
         Ok(user)
     }
 

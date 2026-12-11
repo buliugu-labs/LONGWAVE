@@ -102,6 +102,7 @@ impl EngineHub {
                 "token owner no longer exists",
             ));
         }
+        self.tokens.mark_used(token);
         Ok(user)
     }
 

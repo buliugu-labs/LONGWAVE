@@ -495,6 +495,7 @@ impl AdminService {
             if let Some(user) = self.tokens.verify(token) {
                 if let Some(entry) = self.users.get(&user) {
                     if entry.admin {
+                        self.tokens.mark_used(token);
                         return Ok(AdminPrincipal { name: entry.name });
                     }
                 }

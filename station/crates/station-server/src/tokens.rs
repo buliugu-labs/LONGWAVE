@@ -145,6 +145,32 @@ impl TokenStore {
             .map(|t| t.user.clone())
     }
 
+    /// Bearer 认证成功之后记录一次使用：更新 lastUsedAt 并落盘。
+    ///
+    /// 尽力而为语义：落盘失败只写 warn 日志、不阻塞请求（调用方无需处理错误）。
+    /// /v1（ai.rs）、/dav（dav.rs）、管理台（admin.rs）、/api 兼容面（engine.rs）
+    /// 四个认证路径在认证成功后都应调用，让管理台「最近使用」与 tokens.json 的
+    /// lastUsedAt 成为真实信号（此前该字段从未被更新，恒为 0）。
+    pub fn mark_used(&self, token: &str) {
+        let hash = hash_token(token);
+        let mut found = false;
+        {
+            let mut tokens = self.tokens.write().unwrap();
+            for t in tokens.values_mut() {
+                if t.hash == hash {
+                    t.last_used_at = now_ms();
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if found {
+            if let Err(e) = self.persist() {
+                tracing::warn!("persist tokens.json after mark_used failed: {e:#}");
+            }
+        }
+    }
+
     pub fn remove(&self, id: &str) -> anyhow::Result<bool> {
         let removed = self.tokens.write().unwrap().remove(id).is_some();
         if removed {
@@ -195,6 +221,23 @@ mod tests {
 
         assert!(store.remove(&entry.id).unwrap());
         assert!(store.verify("lw_secret").is_none());
+    }
+
+    #[test]
+    fn mark_used_updates_last_used_at_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tokens.json");
+        let store = TokenStore::load(&path).unwrap();
+        store.add("rikka", "lw_secret", "desktop").unwrap();
+        assert_eq!(store.list()[0].last_used_at, 0);
+
+        store.mark_used("lw_secret");
+        assert!(store.list()[0].last_used_at > 0);
+        // 不存在的 token：静默忽略，不影响已有记录
+        store.mark_used("lw_nope");
+
+        let reloaded = TokenStore::load(&path).unwrap();
+        assert!(reloaded.list()[0].last_used_at > 0); // 已落盘，重载后仍在
     }
 
     #[test]
