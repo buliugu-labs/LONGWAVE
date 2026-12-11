@@ -12,6 +12,7 @@ path = "src/main.rs"
 lw-ai = { workspace = true }
 lw-core = { workspace = true }
 anyhow = { workspace = true }
+reqwest = { workspace = true }
 axum = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true }

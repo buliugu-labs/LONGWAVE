@@ -39,7 +39,7 @@ tokio-stream = "0.1"
 tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-uuid = { version = "1", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
 # 本地备份 zip（M6）：deflate 足够，不引 extra features
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # M6-d 文档解析：docx/pptx/epub 是 OOXML/OPF+zip，XML 用 quick-xml 拉式解析

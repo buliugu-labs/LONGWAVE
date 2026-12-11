@@ -6,6 +6,7 @@ pub mod api;
 pub mod error;
 pub mod files;
 pub mod run;
+pub mod station_sync;
 
 pub use run::{start, ServerConfig, ServerHandle};
 

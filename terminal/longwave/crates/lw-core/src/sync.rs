@@ -365,6 +365,10 @@ impl SyncEngine {
                             .unwrap_or_default();
                         // 凭据面绝不进同步（stationConfig 不进 settings 对象）
                         tree.remove("stationConfig");
+                        // S4 镜像条目也不进远端（电台才是 provider 真源，见 lw-server station_sync）
+                        if let Some(arr) = tree.get_mut("providers").and_then(Value::as_array_mut) {
+                            arr.retain(|p| p.get("lwStation").and_then(Value::as_bool) != Some(true));
+                        }
                         Ok(serde_json::to_vec(&Value::Object(tree))?)
                     }),
                 },
