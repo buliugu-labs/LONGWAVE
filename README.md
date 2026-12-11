@@ -10,7 +10,7 @@
 
 | 主线 | 是什么 | 目录 |
 |---|---|---|
-| **长波终端** Longwave Terminal | 跨平台 AI 客户端：Windows 桌面（Tauri + Rust）、Android。极简界面、本地优先，数据在你手里 | `terminal/` |
+| **长波终端** Longwave Terminal | 跨平台 AI 客户端：Windows 桌面（Tauri + Rust）、Android。两种模式：**终端模式**（主推，连接长波电台，实时同步、多设备共享）与 **ONLY 模式**（完全独立运行，除接电台与实时同步外功能齐全，数据只在本机） | `terminal/` |
 | **长波电台** Longwave Station | 自托管数据中枢（Rust）：WebDAV 同步 / 管理台 / AI 代理 / 账号引擎。一台小主机或 NAS 就够了 | `station/` |
 
 ## 能力一览
@@ -19,12 +19,13 @@
 - **本地优先，数据自持**：会话、设置、附件都在你自己的服务器上，按账号物理隔离
 - **AI 代理**：provider key 只存电台，终端不持有密钥；`/v1` 统一 OpenAI chat 方言 + SSE 流
 - **管理台**：`/admin` 用户 / 令牌 / 文件 / 日志 / AI 引擎管理；首次启动网页注册首个管理员
-- **账号引擎**：LW 终端模式下会话树、MCP 工具、记忆、附件全部在电台执行，终端只保留 UI
+- **账号引擎**：终端模式下会话树、MCP 工具、记忆、附件全部在电台执行，终端只保留 UI
+- **双模式**：终端模式连接电台（实时同步、多设备共享、引擎在电台执行）；ONLY 模式完全独立运行，数据只在本机
 - **一键部署**：Windows MSI、Debian 包、Docker 镜像三种形态，产物即装即用
 
 ## 快速开始
 
-**终端**：从 [Releases](https://github.com/buliugu-labs/LONGWAVE/releases) 下载对应平台包（Windows / Android）。装好后在「设置 → 账号」填入你的电台地址与访问令牌。
+**终端**：从 [Releases](https://github.com/buliugu-labs/LONGWAVE/releases) 下载对应平台包（Windows / Android）。没有电台也能用——ONLY 模式独立运行；需要多设备同步时，在「设置 → 账号」填入电台地址与访问令牌切到终端模式。
 
 **电台**：
 

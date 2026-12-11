@@ -10,7 +10,7 @@
 
 | Line | What it is | Directory |
 |---|---|---|
-| **Longwave Terminal** | Cross-platform AI client for Windows desktop (Tauri + Rust) and Android. Minimal UI, local-first — your data stays yours | `terminal/` |
+| **Longwave Terminal** | Cross-platform AI client for Windows desktop (Tauri + Rust) and Android. Two modes: **Terminal mode** (the primary one — connects to the station for real-time sync and multi-device sharing) and **ONLY mode** (fully standalone — everything except station connection and real-time sync; data stays on your machine) | `terminal/` |
 | **Longwave Station** | Self-hosted data hub (Rust): WebDAV sync, admin console, AI proxy, account engine. One small host or NAS is enough | `station/` |
 
 ## Features
@@ -19,12 +19,13 @@
 - **Local-first, data sovereignty**: conversations, settings and attachments live on your own server, physically isolated per account
 - **AI proxy**: provider keys stay on the station; terminals never hold them. `/v1` speaks the OpenAI chat dialect + SSE streaming
 - **Admin console**: `/admin` for users, tokens, files, logs and AI engines; first-run web registration for the first administrator
-- **Account engine**: in LW terminal mode, conversation trees, MCP tools, memory and attachments all run on the station — the terminal is just UI
+- **Account engine**: in Terminal mode, conversation trees, MCP tools, memory and attachments all run on the station — the terminal is just UI
+- **Two modes**: Terminal mode connects to your station (real-time sync, shared across devices, engine runs server-side); ONLY mode runs fully standalone with all data local
 - **One-command deployment**: Windows MSI, Debian package and Docker image — install and go
 
 ## Quick Start
 
-**Terminal**: grab the package for your platform (Windows / Android) from [Releases](https://github.com/buliugu-labs/LONGWAVE/releases). Then enter your station address and access token under Settings → Account.
+**Terminal**: grab the package for your platform (Windows / Android) from [Releases](https://github.com/buliugu-labs/LONGWAVE/releases). No station required — ONLY mode runs standalone; to sync across devices, enter your station address and access token under Settings → Account to switch to Terminal mode.
 
 **Station**:
 
