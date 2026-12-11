@@ -1,16 +1,55 @@
 # LONGWAVE
 
-极简、本地优先的跨平台 AI 终端。由 Tauri + Rust 驱动，配备自托管的长波电台 (Longwave Station) 实现无缝同步。
+**极简、本地优先的跨平台 AI 终端。** 由 Tauri + Rust 驱动，配备自托管的「长波电台」（Longwave Station），实现多设备无缝同步。
 
-官网：<https://longwave.buliugu.cloud> ｜ 源码仓库：<https://github.com/buliugu-labs/LONGWAVE>
+> 官网：<https://longwave.buliugu.cloud> · 源码：<https://github.com/buliugu-labs/LONGWAVE>
+
+## 两条主线
+
+| 主线 | 是什么 | 目录 |
+|---|---|---|
+| **长波终端** Longwave Terminal | 跨平台 AI 客户端：Windows 桌面（Tauri + Rust）、Android。极简界面、本地优先，数据在你手里 | `terminal/` |
+| **长波电台** Longwave Station | 自托管数据中枢（Rust）：WebDAV 同步 / 管理台 / AI 代理 / 账号引擎。一台小主机或 NAS 就够了 | `station/` |
+
+## 能力一览
+
+- **多设备同步**：终端 ↔ 电台 LiveSync（WebDAV 面），推送 / 拉取 / 冲突处理开箱即用
+- **本地优先，数据自持**：会话、设置、附件都在你自己的服务器上，按账号物理隔离
+- **AI 代理**：provider key 只存电台，终端不持有密钥；`/v1` 统一 OpenAI chat 方言 + SSE 流
+- **管理台**：`/admin` 用户 / 令牌 / 文件 / 日志 / AI 引擎管理；首次启动网页注册首个管理员
+- **账号引擎**：LW 终端模式下会话树、MCP 工具、记忆、附件全部在电台执行，终端只保留 UI
+- **一键部署**：Windows MSI、Debian 包、Docker 镜像三种形态，产物即装即用
+
+## 快速开始
+
+**终端**：从 [Releases](https://github.com/buliugu-labs/LONGWAVE/releases) 下载对应平台包（Windows / Android）。装好后在「设置 → 账号」填入你的电台地址与访问令牌。
+
+**电台**：
+
+```bash
+# Debian / Ubuntu
+sudo dpkg -i longwave-station_<version>_amd64.deb
+
+# 或 Docker
+docker run -d --name longwave-station -p 19080:19080 -v /path/to/data:/data longwave-station:<version>
+```
+
+详细部署（反向代理 HTTPS、NAS、开机自启）见 [station/README.md](station/README.md)。
 
 ## 仓库结构
 
 | 目录 | 内容 |
 |---|---|
-| `station/` | 长波电台：自建服务端（Rust）。WebDAV `/dav`、管理台 `/admin`、AI 代理 `/v1`、账号引擎 `/api`；见 [station/README.md](station/README.md) 与 [station/STATION_PLAN.md](station/STATION_PLAN.md) |
-| `terminal/` | 长波终端：客户端。`longwave/` 为 Rust 工作区（引擎 crates + web-ui + android），`src-tauri/` 为桌面壳，`tools/` 为辅助工具 |
+| `station/` | 长波电台服务端（Rust）：WebDAV `/dav`、管理台 `/admin`、AI 代理 `/v1`、账号引擎 `/api`；打包脚本在 `station/scripts/` |
+| `terminal/` | 长波终端客户端：`longwave/` 为 Rust 工作区（引擎 crates + web-ui + android），`src-tauri/` 为桌面壳，`tools/` 为辅助工具 |
+| `site/` | 官网静态页（零依赖零构建，拷目录即部署） |
+
+## 文档
+
+- [station/README.md](station/README.md) — 电台部署、配置、管理面 / AI 代理 / 引擎 / WebDAV 接口
+- [station/STATION_PLAN.md](station/STATION_PLAN.md) — 电台规划与决策记录（D1–D23）
+- [station/LIVE_SYNC_PROTOCOL.md](station/LIVE_SYNC_PROTOCOL.md) — LiveSync 同步协议
 
 ## 许可证
 
-MIT（见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)）。
+MIT（见 [LICENSE](LICENSE) / [NOTICE](NOTICE)）。引擎快照（`station/vendor/lw-*`）为 MIT 授权的上游快照，各自署名见对应目录。
