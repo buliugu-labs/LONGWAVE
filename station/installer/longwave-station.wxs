@@ -1,0 +1,80 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Longwave Station MSI 定义（WiX v3 语法）。
+  构建：scripts\package-msi.ps1（candle + light，传 -d Version / -d SrcDir）。
+  布局：程序文件进 Program Files\Longwave Station；运行数据落
+  ProgramData\Longwave Station（Permanent，卸载不删），开始菜单快捷方式以
+  该数据目录为工作目录启动控制台服务。
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="Longwave Station"
+           Language="1033"
+           Version="$(var.Version)"
+           Manufacturer="cn451000"
+           UpgradeCode="24238DD1-9C68-47B7-91D5-E8096A2A6E9F">
+
+    <Package InstallerVersion="500" Compressed="yes" Platform="x64"
+             Comments="Longwave Station - self-hosted sync hub for AI terminals" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Longwave Station is already installed." />
+
+    <Media Id="1" Cabinet="station.cab" EmbedCab="yes" />
+
+    <!-- 强制 per-machine（需要管理员权限，UAC 自动弹出） -->
+    <Property Id="ALLUSERS" Value="1" />
+
+    <UI>
+      <UIRef Id="WixUI_InstallDir" />
+      <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    </UI>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Longwave Station" />
+      </Directory>
+      <!-- 注意：必须用标准目录 Id CommonAppDataFolder（= C:\ProgramData）。
+           曾误用自造的 ProgramDataFolder——它不是 Windows Installer 标准属性，
+           解析飞到了 E:\ 根（本机恰好有 E: 盘），快捷方式工作目录指向 E:\Longwave Station。 -->
+      <Directory Id="CommonAppDataFolder">
+        <Directory Id="DATADIR" Name="Longwave Station" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="Longwave Station" />
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="Longwave Station" Level="1" ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentRef Id="MainFiles" />
+      <ComponentRef Id="DataDir" />
+      <ComponentRef Id="Shortcut" />
+    </Feature>
+
+    <!-- 程序文件（与免安装包 zip 内容一致） -->
+    <Component Id="MainFiles" Directory="INSTALLFOLDER" Guid="{65034FB4-FCEE-4EE6-B9AC-A08B2607BF8E}">
+      <File Id="ExeFile" Name="LongwaveStation.exe" Source="$(var.SrcDir)\LongwaveStation.exe" KeyPath="yes" />
+      <File Id="ExampleConfig" Name="station.example.json" Source="$(var.SrcDir)\station.example.json" />
+      <File Id="ReadmeFile" Name="README.md" Source="$(var.SrcDir)\README.md" />
+      <File Id="LicenseFile" Name="LICENSE" Source="$(var.SrcDir)\LICENSE" />
+      <File Id="NoticeFile" Name="NOTICE" Source="$(var.SrcDir)\NOTICE" />
+    </Component>
+
+    <!-- 数据目录：Permanent 保证卸载/升级都不删除用户数据 -->
+    <Component Id="DataDir" Directory="DATADIR" Guid="{C4572F45-F300-4AD8-BDFB-FE2E514FE2CC}" Permanent="yes">
+      <CreateFolder />
+      <RegistryValue Root="HKLM" Key="Software\LongwaveStation" Name="DataDir" Value="[DATADIR]" Type="string" KeyPath="yes" />
+    </Component>
+
+    <!-- 开始菜单快捷方式：工作目录 = 数据目录（station 默认把 webdav-data 等
+         建在当前工作目录下，与程序文件目录隔离） -->
+    <Component Id="Shortcut" Directory="ApplicationProgramsFolder" Guid="{461AA896-B77F-45ED-A304-15DE9175AEAA}">
+      <Shortcut Id="StartMenuShortcut"
+                Name="Longwave Station"
+                Description="Start the Longwave Station server (console window; data lives under %ProgramData%\Longwave Station)"
+                Target="[INSTALLFOLDER]LongwaveStation.exe"
+                WorkingDirectory="DATADIR" />
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\LongwaveStation" Name="ShortcutInstalled" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Product>
+</Wix>
