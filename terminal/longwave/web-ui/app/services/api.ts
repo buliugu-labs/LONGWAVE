@@ -66,7 +66,9 @@ function getValidWebAuthToken(): string | null {
 
 function dispatchWebAuthRequired(detail: WebAuthRequiredEventDetail) {
   if (!isBrowser()) return;
-  window.dispatchEvent(new CustomEvent<WebAuthRequiredEventDetail>(WEB_AUTH_REQUIRED_EVENT, { detail }));
+  window.dispatchEvent(
+    new CustomEvent<WebAuthRequiredEventDetail>(WEB_AUTH_REQUIRED_EVENT, { detail }),
+  );
 }
 
 const kyInstance = ky.create({
@@ -169,7 +171,11 @@ const api = {
     }
   },
   /** POST 并取回二进制响应（用于备份导出下载），返回文件名（Content-Disposition） */
-  async postBlob(url: string, data?: unknown, options?: Options): Promise<{ blob: Blob; filename: string | null }> {
+  async postBlob(
+    url: string,
+    data?: unknown,
+    options?: Options,
+  ): Promise<{ blob: Blob; filename: string | null }> {
     try {
       const response = await kyInstance.post(url, { ...options, json: data });
       const disposition = response.headers.get("content-disposition") ?? "";

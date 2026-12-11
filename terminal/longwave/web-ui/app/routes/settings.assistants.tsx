@@ -9,6 +9,7 @@ import { AIIcon } from "~/components/ui/ai-icon";
 import { Button } from "~/components/ui/button";
 import api from "~/services/api";
 import { patchErrorMessage } from "~/lib/settings-patch";
+import { confirmDialog } from "~/components/dialog-service";
 import { useSettingsStore } from "~/stores";
 import type { AssistantProfile } from "~/types";
 
@@ -40,7 +41,12 @@ export default function SettingsAssistantsPage() {
       toast.error(t("settings_page.cannot_delete_last_assistant"));
       return;
     }
-    if (!window.confirm(t("settings_page.delete_assistant_confirm", { name: assistant.name }))) {
+    if (
+      !(await confirmDialog({
+        title: t("settings_page.delete_assistant_confirm", { name: assistant.name }),
+        destructive: true,
+      }))
+    ) {
       return;
     }
     try {

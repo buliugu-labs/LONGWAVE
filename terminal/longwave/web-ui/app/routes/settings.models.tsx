@@ -10,6 +10,7 @@ import {
   SettingsSelectRow,
 } from "~/components/settings/controls";
 import { SettingsPageShell } from "~/components/settings/menu";
+import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { SwitchRow } from "~/lib/assistant-editor";
 import {
   DEFAULT_OCR_PROMPT,
@@ -28,7 +29,11 @@ type PromptSlot = {
 };
 
 const PROMPT_SLOTS: PromptSlot[] = [
-  { key: "titlePrompt", defaultPrompt: DEFAULT_TITLE_PROMPT, placeholderHint: "{content} {locale}" },
+  {
+    key: "titlePrompt",
+    defaultPrompt: DEFAULT_TITLE_PROMPT,
+    placeholderHint: "{content} {locale}",
+  },
   {
     key: "suggestionPrompt",
     defaultPrompt: DEFAULT_SUGGESTION_PROMPT,
@@ -46,6 +51,11 @@ export default function SettingsModelsPage() {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
   const [tab, setTab] = React.useState<"model" | "prompt">("model");
+  const swipe = useSwipeTabs({
+    count: 2,
+    active: tab === "model" ? 0 : 1,
+    onSwipe: (next) => setTab(next === 0 ? "model" : "prompt"),
+  });
 
   if (!settings) return null;
 
@@ -59,16 +69,14 @@ export default function SettingsModelsPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_models")}>
-      <div className="flex gap-8">
+      <div className="flex gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(["model", "prompt"] as const).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "relative px-3 py-2 text-sm transition-colors " +
-              (tab === tabId
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground")
+              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
+              (tab === tabId ? "text-foreground" : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
@@ -84,8 +92,8 @@ export default function SettingsModelsPage() {
         ))}
       </div>
 
-      {tab === "model" && (
-        <>
+      <SwipeTrack swipe={swipe}>
+        <div className="space-y-4">
           <div className="space-y-1">
             <ModelRow
               label={t("settings_page.default_chat_model")}
@@ -97,7 +105,10 @@ export default function SettingsModelsPage() {
                 onPatch={(modelId) => patch({ chatModelId: modelId })}
               />
             </ModelRow>
-            <ModelRow label={t("settings_page.fast_model")} description={t("settings_page.fast_model_desc")}>
+            <ModelRow
+              label={t("settings_page.fast_model")}
+              description={t("settings_page.fast_model_desc")}
+            >
               <SettingsModelSelect
                 value={settings.fastModelId as string | undefined}
                 type="CHAT"
@@ -110,7 +121,10 @@ export default function SettingsModelsPage() {
               options={REASONING_LEVELS.map((level) => ({ value: level, label: level }))}
               onChange={(value) => void patch({ fastModelReasoningLevel: value })}
             />
-            <ModelRow label={t("settings_page.memory_model")} description={t("settings_page.memory_model_desc")}>
+            <ModelRow
+              label={t("settings_page.memory_model")}
+              description={t("settings_page.memory_model_desc")}
+            >
               <SettingsModelSelect
                 value={(settings.memoryModelId as string | null | undefined) ?? null}
                 type="CHAT"
@@ -146,7 +160,10 @@ export default function SettingsModelsPage() {
                 onPatch={(modelId) => patch({ translateModeId: modelId })}
               />
             </ModelRow>
-            <ModelRow label={t("settings_page.ocr_model")} description={t("settings_page.ocr_model_desc")}>
+            <ModelRow
+              label={t("settings_page.ocr_model")}
+              description={t("settings_page.ocr_model_desc")}
+            >
               <SettingsModelSelect
                 value={settings.ocrModelId as string | undefined}
                 type="CHAT"
@@ -169,11 +186,9 @@ export default function SettingsModelsPage() {
               onCheckedChange={(checked) => void patch({ enableSuggestion: checked })}
             />
           </div>
-        </>
-      )}
+        </div>
 
-      {tab === "prompt" && (
-        <>
+        <div className="space-y-4">
           <div className="space-y-4">
             {PROMPT_SLOTS.map((slot) => (
               <PromptCard key={slot.key} slot={slot} settings={settings} patch={patch} />
@@ -188,7 +203,9 @@ export default function SettingsModelsPage() {
                 { value: "-1", label: "auto" },
                 ...REASONING_LEVELS.filter((l) => !["off", "auto"].includes(l)).map((level) => ({
                   value: String(
-                    { low: 1000, medium: 2000, high: 8000, xhigh: 16000, max: 32000 }[level as "low"] ?? 0,
+                    { low: 1000, medium: 2000, high: 8000, xhigh: 16000, max: 32000 }[
+                      level as "low"
+                    ] ?? 0,
                   ),
                   label: level,
                 })),
@@ -196,8 +213,8 @@ export default function SettingsModelsPage() {
               onChange={(value) => void patch({ translateThinkingBudget: Number(value) })}
             />
           </div>
-        </>
-      )}
+        </div>
+      </SwipeTrack>
     </SettingsPageShell>
   );
 }

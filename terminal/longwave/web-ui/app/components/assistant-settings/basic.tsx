@@ -92,10 +92,7 @@ function OptionalFloatRow({
               }}
             />
           )}
-          <Switch
-            checked={enabled}
-            onCheckedChange={(checked) => onSave(checked ? 1 : null)}
-          />
+          <Switch checked={enabled} onCheckedChange={(checked) => onSave(checked ? 1 : null)} />
         </label>
       </div>
       <div className="mt-1 text-right text-xs text-muted-foreground">0 - {max}</div>

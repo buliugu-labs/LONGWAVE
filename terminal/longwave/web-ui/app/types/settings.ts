@@ -150,6 +150,8 @@ export interface ProviderProfile {
   enabled: boolean;
   name: string;
   models: ProviderModel[];
+  /** S4 电台镜像标记：provider 由电台管理，终端只读展示 */
+  lwStation?: boolean;
   [key: string]: unknown;
 }
 

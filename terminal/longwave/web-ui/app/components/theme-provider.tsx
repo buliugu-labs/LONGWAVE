@@ -139,8 +139,7 @@ export function ThemeProvider({
       __lwNative?: { isNight: () => boolean };
       __lwSystemThemeChange?: ((isNight: boolean) => void) | null;
     };
-    const native =
-      w.__lwNative && typeof w.__lwNative.isNight === "function" ? w.__lwNative : null;
+    const native = w.__lwNative && typeof w.__lwNative.isNight === "function" ? w.__lwNative : null;
     const systemIsDark = () => (native ? native.isNight() : mediaQuery.matches);
 
     const applyMode = (mode: ThemeMode) => {

@@ -108,7 +108,9 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
     if (textarea) {
       const start = textarea.selectionStart;
       const end = textarea.selectionEnd;
-      editor.patch({ systemPrompt: textarea.value.slice(0, start) + token + textarea.value.slice(end) });
+      editor.patch({
+        systemPrompt: textarea.value.slice(0, start) + token + textarea.value.slice(end),
+      });
       requestAnimationFrame(() => {
         textarea.focus();
         textarea.setSelectionRange(start + token.length, start + token.length);
@@ -119,7 +121,9 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
   };
 
   const updatePreset = (index: number, patch: Partial<PresetMessage>, save: boolean) => {
-    const next = presetMessages.map((message, i) => (i === index ? { ...message, ...patch } : message));
+    const next = presetMessages.map((message, i) =>
+      i === index ? { ...message, ...patch } : message,
+    );
     if (save) editor.patchAndSave({ presetMessages: next } as Partial<AssistantProfile>);
     else editor.patch({ presetMessages: next } as Partial<AssistantProfile>);
   };
@@ -167,7 +171,9 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
 
       <SettingGroup title={t("assistant_page.message_template")}>
         <div className="flex items-center justify-between px-4 pt-3">
-          <span className="text-sm text-muted-foreground">{t("assistant_page.message_template_desc")}</span>
+          <span className="text-sm text-muted-foreground">
+            {t("assistant_page.message_template_desc")}
+          </span>
           <Button
             variant="ghost"
             size="icon"
@@ -229,7 +235,9 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
               className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
               rows={3}
               value={presetText(message)}
-              onChange={(event) => updatePreset(index, presetSetText(message, event.target.value), false)}
+              onChange={(event) =>
+                updatePreset(index, presetSetText(message, event.target.value), false)
+              }
               onBlur={editor.commit}
             />
           </div>
@@ -284,7 +292,9 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
                       (expanded ? "" : "-rotate-90")
                     }
                   />
-                  <span className="truncate text-sm">{regex.name || t("assistant_page.unnamed_regex")}</span>
+                  <span className="truncate text-sm">
+                    {regex.name || t("assistant_page.unnamed_regex")}
+                  </span>
                 </button>
                 <Checkbox
                   checked={regex.enabled !== false}
@@ -365,7 +375,9 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
           <Button
             variant="outline"
             size="sm"
-            onClick={() => update({ regexes: [...regexes, { id: newId(), name: "", enabled: true }] })}
+            onClick={() =>
+              update({ regexes: [...regexes, { id: newId(), name: "", enabled: true }] })
+            }
           >
             <Plus className="size-4" />
             {t("assistant_page.add")}

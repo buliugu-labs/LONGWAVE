@@ -133,14 +133,26 @@ export function openSettingsZoom(
   missExit?: "corner",
 ) {
   clearTimers();
-  const origin: ZoomOrigin = { rect, color, icon, to, armSelector, backTo, fromIdx: historyIdx(), missExit };
+  const origin: ZoomOrigin = {
+    rect,
+    color,
+    icon,
+    to,
+    armSelector,
+    backTo,
+    fromIdx: historyIdx(),
+    missExit,
+  };
   useZoomStore.setState((state) => ({
     origins: [...state.origins, origin],
     session: { id: ++sessionId, kind: "open", rect, color, icon },
   }));
   timers.push(window.setTimeout(() => navigate(to), NAV_MS));
   timers.push(
-    window.setTimeout(() => useZoomStore.setState({ session: null }), OPEN_DISSOLVE_AT + OPEN_DISSOLVE_MS + 10),
+    window.setTimeout(
+      () => useZoomStore.setState({ session: null }),
+      OPEN_DISSOLVE_AT + OPEN_DISSOLVE_MS + 10,
+    ),
   );
 }
 
@@ -148,7 +160,11 @@ export function openSettingsZoom(
  * 返回键：源页先缩小淡出 → 灰块全屏淡入（期间切回目标页、目标页重挂载时实时重测落点）→ 缩回。
  * 按 from（当前路径）弹栈；没有对应记录（直接输 URL / 刷新进来 / 已被弹过）返回 false，调用方自己裸导航。
  */
-export function closeSettingsZoom(navigate: (to: string) => void, from: string, speed?: number): boolean {
+export function closeSettingsZoom(
+  navigate: (to: string) => void,
+  from: string,
+  speed?: number,
+): boolean {
   const { origins } = useZoomStore.getState();
   let index = -1;
   for (let i = origins.length - 1; i >= 0; i--) {
@@ -181,11 +197,14 @@ export function closeSettingsZoom(navigate: (to: string) => void, from: string, 
   // 优先精确回退：按（当前 idx − 本 origin 入栈 idx）退几步，恰好落回源页且不在栈里留
   // 陈旧条目（否则下一次系统返回会把陈旧页翻上来）；idx 拿不到/栈对不上才 push backTo 兜底。
   timers.push(
-    window.setTimeout(() => {
-      const delta = historyIdx() - origin.fromIdx;
-      if (delta >= 1) window.history.go(-delta);
-      else navigate(origin.backTo);
-    }, CLOSE_PRE_MS + CLOSE_RISE_MS - 10),
+    window.setTimeout(
+      () => {
+        const delta = historyIdx() - origin.fromIdx;
+        if (delta >= 1) window.history.go(-delta);
+        else navigate(origin.backTo);
+      },
+      CLOSE_PRE_MS + CLOSE_RISE_MS - 10,
+    ),
   );
   // 兜底：目标页挂载后应立刻 armZoomShrink 重测；万一没走到（选择器落空），用旧坐标强制发射缩回
   timers.push(window.setTimeout(() => armZoomShrink(), CLOSE_PRE_MS + CLOSE_RISE_MS + 120));
@@ -231,7 +250,8 @@ export function armZoomShrink() {
   }
   const missed = !rect;
   // corner 风格（快链）：落空退场提速近半——朝左上角滑走本来就该干脆利落
-  const speed = missed && session.missExit === "corner" ? (session.speed ?? 1) * 0.55 : session.speed;
+  const speed =
+    missed && session.missExit === "corner" ? (session.speed ?? 1) * 0.55 : session.speed;
   useZoomStore.setState({
     session: {
       ...session,
@@ -279,7 +299,12 @@ export function SettingsZoomHost() {
     };
     const start = performance.now();
     let raf = 0;
-    const fullAt = () => ({ left: -2, top: -2, width: window.innerWidth + 4, height: window.innerHeight + 4 });
+    const fullAt = () => ({
+      left: -2,
+      top: -2,
+      width: window.innerWidth + 4,
+      height: window.innerHeight + 4,
+    });
     // 先无条件写一帧起始几何（全屏位）：rise 阶段 framer 内联过位置样式，切到 shrink
     // 后不再管理它们，这里接管起点，杜绝第一帧前的残留位跳变
     {
@@ -326,7 +351,12 @@ export function SettingsZoomHost() {
   if (!mounted || !session || typeof document === "undefined") return null;
 
   const full = { left: -2, top: -2, width: window.innerWidth + 4, height: window.innerHeight + 4 };
-  const box = { left: session.rect.left, top: session.rect.top, width: session.rect.width, height: session.rect.height };
+  const box = {
+    left: session.rect.left,
+    top: session.rect.top,
+    width: session.rect.width,
+    height: session.rect.height,
+  };
   const open = session.kind === "open";
   const Icon = session.icon;
 
@@ -373,7 +403,11 @@ export function SettingsZoomHost() {
               ? {
                   // K1 灰块淡入（K0 子页缩走由页面侧负责），位置钉死全屏等重测
                   default: { duration: 0 },
-                  opacity: { duration: CLOSE_RISE_MS / 1000, ease: "easeOut", delay: CLOSE_PRE_MS / 1000 },
+                  opacity: {
+                    duration: CLOSE_RISE_MS / 1000,
+                    ease: "easeOut",
+                    delay: CLOSE_PRE_MS / 1000,
+                  },
                 }
               : { opacity: { duration: 0 } }
         }

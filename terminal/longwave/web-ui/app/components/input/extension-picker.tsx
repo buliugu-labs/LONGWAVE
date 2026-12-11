@@ -14,12 +14,7 @@ import api from "~/services/api";
 import type { ConversationDto, LorebookProfile, ModeInjectionProfile, QuickMessage } from "~/types";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "~/components/ui/popover";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 
 import { PickerErrorAlert } from "./picker-error-alert";
 
@@ -86,7 +81,12 @@ export function ExtensionPickerButton({
   const [activeTab, setActiveTab] = React.useState<ActiveTab>("quickmessages");
 
   const canUse = Boolean(settings && currentAssistant && !disabled);
-  const { open: internalOpen, setOpen: setInternalOpen, error, setError } = usePickerPopover(canUse);
+  const {
+    open: internalOpen,
+    setOpen: setInternalOpen,
+    error,
+    setError,
+  } = usePickerPopover(canUse);
 
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : internalOpen;
@@ -363,7 +363,14 @@ export function ExtensionPickerButton({
           tabIndex={hideTrigger ? -1 : undefined}
           style={
             hideTrigger
-              ? { width: 0, height: 0, padding: 0, borderWidth: 0, overflow: "hidden", pointerEvents: "none" }
+              ? {
+                  width: 0,
+                  height: 0,
+                  padding: 0,
+                  borderWidth: 0,
+                  overflow: "hidden",
+                  pointerEvents: "none",
+                }
               : undefined
           }
           className={cn(
@@ -389,9 +396,7 @@ export function ExtensionPickerButton({
         side="top"
         align="end"
         sideOffset={8}
-        onFocusOutside={
-          hideTrigger ? (event) => event.preventDefault() : undefined
-        }
+        onFocusOutside={hideTrigger ? (event) => event.preventDefault() : undefined}
         className="w-[min(92vw,20rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto space-y-3 p-4"
       >
         <PopoverTitle className="text-sm">{t("injection.title")}</PopoverTitle>
@@ -500,12 +505,11 @@ export function ExtensionPickerButton({
                 <div className="space-y-2">
                   {modeInjections.map((item) => {
                     const checked = selectedModeInjectionIds.includes(item.id);
-                    const switching =
-                      conversation
-                        ? updateConversationInjectionsMutation.isPending &&
-                          updateConversationInjectionsMutation.variables?.key === `mode:${item.id}`
-                        : updateAssistantExtensionsMutation.isPending &&
-                          updateAssistantExtensionsMutation.variables?.key === `mode:${item.id}`;
+                    const switching = conversation
+                      ? updateConversationInjectionsMutation.isPending &&
+                        updateConversationInjectionsMutation.variables?.key === `mode:${item.id}`
+                      : updateAssistantExtensionsMutation.isPending &&
+                        updateAssistantExtensionsMutation.variables?.key === `mode:${item.id}`;
 
                     return (
                       <label
@@ -549,13 +553,11 @@ export function ExtensionPickerButton({
               <div className="space-y-2">
                 {lorebooks.map((item) => {
                   const checked = selectedLorebookIds.includes(item.id);
-                  const switching =
-                    conversation
-                      ? updateConversationInjectionsMutation.isPending &&
-                        updateConversationInjectionsMutation.variables?.key ===
-                          `lorebook:${item.id}`
-                      : updateAssistantExtensionsMutation.isPending &&
-                        updateAssistantExtensionsMutation.variables?.key === `lorebook:${item.id}`;
+                  const switching = conversation
+                    ? updateConversationInjectionsMutation.isPending &&
+                      updateConversationInjectionsMutation.variables?.key === `lorebook:${item.id}`
+                    : updateAssistantExtensionsMutation.isPending &&
+                      updateAssistantExtensionsMutation.variables?.key === `lorebook:${item.id}`;
 
                   return (
                     <label

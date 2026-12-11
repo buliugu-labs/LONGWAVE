@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingGroup } from "~/components/assistant-settings/shell";
+import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -34,6 +35,11 @@ export function AssistantMemorySection({ editor }: { editor: AssistantEditorApi 
   const { t } = useTranslation();
   const assistant = editor.assistant;
   const [tab, setTab] = React.useState<MemoryTabId>("files");
+  const swipe = useSwipeTabs({
+    count: 2,
+    active: tab === "files" ? 0 : 1,
+    onSwipe: (next) => setTab(next === 0 ? "files" : "settings"),
+  });
 
   if (!assistant) return null;
   const update = (fields: Partial<AssistantProfile>) => editor.patchAndSave(fields);
@@ -41,16 +47,14 @@ export function AssistantMemorySection({ editor }: { editor: AssistantEditorApi 
 
   return (
     <>
-      <div className="flex gap-8">
+      <div className="flex gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(["files", "settings"] as MemoryTabId[]).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "relative px-3 py-2 text-sm transition-colors " +
-              (tab === tabId
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground")
+              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
+              (tab === tabId ? "text-foreground" : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
@@ -66,16 +70,14 @@ export function AssistantMemorySection({ editor }: { editor: AssistantEditorApi 
         ))}
       </div>
 
-      {tab === "files" && (
+      <SwipeTrack swipe={swipe}>
         <MemoryFilesTab
           assistantId={assistant.id}
           enableMemory={enableMemory}
           onOpenSettings={() => setTab("settings")}
         />
-      )}
 
-      {tab === "settings" && (
-        <>
+        <div className="space-y-6">
           <SettingGroup>
             <SwitchRow
               label={t("assistant_page.memory")}
@@ -120,8 +122,8 @@ export function AssistantMemorySection({ editor }: { editor: AssistantEditorApi 
               />
             )}
           </SettingGroup>
-        </>
-      )}
+        </div>
+      </SwipeTrack>
     </>
   );
 }
@@ -138,8 +140,7 @@ function orderOf<T>(list: T[], item: T): number {
 function groupByDirectory(files: MemoryFileSummaryDto[]): [string, MemoryFileSummaryDto[]][] {
   const sorted = [...files].sort(
     (a, b) =>
-      orderOf(PINNED_PATHS, a.path) - orderOf(PINNED_PATHS, b.path) ||
-      a.path.localeCompare(b.path),
+      orderOf(PINNED_PATHS, a.path) - orderOf(PINNED_PATHS, b.path) || a.path.localeCompare(b.path),
   );
   const groups = new Map<string, MemoryFileSummaryDto[]>();
   for (const file of sorted) {
@@ -484,7 +485,10 @@ function MemoryFilesTab({
       </Dialog>
 
       {/* 删除确认 */}
-      <Dialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
+      <Dialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("assistant_page.memory_delete_title")}</DialogTitle>
@@ -496,7 +500,10 @@ function MemoryFilesTab({
             <Button variant="secondary" onClick={() => setPendingDelete(null)}>
               {t("settings_page.cancel")}
             </Button>
-            <Button variant="destructive" onClick={() => pendingDelete && void onDelete(pendingDelete)}>
+            <Button
+              variant="destructive"
+              onClick={() => pendingDelete && void onDelete(pendingDelete)}
+            >
               {t("assistant_page.delete")}
             </Button>
           </DialogFooter>

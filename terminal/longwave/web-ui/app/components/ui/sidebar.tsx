@@ -443,6 +443,12 @@ function Sidebar({
   // 手机抽屉跟手拖拽挂的两个元素：面板 + 遮罩（常挂载，callback ref 挂载即拿到）
   const [mobilePanel, setMobilePanel] = React.useState<HTMLDivElement | null>(null)
   const [mobileOverlay, setMobileOverlay] = React.useState<HTMLDivElement | null>(null)
+  // 遮罩关闭判据：Radix 模态弹层（菜单/对话框）pointerdown 即打开并把 body 置
+  // pointer-events:none，面板无显式 pe 声明会继承 none 而不可命中，遮罩却带显式
+  // pointer-events-auto 类（显式声明压过继承）——于是"点面板内按钮"的合成 click
+  // 穿透面板落到遮罩上，误触 setOpenMobile(false)（手机端点底部工具钮抽屉缩回的根因）。
+  // 只有手势真正始于遮罩（pointerdown 落在遮罩）才允许 click 关闭。
+  const overlayPressedAt = React.useRef(0)
   useMobileDrawerDrag(mobilePanel, mobileOverlay)
   // 推挤式（平板）跟手拖拽挂的两个联动元素：侧栏容器 + 占位条
   const [desktopPanel, setDesktopPanel] = React.useState<HTMLDivElement | null>(null)
@@ -472,7 +478,15 @@ function Sidebar({
           ref={setMobileOverlay}
           data-slot="sidebar-mobile-overlay"
           aria-hidden="true"
-          onClick={() => setOpenMobile(false)}
+          onPointerDown={() => {
+            overlayPressedAt.current = performance.now()
+          }}
+          onClick={() => {
+            // 见 overlayPressedAt 注释：穿透 click 不算数
+            if (performance.now() - overlayPressedAt.current < 700) {
+              setOpenMobile(false)
+            }
+          }}
           className={cn(
             "fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 ease-linear",
             openMobile

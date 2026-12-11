@@ -16,8 +16,7 @@ export function SettingsThemeSync() {
   const settings = useSettingsStore((state) => state.settings);
 
   React.useEffect(() => {
-    const existing =
-      (document.getElementById(STYLE_ID) as HTMLStyleElement | null) ?? undefined;
+    const existing = (document.getElementById(STYLE_ID) as HTMLStyleElement | null) ?? undefined;
 
     if (!settings) return;
     const themeId = settings.themeId;

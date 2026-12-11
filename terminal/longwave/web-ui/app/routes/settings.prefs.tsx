@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
+import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { NumberFieldRow, SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { useSettingsStore } from "~/stores";
@@ -13,10 +14,17 @@ import { motion } from "motion/react";
 
 type PrefsTabId = "general" | "ui" | "network";
 
+const TABS: PrefsTabId[] = ["general", "ui", "network"];
+
 export default function SettingsPrefsPage() {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
   const [tab, setTab] = React.useState<PrefsTabId>("general");
+  const swipe = useSwipeTabs({
+    count: TABS.length,
+    active: TABS.indexOf(tab),
+    onSwipe: (next) => setTab(TABS[next]),
+  });
 
   if (!settings) return null;
 
@@ -42,16 +50,14 @@ export default function SettingsPrefsPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_prefs")}>
-      <div className="flex gap-8">
+      <div className="flex gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(["general", "ui", "network"] as PrefsTabId[]).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "relative px-3 py-2 text-sm transition-colors " +
-              (tab === tabId
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground")
+              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
+              (tab === tabId ? "text-foreground" : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
@@ -67,7 +73,7 @@ export default function SettingsPrefsPage() {
         ))}
       </div>
 
-      {tab === "general" && (
+      <SwipeTrack swipe={swipe}>
         <div className="space-y-1">
           <SwitchRow
             label={t("settings_page.send_on_enter")}
@@ -102,9 +108,7 @@ export default function SettingsPrefsPage() {
             <select
               className="lw-select shrink-0"
               value={settings.desktopCloseBehavior ?? "ASK"}
-              onChange={(event) =>
-                void patch({ desktopCloseBehavior: event.target.value })
-              }
+              onChange={(event) => void patch({ desktopCloseBehavior: event.target.value })}
             >
               <option value="ASK">{t("settings_page.desktop_close_behavior_ask")}</option>
               <option value="QUIT">{t("settings_page.desktop_close_behavior_quit")}</option>
@@ -112,14 +116,12 @@ export default function SettingsPrefsPage() {
             </select>
           </div>
         </div>
-      )}
 
-      {tab === "ui" && (
-        <UiSection settings={settings} patchDisplay={patchDisplay} />
-      )}
+        <div className="space-y-4">
+          <UiSection settings={settings} patchDisplay={patchDisplay} />
+        </div>
 
-      {tab === "network" && (
-        <>
+        <div className="space-y-4">
           <div className="space-y-1">
             <NetworkTextField
               label="User-Agent"
@@ -129,9 +131,7 @@ export default function SettingsPrefsPage() {
             <NetworkTextField
               label={t("settings_page.proxy_url")}
               value={network.proxyUrl}
-              onSave={(value) =>
-                void patch({ networkSetting: { ...network, proxyUrl: value } })
-              }
+              onSave={(value) => void patch({ networkSetting: { ...network, proxyUrl: value } })}
             />
             <NetworkTextField
               label={t("settings_page.proxy_username")}
@@ -159,8 +159,8 @@ export default function SettingsPrefsPage() {
               }
             />
           </div>
-        </>
-      )}
+        </div>
+      </SwipeTrack>
     </SettingsPageShell>
   );
 }

@@ -13,12 +13,7 @@ import { cn } from "~/lib/utils";
 import api from "~/services/api";
 import type { ConversationDto, McpToolOption } from "~/types";
 import { Button } from "~/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "~/components/ui/popover";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Switch } from "~/components/ui/switch";
 
 import { PickerErrorAlert } from "./picker-error-alert";
@@ -59,7 +54,12 @@ export function McpPickerButton({
   const { settings, currentAssistant } = useCurrentAssistant();
 
   const canUse = Boolean(settings && currentAssistant && !disabled);
-  const { open: internalOpen, setOpen: setInternalOpen, error, setError } = usePickerPopover(canUse);
+  const {
+    open: internalOpen,
+    setOpen: setInternalOpen,
+    error,
+    setError,
+  } = usePickerPopover(canUse);
 
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : internalOpen;
@@ -178,7 +178,14 @@ export function McpPickerButton({
           tabIndex={hideTrigger ? -1 : undefined}
           style={
             hideTrigger
-              ? { width: 0, height: 0, padding: 0, borderWidth: 0, overflow: "hidden", pointerEvents: "none" }
+              ? {
+                  width: 0,
+                  height: 0,
+                  padding: 0,
+                  borderWidth: 0,
+                  overflow: "hidden",
+                  pointerEvents: "none",
+                }
               : undefined
           }
           className={cn(

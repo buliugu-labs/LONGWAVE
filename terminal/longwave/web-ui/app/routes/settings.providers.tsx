@@ -11,6 +11,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
 import { patchErrorMessage } from "~/lib/settings-patch";
+import { confirmDialog } from "~/components/dialog-service";
 import api from "~/services/api";
 import { useSettingsStore } from "~/stores";
 import type { ProviderProfile } from "~/types";
@@ -52,7 +53,12 @@ export default function SettingsProvidersPage() {
   };
 
   const handleDelete = async (provider: ProviderProfile) => {
-    if (!window.confirm(t("settings_page.delete_provider_confirm", { name: provider.name }))) {
+    if (
+      !(await confirmDialog({
+        title: t("settings_page.delete_provider_confirm", { name: provider.name }),
+        destructive: true,
+      }))
+    ) {
       return;
     }
     try {
@@ -89,29 +95,38 @@ export default function SettingsProvidersPage() {
                     {t("settings_page.disabled")}
                   </Badge>
                 )}
+                {provider.lwStation && (
+                  <Badge variant="secondary" className="shrink-0">
+                    {t("settings_page.station_mirror")}
+                  </Badge>
+                )}
               </div>
               <div className="mt-0.5 truncate text-xs text-muted-foreground">
                 {String(provider.baseUrl ?? "")} · {provider.models?.length ?? 0}{" "}
                 {t("settings_page.models_count")}
               </div>
             </div>
-            <Switch
-              checked={provider.enabled}
-              onCheckedChange={(checked) => void handleToggle(provider, checked)}
-              onClick={(event) => event.stopPropagation()}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-destructive"
-              onClick={(event) => {
-                event.stopPropagation();
-                void handleDelete(provider);
-              }}
-              aria-label={t("settings_page.delete")}
-            >
-              <Trash2 className="size-4" />
-            </Button>
+            {!provider.lwStation && (
+              <Switch
+                checked={provider.enabled}
+                onCheckedChange={(checked) => void handleToggle(provider, checked)}
+                onClick={(event) => event.stopPropagation()}
+              />
+            )}
+            {!provider.lwStation && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-destructive"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void handleDelete(provider);
+                }}
+                aria-label={t("settings_page.delete")}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            )}
           </div>
         ))}
       </div>
@@ -152,7 +167,9 @@ function AddProviderDialog({
 
   return (
     <div
-      className={open ? "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" : "hidden"}
+      className={
+        open ? "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" : "hidden"
+      }
       onClick={() => onOpenChange(false)}
     >
       {open && (
@@ -160,7 +177,9 @@ function AddProviderDialog({
           className="w-full max-w-md rounded-2xl border border-border bg-background p-4 shadow-xl"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="mb-3 text-base font-medium">{t("settings_page.select_provider_type")}</div>
+          <div className="mb-3 text-base font-medium">
+            {t("settings_page.select_provider_type")}
+          </div>
           <div className="space-y-2">
             {PROVIDER_TEMPLATES.map((template) => (
               <button

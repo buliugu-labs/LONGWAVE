@@ -1,11 +1,19 @@
 // 由 scripts/gen-theme-presets.mjs 从安卓端 PresetThemes 自动生成, 勿手改
 export type ThemeVars = Record<string, string>;
 
-export const PRESET_THEME_IDS = ["sakura","ocean","spring","autumn","black","minimal","claude"] as const;
+export const PRESET_THEME_IDS = [
+  "sakura",
+  "ocean",
+  "spring",
+  "autumn",
+  "black",
+  "minimal",
+  "claude",
+] as const;
 
 export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }> = {
-  "sakura": {
-    "light": {
+  sakura: {
+    light: {
       "--primary": "#8E4955",
       "--ring": "#8E4955",
       "--sidebar-primary": "#8E4955",
@@ -31,9 +39,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#FFF0F1",
       "--sidebar": "#FFF0F1",
       "--popover": "#F6E4E5",
-      "--sidebar-accent": "#F6E4E5"
+      "--sidebar-accent": "#F6E4E5",
     },
-    "dark": {
+    dark: {
       "--primary": "#FFB2BC",
       "--ring": "#FFB2BC",
       "--sidebar-primary": "#FFB2BC",
@@ -59,11 +67,11 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#22191A",
       "--sidebar": "#22191A",
       "--popover": "#312828",
-      "--sidebar-accent": "#312828"
-    }
+      "--sidebar-accent": "#312828",
+    },
   },
-  "ocean": {
-    "light": {
+  ocean: {
+    light: {
       "--primary": "#116682",
       "--ring": "#116682",
       "--sidebar-primary": "#116682",
@@ -89,9 +97,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#F0F4F8",
       "--sidebar": "#F0F4F8",
       "--popover": "#E4E9EC",
-      "--sidebar-accent": "#E4E9EC"
+      "--sidebar-accent": "#E4E9EC",
     },
-    "dark": {
+    dark: {
       "--primary": "#8BD0EF",
       "--ring": "#8BD0EF",
       "--sidebar-primary": "#8BD0EF",
@@ -117,11 +125,11 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#171C1F",
       "--sidebar": "#171C1F",
       "--popover": "#262B2D",
-      "--sidebar-accent": "#262B2D"
-    }
+      "--sidebar-accent": "#262B2D",
+    },
   },
-  "spring": {
-    "light": {
+  spring: {
+    light: {
       "--primary": "#4C662B",
       "--ring": "#4C662B",
       "--sidebar-primary": "#4C662B",
@@ -147,9 +155,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#F3F4E9",
       "--sidebar": "#F3F4E9",
       "--popover": "#E8E9DE",
-      "--sidebar-accent": "#E8E9DE"
+      "--sidebar-accent": "#E8E9DE",
     },
-    "dark": {
+    dark: {
       "--primary": "#B1D18A",
       "--ring": "#B1D18A",
       "--sidebar-primary": "#B1D18A",
@@ -175,11 +183,11 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#1A1C16",
       "--sidebar": "#1A1C16",
       "--popover": "#282B24",
-      "--sidebar-accent": "#282B24"
-    }
+      "--sidebar-accent": "#282B24",
+    },
   },
-  "autumn": {
-    "light": {
+  autumn: {
+    light: {
       "--primary": "#735C0C",
       "--ring": "#735C0C",
       "--sidebar-primary": "#735C0C",
@@ -205,9 +213,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#FBF3E5",
       "--sidebar": "#FBF3E5",
       "--popover": "#F0E7D9",
-      "--sidebar-accent": "#F0E7D9"
+      "--sidebar-accent": "#F0E7D9",
     },
-    "dark": {
+    dark: {
       "--primary": "#E3C46D",
       "--ring": "#E3C46D",
       "--sidebar-primary": "#E3C46D",
@@ -233,11 +241,11 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#1F1B13",
       "--sidebar": "#1F1B13",
       "--popover": "#2D2A21",
-      "--sidebar-accent": "#2D2A21"
-    }
+      "--sidebar-accent": "#2D2A21",
+    },
   },
-  "black": {
-    "light": {
+  black: {
+    light: {
       "--primary": "#606060",
       "--ring": "#606060",
       "--sidebar-primary": "#606060",
@@ -263,9 +271,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#F8F8F8",
       "--sidebar": "#F8F8F8",
       "--popover": "#EBEBEB",
-      "--sidebar-accent": "#EBEBEB"
+      "--sidebar-accent": "#EBEBEB",
     },
-    "dark": {
+    dark: {
       "--primary": "#EBEBEB",
       "--ring": "#EBEBEB",
       "--sidebar-primary": "#EBEBEB",
@@ -291,11 +299,11 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#252525",
       "--sidebar": "#252525",
       "--popover": "#343434",
-      "--sidebar-accent": "#343434"
-    }
+      "--sidebar-accent": "#343434",
+    },
   },
-  "minimal": {
-    "light": {
+  minimal: {
+    light: {
       "--primary": "#2563EB",
       "--ring": "#2563EB",
       "--sidebar-primary": "#2563EB",
@@ -321,9 +329,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#FAFAFB",
       "--sidebar": "#FAFAFB",
       "--popover": "#F1F2F4",
-      "--sidebar-accent": "#F1F2F4"
+      "--sidebar-accent": "#F1F2F4",
     },
-    "dark": {
+    dark: {
       "--primary": "#8CB0FF",
       "--ring": "#8CB0FF",
       "--sidebar-primary": "#8CB0FF",
@@ -349,11 +357,11 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#151619",
       "--sidebar": "#151619",
       "--popover": "#222327",
-      "--sidebar-accent": "#222327"
-    }
+      "--sidebar-accent": "#222327",
+    },
   },
-  "claude": {
-    "light": {
+  claude: {
+    light: {
       "--primary": "#C96442",
       "--ring": "#C96442",
       "--sidebar-primary": "#C96442",
@@ -379,9 +387,9 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#F7F5EF",
       "--sidebar": "#F7F5EF",
       "--popover": "#EDEAE0",
-      "--sidebar-accent": "#EDEAE0"
+      "--sidebar-accent": "#EDEAE0",
     },
-    "dark": {
+    dark: {
       "--primary": "#E4906E",
       "--ring": "#E4906E",
       "--sidebar-primary": "#E4906E",
@@ -407,7 +415,7 @@ export const PRESET_THEMES: Record<string, { light: ThemeVars; dark: ThemeVars }
       "--card": "#262624",
       "--sidebar": "#262624",
       "--popover": "#343230",
-      "--sidebar-accent": "#343230"
-    }
-  }
+      "--sidebar-accent": "#343230",
+    },
+  },
 };

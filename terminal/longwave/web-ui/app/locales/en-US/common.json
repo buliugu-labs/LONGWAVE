@@ -142,6 +142,8 @@
     "api_key_placeholder": "Leave empty if not required",
     "models": "Models",
     "models_count": "models",
+    "station_mirror": "Station mirror",
+    "station_readonly": "Managed by the Longwave Station; the terminal mirrors it read-only. Edit it on the station.",
     "load_models": "Load Models",
     "models_loaded": "Loaded {{count}} models",
     "load_models_failed": "Failed to load models",
@@ -488,5 +490,10 @@
     "unlock": "Unlock",
     "unlocking": "Unlocking...",
     "unlock_failed": "Failed to unlock Web API access."
+  },
+  "app_dialog": {
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "default_title": "Confirm"
   }
 }

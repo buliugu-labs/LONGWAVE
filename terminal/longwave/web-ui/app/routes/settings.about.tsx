@@ -51,7 +51,10 @@ export default function SettingsAboutPage() {
       <div className="flex flex-col items-center gap-3 py-8">
         {/* 品牌锁：与首页侧栏顶部同款——渐变发丝线 + 波纹标 + LONGWAVE 字标 */}
         <div className="inline-flex flex-col items-stretch">
-          <div className="h-[2px] self-stretch rounded-t-[3px]" style={{ background: BRAND_GRADIENT }} />
+          <div
+            className="h-[2px] self-stretch rounded-t-[3px]"
+            style={{ background: BRAND_GRADIENT }}
+          />
           <div className="flex items-center gap-4 px-2.5 pt-2 pb-3">
             <Logo className="size-10 shrink-0 text-black dark:text-white" />
             <span className="longwave-wordmark shrink-0">LONGWAVE</span>

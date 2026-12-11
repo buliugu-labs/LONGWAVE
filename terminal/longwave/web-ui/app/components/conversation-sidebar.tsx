@@ -31,6 +31,7 @@ import { useNavigate } from "react-router";
 import { useIsMobile } from "~/hooks/use-mobile";
 
 import { InfiniteScrollArea } from "~/components/extended/infinite-scroll-area";
+import { confirmDialog, promptDialog } from "~/components/dialog-service";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { openSettingsZoom, ZOOM_BLOCK_COLOR } from "~/lib/settings-zoom";
@@ -385,11 +386,14 @@ const ConversationListRow = React.memo(
                 {onUpdateTitle && (
                   <DropdownMenuItem
                     disabled={pendingAction !== null}
-                    onSelect={(event) => {
+                    onSelect={async (event) => {
                       event.preventDefault();
-                      const nextTitle = window
-                        .prompt(t("conversation_sidebar.edit_title_prompt"), conversation.title)
-                        ?.trim();
+                      const nextTitle = (
+                        await promptDialog({
+                          title: t("conversation_sidebar.edit_title_prompt"),
+                          defaultValue: conversation.title,
+                        })
+                      )?.trim();
                       if (nextTitle == null) {
                         return;
                       }
@@ -522,9 +526,14 @@ const ConversationListRow = React.memo(
                     <DropdownMenuItem
                       variant="destructive"
                       disabled={pendingAction !== null}
-                      onSelect={(event) => {
+                      onSelect={async (event) => {
                         event.preventDefault();
-                        if (!window.confirm(t("conversation_sidebar.delete_confirm"))) {
+                        if (
+                          !(await confirmDialog({
+                            title: t("conversation_sidebar.delete_confirm"),
+                            destructive: true,
+                          }))
+                        ) {
                           return;
                         }
                         void runAction(
@@ -648,9 +657,11 @@ function FolderBar({
 }: FolderBarProps) {
   const { t } = useTranslation();
 
-  const handleCreate = React.useCallback(() => {
+  const handleCreate = React.useCallback(async () => {
     if (!onCreate) return;
-    const name = window.prompt(t("conversation_sidebar.folder_name_prompt"))?.trim();
+    const name = (
+      await promptDialog({ title: t("conversation_sidebar.folder_name_prompt") })
+    )?.trim();
     if (!name) return;
     void onCreate(name).catch((folderError) => {
       console.error("Create folder failed", folderError);
@@ -659,11 +670,14 @@ function FolderBar({
   }, [onCreate, t]);
 
   const handleRename = React.useCallback(
-    (folder: FolderDto) => {
+    async (folder: FolderDto) => {
       if (!onRename) return;
-      const name = window
-        .prompt(t("conversation_sidebar.folder_rename_prompt"), folder.name)
-        ?.trim();
+      const name = (
+        await promptDialog({
+          title: t("conversation_sidebar.folder_rename_prompt"),
+          defaultValue: folder.name,
+        })
+      )?.trim();
       if (!name || name === folder.name) return;
       void onRename(folder.id, name).catch((folderError) => {
         console.error("Rename folder failed", folderError);
@@ -674,10 +688,13 @@ function FolderBar({
   );
 
   const handleDelete = React.useCallback(
-    (folder: FolderDto) => {
+    async (folder: FolderDto) => {
       if (!onDelete) return;
       if (
-        !window.confirm(t("conversation_sidebar.folder_delete_confirm", { folder: folder.name }))
+        !(await confirmDialog({
+          title: t("conversation_sidebar.folder_delete_confirm", { folder: folder.name }),
+          destructive: true,
+        }))
       ) {
         return;
       }
@@ -965,11 +982,7 @@ export const ConversationSidebar = React.memo(
     }, [conversations.length]);
 
     return (
-      <Sidebar
-        collapsible="offcanvas"
-        variant="floating"
-        className="longwave-sidebar-panel"
-      >
+      <Sidebar collapsible="offcanvas" variant="floating" className="longwave-sidebar-panel">
         <SidebarHeader>
           {/* 品牌彩条：2px 高，宽度跟随面板（负外扩 6.5px×2 抵消内缩，露出 3px 圆弧），三色横向渐变。
               不能写死 315px——手机抽屉面板更窄时会溢出到遮罩上 */}
@@ -1176,7 +1189,13 @@ export const ConversationSidebar = React.memo(
                     openSettingsZoom(
                       { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
                       ZOOM_BLOCK_COLOR,
-                      () => <UIAvatar name={heroName} avatar={heroAvatar} className="size-4 rounded-full" />,
+                      () => (
+                        <UIAvatar
+                          name={heroName}
+                          avatar={heroAvatar}
+                          className="size-4 rounded-full"
+                        />
+                      ),
                       `/settings/assistants/${currentAssistant.id}`,
                       navigate,
                       "/",

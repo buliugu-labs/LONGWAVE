@@ -121,7 +121,9 @@ export default function SettingsThemePage() {
                 type="button"
                 className={
                   "relative rounded-xl border p-3 text-left transition-colors " +
-                  (selected ? "border-primary ring-2 ring-ring/40" : "border-border hover:bg-accent/50")
+                  (selected
+                    ? "border-primary ring-2 ring-ring/40"
+                    : "border-border hover:bg-accent/50")
                 }
                 onClick={() => void patch({ themeId: id })}
               >
@@ -140,9 +142,7 @@ export default function SettingsThemePage() {
                   />
                 </div>
                 <div className="mt-2 text-sm">{t(`settings_page.theme_${id}`)}</div>
-                {selected && (
-                  <Check className="absolute right-2 top-2 size-4 text-primary" />
-                )}
+                {selected && <Check className="absolute right-2 top-2 size-4 text-primary" />}
               </button>
             );
           })}
@@ -182,14 +182,20 @@ export default function SettingsThemePage() {
                     />
                     <span
                       className="size-6 rounded-full border border-black/10"
-                      style={{ background: argbToHex(custom.secondaryColorArgb ?? undefined, "#9B8DAA") }}
+                      style={{
+                        background: argbToHex(custom.secondaryColorArgb ?? undefined, "#9B8DAA"),
+                      }}
                     />
                     <span
                       className="size-6 rounded-full border border-black/10"
-                      style={{ background: argbToHex(custom.tertiaryColorArgb ?? undefined, "#BFA46E") }}
+                      style={{
+                        background: argbToHex(custom.tertiaryColorArgb ?? undefined, "#BFA46E"),
+                      }}
                     />
                   </div>
-                  <div className="mt-2 truncate text-sm">{custom.name || custom.id.slice(0, 6)}</div>
+                  <div className="mt-2 truncate text-sm">
+                    {custom.name || custom.id.slice(0, 6)}
+                  </div>
                 </button>
                 <div className="absolute right-1 top-1 flex">
                   <Button
@@ -254,8 +260,16 @@ function CustomThemeDialog({
 
   const colorRows: Array<{ key: keyof CustomTheme; label: string; fallback: string }> = [
     { key: "primaryColorArgb", label: t("settings_page.theme_primary_color"), fallback: "#6750A4" },
-    { key: "secondaryColorArgb", label: t("settings_page.theme_secondary_color"), fallback: "#9B8DAA" },
-    { key: "tertiaryColorArgb", label: t("settings_page.theme_tertiary_color"), fallback: "#BFA46E" },
+    {
+      key: "secondaryColorArgb",
+      label: t("settings_page.theme_secondary_color"),
+      fallback: "#9B8DAA",
+    },
+    {
+      key: "tertiaryColorArgb",
+      label: t("settings_page.theme_tertiary_color"),
+      fallback: "#BFA46E",
+    },
   ];
 
   return (
@@ -266,7 +280,9 @@ function CustomThemeDialog({
         </DialogHeader>
         <div className="space-y-3">
           <label className="block">
-            <span className="mb-1 block text-sm text-muted-foreground">{t("settings_page.name")}</span>
+            <span className="mb-1 block text-sm text-muted-foreground">
+              {t("settings_page.name")}
+            </span>
             <Input
               defaultValue={draft.name}
               onBlur={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}

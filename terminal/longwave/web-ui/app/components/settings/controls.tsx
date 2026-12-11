@@ -79,7 +79,9 @@ export function SettingsModelSelect({
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {allowClear && <SelectItem value="__none__">{clearLabel ?? t("settings_page.not_set")}</SelectItem>}
+          {allowClear && (
+            <SelectItem value="__none__">{clearLabel ?? t("settings_page.not_set")}</SelectItem>
+          )}
           {models.map((model) => (
             <SelectItem key={model.id} value={model.id}>
               {model.label} ({model.providerName})

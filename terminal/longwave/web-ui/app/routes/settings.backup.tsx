@@ -5,9 +5,11 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
+import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { Button } from "~/components/ui/button";
 import { SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
+import { confirmDialog } from "~/components/dialog-service";
 import api from "~/services/api";
 import { useSettingsStore } from "~/stores";
 import type { BackupItemConfig } from "~/types";
@@ -28,11 +30,16 @@ export default function SettingsBackupPage() {
   const tabs: BackupTabId[] = terminalMode
     ? ["webdav", "local", "reminder"]
     : ["local", "reminder"];
-  const [tab, setTab] = React.useState<BackupTabId>("local");
+  // 默认落在第一个栏目：终端模式下 = LONGWAVE SYNC（webdav），否则 = 本地
+  const [tab, setTab] = React.useState<BackupTabId | null>(null);
+  const activeTab: BackupTabId = tab && tabs.includes(tab) ? tab : tabs[0];
+  const swipe = useSwipeTabs({
+    count: tabs.length,
+    active: tabs.indexOf(activeTab),
+    onSwipe: (next) => setTab(tabs[next]),
+  });
 
   if (!settings) return null;
-
-  const activeTab: BackupTabId = tabs.includes(tab) ? tab : tabs[0];
 
   const patch = async (fields: Record<string, unknown>) => {
     try {
@@ -44,13 +51,13 @@ export default function SettingsBackupPage() {
 
   return (
     <SettingsPageShell title={t("settings_page.entry_backup")}>
-      <div className="flex gap-8">
+      <div className="flex gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "relative px-3 py-2 text-sm transition-colors " +
+              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
               (activeTab === tabId
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground")
@@ -69,61 +76,68 @@ export default function SettingsBackupPage() {
         ))}
       </div>
 
-      {activeTab === "local" && <LocalBackupCard />}
-
-      {activeTab === "webdav" && (
-        <LongwaveSyncPanel
-          config={settings.webDavConfig ?? {}}
-          stationBaseUrl={
-            ((settings.stationConfig as { baseUrl?: string } | undefined)?.baseUrl ?? "").trim()
+      <SwipeTrack swipe={swipe}>
+        {tabs.map((tabId) => {
+          if (tabId === "webdav") {
+            return (
+              <LongwaveSyncPanel
+                config={settings.webDavConfig ?? {}}
+                stationBaseUrl={(
+                  (settings.stationConfig as { baseUrl?: string } | undefined)?.baseUrl ?? ""
+                ).trim()}
+                onPatch={(fields) =>
+                  void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })
+                }
+              />
+            );
           }
-          onPatch={(fields) =>
-            void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })
-          }
-        />
-      )}
-
-      {activeTab === "reminder" && (
-        <div className="space-y-1">
-          <SwitchRow
-            label={t("settings_page.backup_reminder_enabled")}
-            description={t("settings_page.backup_reminder_enabled_desc")}
-            checked={Boolean(settings.backupReminderConfig?.enabled)}
-            onCheckedChange={(checked) =>
-              void patch({
-                backupReminderConfig: { ...(settings.backupReminderConfig ?? {}), enabled: checked },
-              })
-            }
-          />
-          <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-sm">{t("settings_page.backup_reminder_interval")}</span>
-            <select
-              className="lw-select"
-              value={String(settings.backupReminderConfig?.intervalDays ?? 7)}
-              onChange={(event) =>
-                void patch({
-                  backupReminderConfig: {
-                    ...(settings.backupReminderConfig ?? {}),
-                    intervalDays: Number(event.target.value),
-                  },
-                })
-              }
-            >
-              {INTERVAL_OPTIONS.map((days) => (
-                <option key={days} value={days}>
-                  {t("settings_page.backup_days", { count: days })}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="px-4 py-3 text-sm text-muted-foreground">
-            {t("settings_page.backup_last_time")}:{" "}
-            {settings.backupReminderConfig?.lastBackupTime
-              ? new Date(settings.backupReminderConfig.lastBackupTime).toLocaleString()
-              : t("settings_page.backup_never")}
-          </div>
-        </div>
-      )}
+          if (tabId === "local") return <LocalBackupCard />;
+          return (
+            <div className="space-y-1">
+              <SwitchRow
+                label={t("settings_page.backup_reminder_enabled")}
+                description={t("settings_page.backup_reminder_enabled_desc")}
+                checked={Boolean(settings.backupReminderConfig?.enabled)}
+                onCheckedChange={(checked) =>
+                  void patch({
+                    backupReminderConfig: {
+                      ...(settings.backupReminderConfig ?? {}),
+                      enabled: checked,
+                    },
+                  })
+                }
+              />
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-sm">{t("settings_page.backup_reminder_interval")}</span>
+                <select
+                  className="lw-select"
+                  value={String(settings.backupReminderConfig?.intervalDays ?? 7)}
+                  onChange={(event) =>
+                    void patch({
+                      backupReminderConfig: {
+                        ...(settings.backupReminderConfig ?? {}),
+                        intervalDays: Number(event.target.value),
+                      },
+                    })
+                  }
+                >
+                  {INTERVAL_OPTIONS.map((days) => (
+                    <option key={days} value={days}>
+                      {t("settings_page.backup_days", { count: days })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="px-4 py-3 text-sm text-muted-foreground">
+                {t("settings_page.backup_last_time")}:{" "}
+                {settings.backupReminderConfig?.lastBackupTime
+                  ? new Date(settings.backupReminderConfig.lastBackupTime).toLocaleString()
+                  : t("settings_page.backup_never")}
+              </div>
+            </div>
+          );
+        })}
+      </SwipeTrack>
     </SettingsPageShell>
   );
 }
@@ -168,7 +182,13 @@ function LocalBackupCard() {
 
   const onFileChosen = async (file: File | undefined) => {
     if (!file) return;
-    if (!window.confirm(t("settings_page.backup_local_import_confirm"))) return;
+    if (
+      !(await confirmDialog({
+        title: t("settings_page.backup_local_import_confirm"),
+        destructive: true,
+      }))
+    )
+      return;
     setBusy("import");
     try {
       const form = new FormData();
@@ -210,7 +230,9 @@ function LocalBackupCard() {
         <div className="flex gap-2 px-4 py-3">
           <Button disabled={busy !== null} onClick={() => void onExport()}>
             <Download className="size-4" />
-            {busy === "export" ? t("settings_page.backup_local_exporting") : t("settings_page.backup_local_export")}
+            {busy === "export"
+              ? t("settings_page.backup_local_exporting")
+              : t("settings_page.backup_local_export")}
           </Button>
           <Button
             variant="secondary"
@@ -218,7 +240,9 @@ function LocalBackupCard() {
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload className="size-4" />
-            {busy === "import" ? t("settings_page.backup_local_importing") : t("settings_page.backup_local_import")}
+            {busy === "import"
+              ? t("settings_page.backup_local_importing")
+              : t("settings_page.backup_local_import")}
           </Button>
           <input
             ref={fileInputRef}
@@ -279,9 +303,7 @@ function LongwaveSyncPanel({
         <span className="shrink-0 text-sm text-muted-foreground">
           {t("settings_page.backup_sync_target")}
         </span>
-        <span className="truncate font-mono text-sm">
-          {ready ? stationBaseUrl : "-"}
-        </span>
+        <span className="truncate font-mono text-sm">{ready ? stationBaseUrl : "-"}</span>
       </div>
 
       <div className="px-4 py-3">
@@ -331,10 +353,7 @@ function LongwaveSyncPanel({
         </select>
       </div>
 
-      <LiveSyncPanel
-        enabled={Boolean(config.liveSyncEnabled) && ready}
-        configured={ready}
-      />
+      <LiveSyncPanel enabled={Boolean(config.liveSyncEnabled) && ready} configured={ready} />
     </div>
   );
 }
@@ -350,13 +369,7 @@ type SyncStatus = {
 
 /** station 同步状态面板：开关 + 状态探测 + 测试/立即同步。
  *  后端 M6 才落地：探一次拿不到状态就不再轮询，避免每 5 秒刷 404。 */
-function LiveSyncPanel({
-  enabled,
-  configured,
-}: {
-  enabled: boolean;
-  configured: boolean;
-}) {
+function LiveSyncPanel({ enabled, configured }: { enabled: boolean; configured: boolean }) {
   const { t } = useTranslation();
   const [status, setStatus] = React.useState<SyncStatus | null>(null);
   const [busy, setBusy] = React.useState<"test" | "run" | null>(null);
@@ -467,7 +480,9 @@ function LiveSyncPanel({
           ) : (
             <CloudUpload className="size-4" />
           )}
-          {busy === "run" ? t("settings_page.backup_live_sync_running") : t("settings_page.backup_live_sync_run")}
+          {busy === "run"
+            ? t("settings_page.backup_live_sync_running")
+            : t("settings_page.backup_live_sync_run")}
         </Button>
       </div>
     </>

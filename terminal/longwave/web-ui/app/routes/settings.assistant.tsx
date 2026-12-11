@@ -77,14 +77,24 @@ export default function AssistantDetailPage() {
         }
       >
         <div className="mb-2 flex items-center gap-2">
-          <Button variant="ghost" size="icon-sm" onClick={goBack} aria-label={t("settings_page.back")}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={goBack}
+            aria-label={t("settings_page.back")}
+          >
             <ArrowLeft className="size-4" />
           </Button>
           <h1 className="text-xl font-semibold">{t("assistant_page.title")}</h1>
         </div>
 
         <div className="mx-auto max-w-3xl flex flex-col items-center gap-3 py-6">
-          <UIAvatar name={name} avatar={assistant.avatar} size="lg" className="size-28 rounded-3xl" />
+          <UIAvatar
+            name={name}
+            avatar={assistant.avatar}
+            size="lg"
+            className="size-28 rounded-3xl"
+          />
           <div className="text-center text-2xl font-semibold">{name}</div>
           {tags.length > 0 && (
             <div className="flex flex-wrap justify-center gap-2">

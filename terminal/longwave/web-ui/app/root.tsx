@@ -22,6 +22,7 @@ import { SettingsThemeSync } from "./components/settings/theme-sync";
 import { SettingsZoomHost, closeSettingsZoomIfRecorded } from "./lib/settings-zoom";
 import { installNativeBackBridge, registerNativeBackHandler } from "./lib/native-back";
 import { WebAuthGate } from "./components/web-auth-gate";
+import { AppDialogHost } from "./components/dialog-service";
 
 const queryClient = new QueryClient();
 
@@ -57,10 +58,7 @@ function NativeBackBridge() {
 
   React.useEffect(() => installNativeBackBridge(), []);
   React.useEffect(
-    () =>
-      registerNativeBackHandler(() =>
-        closeSettingsZoomIfRecorded(navigate, location.pathname),
-      ),
+    () => registerNativeBackHandler(() => closeSettingsZoomIfRecorded(navigate, location.pathname)),
     [navigate, location.pathname],
   );
   return null;
@@ -76,7 +74,8 @@ function AppContent() {
       <Outlet />
       <WebAuthGate />
       <SettingsZoomHost />
-      <Toaster position="top-center"/>
+      <AppDialogHost />
+      <Toaster position="top-center" />
     </ThemeProvider>
   );
 }

@@ -56,13 +56,7 @@ export function ComingSoon({ message }: { message: string }) {
 }
 
 /** 分组（对应 Android 的 CardGroup，桌面端"无边界"：容器不画框，靠行 hover 界定） */
-export function SettingGroup({
-  title,
-  children,
-}: {
-  title?: string;
-  children: React.ReactNode;
-}) {
+export function SettingGroup({ title, children }: { title?: string; children: React.ReactNode }) {
   const { t } = useTranslation();
   void t; // i18n context for children
   return (

@@ -213,7 +213,10 @@ export default function SettingsSearchPage() {
           return (
             <div
               key={service.id}
-              className={"flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 " + (isSelected ? "bg-primary/5" : "")}
+              className={
+                "flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 " +
+                (isSelected ? "bg-primary/5" : "")
+              }
             >
               <button
                 type="button"
@@ -229,7 +232,9 @@ export default function SettingsSearchPage() {
                   {isSelected && <span className="size-2 rounded-full bg-primary" />}
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate text-sm">{def?.label ?? String(service.type ?? "?")}</div>
+                  <div className="truncate text-sm">
+                    {def?.label ?? String(service.type ?? "?")}
+                  </div>
                   {def && def.fields.length > 0 && (
                     <div className="truncate text-xs text-muted-foreground">
                       {Boolean(service.apiKey) || Boolean(service.url)
@@ -240,7 +245,12 @@ export default function SettingsSearchPage() {
                 </div>
               </button>
               <div className="flex shrink-0 items-center">
-                <Button variant="ghost" size="icon" onClick={() => handleMove(index, -1)} disabled={index === 0}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleMove(index, -1)}
+                  disabled={index === 0}
+                >
                   <ChevronUp className="size-4" />
                 </Button>
                 <Button
@@ -346,15 +356,18 @@ function SearchServiceEditDialog({
           <DialogHeader>
             <DialogTitle>{String(service.type ?? "?")}</DialogTitle>
           </DialogHeader>
-          <div className="text-sm text-muted-foreground">{t("assistant_page.ext_skills_placeholder")}</div>
+          <div className="text-sm text-muted-foreground">
+            {t("assistant_page.ext_skills_placeholder")}
+          </div>
         </DialogContent>
       </Dialog>
     );
   }
 
-  const patch = (fields: Record<string, unknown>) => setDraft((current) => ({ ...current, ...fields }));
+  const patch = (fields: Record<string, unknown>) =>
+    setDraft((current) => ({ ...current, ...fields }));
 
-const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
+  const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -378,7 +391,9 @@ const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
               case "select":
                 return (
                   <label key={field.key} className="block">
-                    <span className="mb-1 block text-sm text-muted-foreground">{labelOf(field.key)}</span>
+                    <span className="mb-1 block text-sm text-muted-foreground">
+                      {labelOf(field.key)}
+                    </span>
                     <select
                       className="lw-select w-full"
                       value={String(current ?? field.options?.[0])}
@@ -418,7 +433,8 @@ const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
                       defaultValue={current == null ? "" : String(current)}
                       onBlur={(event) =>
                         patch({
-                          [field.key]: event.target.value === "" ? null : Number(event.target.value),
+                          [field.key]:
+                            event.target.value === "" ? null : Number(event.target.value),
                         })
                       }
                     />
@@ -441,7 +457,9 @@ const labelOf = (key: string) => t(`settings_page.search_field_${key}`, key);
             }
           })}
           {def.fields.length === 0 && (
-            <div className="text-sm text-muted-foreground">{t("settings_page.search_no_fields")}</div>
+            <div className="text-sm text-muted-foreground">
+              {t("settings_page.search_no_fields")}
+            </div>
           )}
         </div>
         <DialogFooter>

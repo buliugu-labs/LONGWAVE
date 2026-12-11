@@ -21,7 +21,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { Button } from "~/components/ui/button";
 import { useSettingsStore } from "~/stores";
 import { cn } from "~/lib/utils";
-import { openSettingsZoom, closeSettingsZoom, armZoomShrink, useZoomClosing, ZOOM_BLOCK_COLOR } from "~/lib/settings-zoom";
+import {
+  openSettingsZoom,
+  closeSettingsZoom,
+  armZoomShrink,
+  useZoomClosing,
+  ZOOM_BLOCK_COLOR,
+} from "~/lib/settings-zoom";
 
 export function meta() {
   return [{ title: "Longwave Settings" }];
@@ -147,8 +153,8 @@ function readCollapsedKeys(): CategoryKey[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "[]");
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (key): key is CategoryKey => CATEGORIES.some((category) => category.key === key),
+    return parsed.filter((key): key is CategoryKey =>
+      CATEGORIES.some((category) => category.key === key),
     );
   } catch {
     return [];
@@ -210,24 +216,25 @@ export default function SettingsPage() {
   }, [activeIndex]);
 
   // 条目打开转场：桌面右栏与移动端手风琴行共用——拿图标屏幕矩形，色块放大盖屏再切入子页
-  const openEntry =
-    (entry: SettingsEntry) => (event: React.MouseEvent<HTMLAnchorElement>) => {
-      event.preventDefault();
-      const icon = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-zoom-icon]");
-      const rect = icon?.getBoundingClientRect();
-      if (!rect) {
-        navigate(entry.to);
-        return;
-      }
-      openSettingsZoom(
-        { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-        ZOOM_BLOCK_COLOR,
-        entry.icon,
-        entry.to,
-        navigate,
-        "/settings", // 子页返回动画回宫格
-      );
-    };
+  const openEntry = (entry: SettingsEntry) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const icon = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+      "[data-zoom-icon]",
+    );
+    const rect = icon?.getBoundingClientRect();
+    if (!rect) {
+      navigate(entry.to);
+      return;
+    }
+    openSettingsZoom(
+      { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      ZOOM_BLOCK_COLOR,
+      entry.icon,
+      entry.to,
+      navigate,
+      "/settings", // 子页返回动画回宫格
+    );
+  };
 
   // 返回主页动画飞行中（session.from = "/settings"）：本宫格是源页，先整版缩小淡出等灰块升起
   const zoomClosing = useZoomClosing("/settings");
@@ -249,186 +256,100 @@ export default function SettingsPage() {
             : { duration: 0.28, ease: [0.32, 0.72, 0, 1] }
         }
       >
-      <div className="mb-2 flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("settings_page.back")}
-          onClick={() => {
-            // 返回主页：有打开记录就走缩放倒放（目的地取自 origin.backTo），否则裸导航
-            if (closeSettingsZoom(navigate, "/settings")) return;
-            navigate("/");
-          }}
-        >
-          <ArrowLeft className="size-4" />
-        </Button>
-      </div>
-
-      <h1 className="longwave-settings-title">SETTINGS</h1>
-
-      <div className="mt-12 flex gap-20 mob:hidden">
-        {/* 左栏：栏目 */}
-        <nav ref={navRef} className="relative flex w-44 shrink-0 flex-col gap-4">
-          {CATEGORIES.map((category, index) => {
-            const selected = category.key === active;
-            return (
-              <button
-                key={category.key}
-                ref={(el) => {
-                  buttonRefs.current[index] = el;
-                }}
-                type="button"
-                onClick={() => selectCategory(category.key)}
-                className={
-                  selected
-                    ? "pl-3 text-left text-base text-foreground"
-                    : "pl-3 text-left text-base text-muted-foreground transition-colors hover:text-foreground"
-                }
-              >
-                {t(category.titleKey)}
-              </button>
-            );
-          })}
-
-          {markerBox && (
-            <motion.span
-              className="pointer-events-none absolute left-0 w-[2px] overflow-hidden rounded-full"
-              initial={{ top: markerBox.top + 2, height: markerBox.height - 4, opacity: 0 }}
-              animate={{
-                top: markerBox.top + 2,
-                height: markerBox.height - 4,
-                opacity: 1,
-              }}
-              transition={{ type: "spring", stiffness: 550, damping: 42 }}
-            >
-              {/* 彩色带：弹簧比滑条慢，滑动瞬间色彩从条身流过；停稳后只剩目标栏目那一格 */}
-              <motion.span
-                className="absolute inset-x-0 top-0"
-                style={{
-                  height: `${CATEGORY_COLORS.length * 100}%`,
-                  background: CATEGORY_STRIP_GRADIENT,
-                }}
-                animate={{ y: `-${(activeIndex * 100) / CATEGORY_COLORS.length}%` }}
-                transition={{ type: "spring", stiffness: 180, damping: 26 }}
-              />
-            </motion.span>
-          )}
-        </nav>
-
-        {/* 右栏：当前栏目下的选项（上下滑动过渡） */}
-        <div className="min-w-0 flex-1">
-          <AnimatePresence mode="wait" initial={false} custom={direction}>
-            <motion.div
-              key={active}
-              variants={panelVariants}
-              custom={direction}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
-            >
-              <div className="mb-6 text-xs text-muted-foreground">{t(CATEGORIES.find((c) => c.key === active)!.titleKey)}</div>
-              <div className="flex flex-col gap-8">
-                {entries.map((entry) => {
-                  const Icon = entry.icon;
-                  return (
-                    <Link
-                      key={entry.to}
-                      to={entry.to}
-                      className="group flex items-center gap-6"
-                      onClick={openEntry(entry)}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline gap-3">
-                          <span className="text-2xl text-foreground group-hover:underline">
-                            {t(entry.titleKey)}
-                          </span>
-                          {entry.statusBadge && (
-                            <span
-                              className={
-                                terminalMode
-                                  ? "text-xs text-primary"
-                                  : "text-xs text-muted-foreground"
-                              }
-                            >
-                              {terminalMode
-                                ? t("settings_page.enabled")
-                                : t("settings_page.account_not_enabled")}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 truncate text-xs text-muted-foreground">
-                          {t(entry.descKey)}
-                        </div>
-                      </div>
-                      <div
-                        data-zoom-icon
-                        className="flex size-10 shrink-0 items-center justify-center rounded-[2px] bg-foreground/10 text-foreground"
-                      >
-                        <Icon className="size-4" />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </motion.div>
-          </AnimatePresence>
+        <div className="mb-2 flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("settings_page.back")}
+            onClick={() => {
+              // 返回主页：有打开记录就走缩放倒放（目的地取自 origin.backTo），否则裸导航
+              if (closeSettingsZoom(navigate, "/settings")) return;
+              navigate("/");
+            }}
+          >
+            <ArrowLeft className="size-4" />
+          </Button>
         </div>
-      </div>
 
-      {/* 移动端：单列手风琴——大类作折叠头（默认展开、可逐组收起），
-          功能项收在大类底下横排展示，不做二级菜单 */}
-      <div className="mt-6 flex flex-col desk:hidden">
-        {CATEGORIES.map((category, index) => {
-          const collapsed = collapsedKeys.includes(category.key);
-          return (
-            <div key={category.key} className="pb-4">
-              <button
-                type="button"
-                aria-expanded={!collapsed}
-                className="flex min-h-12 w-full items-center gap-2.5 py-3 text-left"
-                onClick={() => {
-                  const next = collapsedKeys.includes(category.key)
-                    ? collapsedKeys.filter((key) => key !== category.key)
-                    : [...collapsedKeys, category.key];
-                  setCollapsedKeys(next);
-                  writeCollapsedKeys(next);
-                }}
-              >
-                <span
-                  className="h-4 w-[3px] shrink-0 rounded-full"
-                  style={{ background: CATEGORY_COLORS[index] }}
-                />
-                <span className="flex-1 text-sm font-medium text-foreground">
+        <h1 className="longwave-settings-title">SETTINGS</h1>
+
+        <div className="mt-12 flex gap-20 mob:hidden">
+          {/* 左栏：栏目 */}
+          <nav ref={navRef} className="relative flex w-44 shrink-0 flex-col gap-4">
+            {CATEGORIES.map((category, index) => {
+              const selected = category.key === active;
+              return (
+                <button
+                  key={category.key}
+                  ref={(el) => {
+                    buttonRefs.current[index] = el;
+                  }}
+                  type="button"
+                  onClick={() => selectCategory(category.key)}
+                  className={
+                    selected
+                      ? "pl-3 text-left text-base text-foreground"
+                      : "pl-3 text-left text-base text-muted-foreground transition-colors hover:text-foreground"
+                  }
+                >
                   {t(category.titleKey)}
-                </span>
-                <ChevronDown
-                  className={cn(
-                    "size-4 shrink-0 text-muted-foreground transition-transform",
-                    collapsed && "-rotate-90",
-                  )}
+                </button>
+              );
+            })}
+
+            {markerBox && (
+              <motion.span
+                className="pointer-events-none absolute left-0 w-[2px] overflow-hidden rounded-full"
+                initial={{ top: markerBox.top + 2, height: markerBox.height - 4, opacity: 0 }}
+                animate={{
+                  top: markerBox.top + 2,
+                  height: markerBox.height - 4,
+                  opacity: 1,
+                }}
+                transition={{ type: "spring", stiffness: 550, damping: 42 }}
+              >
+                {/* 彩色带：弹簧比滑条慢，滑动瞬间色彩从条身流过；停稳后只剩目标栏目那一格 */}
+                <motion.span
+                  className="absolute inset-x-0 top-0"
+                  style={{
+                    height: `${CATEGORY_COLORS.length * 100}%`,
+                    background: CATEGORY_STRIP_GRADIENT,
+                  }}
+                  animate={{ y: `-${(activeIndex * 100) / CATEGORY_COLORS.length}%` }}
+                  transition={{ type: "spring", stiffness: 180, damping: 26 }}
                 />
-              </button>
-              {!collapsed && (
-                <div className="flex flex-col pb-2">
-                  {(ENTRIES[category.key] ?? []).map((entry) => {
+              </motion.span>
+            )}
+          </nav>
+
+          {/* 右栏：当前栏目下的选项（上下滑动过渡） */}
+          <div className="min-w-0 flex-1">
+            <AnimatePresence mode="wait" initial={false} custom={direction}>
+              <motion.div
+                key={active}
+                variants={panelVariants}
+                custom={direction}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
+              >
+                <div className="mb-6 text-xs text-muted-foreground">
+                  {t(CATEGORIES.find((c) => c.key === active)!.titleKey)}
+                </div>
+                <div className="flex flex-col gap-8">
+                  {entries.map((entry) => {
                     const Icon = entry.icon;
                     return (
                       <Link
                         key={entry.to}
                         to={entry.to}
-                        className="group flex min-h-14 items-center gap-3 rounded-lg px-2 transition hover:bg-accent/60"
+                        className="group flex items-center gap-6"
                         onClick={openEntry(entry)}
                       >
-                        <div
-                          data-zoom-icon
-                          className="flex size-9 shrink-0 items-center justify-center rounded-[2px] bg-foreground/10 text-foreground"
-                        >
-                          <Icon className="size-4" />
-                        </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline gap-2">
-                            <span className="truncate text-sm text-foreground">
+                          <div className="flex items-baseline gap-3">
+                            <span className="text-2xl text-foreground group-hover:underline">
                               {t(entry.titleKey)}
                             </span>
                             {entry.statusBadge && (
@@ -445,19 +366,107 @@ export default function SettingsPage() {
                               </span>
                             )}
                           </div>
-                          <div className="truncate text-xs text-muted-foreground">
+                          <div className="mt-1 truncate text-xs text-muted-foreground">
                             {t(entry.descKey)}
                           </div>
+                        </div>
+                        <div
+                          data-zoom-icon
+                          className="flex size-10 shrink-0 items-center justify-center rounded-[2px] bg-foreground/10 text-foreground"
+                        >
+                          <Icon className="size-4" />
                         </div>
                       </Link>
                     );
                   })}
                 </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+
+        {/* 移动端：单列手风琴——大类作折叠头（默认展开、可逐组收起），
+          功能项收在大类底下横排展示，不做二级菜单 */}
+        <div className="mt-6 flex flex-col desk:hidden">
+          {CATEGORIES.map((category, index) => {
+            const collapsed = collapsedKeys.includes(category.key);
+            return (
+              <div key={category.key} className="pb-4">
+                <button
+                  type="button"
+                  aria-expanded={!collapsed}
+                  className="flex min-h-12 w-full items-center gap-2.5 py-3 text-left"
+                  onClick={() => {
+                    const next = collapsedKeys.includes(category.key)
+                      ? collapsedKeys.filter((key) => key !== category.key)
+                      : [...collapsedKeys, category.key];
+                    setCollapsedKeys(next);
+                    writeCollapsedKeys(next);
+                  }}
+                >
+                  <span
+                    className="h-4 w-[3px] shrink-0 rounded-full"
+                    style={{ background: CATEGORY_COLORS[index] }}
+                  />
+                  <span className="flex-1 text-sm font-medium text-foreground">
+                    {t(category.titleKey)}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "size-4 shrink-0 text-muted-foreground transition-transform",
+                      collapsed && "-rotate-90",
+                    )}
+                  />
+                </button>
+                {!collapsed && (
+                  <div className="flex flex-col pb-2">
+                    {(ENTRIES[category.key] ?? []).map((entry) => {
+                      const Icon = entry.icon;
+                      return (
+                        <Link
+                          key={entry.to}
+                          to={entry.to}
+                          className="group flex min-h-14 items-center gap-3 rounded-lg px-2 transition hover:bg-accent/60"
+                          onClick={openEntry(entry)}
+                        >
+                          <div
+                            data-zoom-icon
+                            className="flex size-9 shrink-0 items-center justify-center rounded-[2px] bg-foreground/10 text-foreground"
+                          >
+                            <Icon className="size-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline gap-2">
+                              <span className="truncate text-sm text-foreground">
+                                {t(entry.titleKey)}
+                              </span>
+                              {entry.statusBadge && (
+                                <span
+                                  className={
+                                    terminalMode
+                                      ? "text-xs text-primary"
+                                      : "text-xs text-muted-foreground"
+                                  }
+                                >
+                                  {terminalMode
+                                    ? t("settings_page.enabled")
+                                    : t("settings_page.account_not_enabled")}
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate text-xs text-muted-foreground">
+                              {t(entry.descKey)}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </motion.div>
     </div>
   );

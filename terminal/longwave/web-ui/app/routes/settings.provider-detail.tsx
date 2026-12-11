@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { patchErrorMessage } from "~/lib/settings-patch";
+import { confirmDialog } from "~/components/dialog-service";
+import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import api from "~/services/api";
 import { useSettingsStore } from "~/stores";
 import type { ProviderModel, ProviderProfile } from "~/types";
@@ -38,6 +40,8 @@ export default function SettingsProviderDetailPage() {
   const settings = useSettingsStore((state) => state.settings);
 
   const stored = settings?.providers.find((p) => p.id === providerId) ?? null;
+  // S4 电台镜像 provider：终端只读展示，编辑权在电台侧
+  const mirror = stored?.lwStation === true;
   const [draft, setDraft] = React.useState<ProviderProfile | null>(null);
   const [dirty, setDirty] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -53,6 +57,12 @@ export default function SettingsProviderDetailPage() {
     if (!dirty && stored) setDraft(stored);
   }, [stored, dirty]);
 
+  const swipe = useSwipeTabs({
+    count: 2,
+    active: tab === "config" ? 0 : 1,
+    onSwipe: (next) => setTab(next === 0 ? "config" : "models"),
+  });
+
   if (!providerId) return <Navigate to="/settings/providers" replace />;
   if (settings && !stored) return <Navigate to="/settings/providers" replace />;
   if (!draft) return null;
@@ -67,10 +77,7 @@ export default function SettingsProviderDetailPage() {
   const handleFetchModels = async () => {
     setFetching(true);
     try {
-      const result = await api.post<{ models: ProviderModel[] }>(
-        "settings/provider/models",
-        draft,
-      );
+      const result = await api.post<{ models: ProviderModel[] }>("settings/provider/models", draft);
       patchModels(result.models ?? []);
       toast.success(t("settings_page.models_loaded", { count: (result.models ?? []).length }));
     } catch (error) {
@@ -94,7 +101,12 @@ export default function SettingsProviderDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm(t("settings_page.delete_provider_confirm", { name: draft.name }))) {
+    if (
+      !(await confirmDialog({
+        title: t("settings_page.delete_provider_confirm", { name: draft.name }),
+        destructive: true,
+      }))
+    ) {
       return;
     }
     try {
@@ -106,7 +118,8 @@ export default function SettingsProviderDetailPage() {
   };
 
   const models = draft.models ?? [];
-  const customHeaders = (draft.customHeaders as { name: string; value: string }[] | undefined) ?? [];
+  const customHeaders =
+    (draft.customHeaders as { name: string; value: string }[] | undefined) ?? [];
 
   return (
     <div className="mx-auto min-h-svh w-full max-w-5xl px-10 py-8 pb-24">
@@ -121,199 +134,218 @@ export default function SettingsProviderDetailPage() {
         </h1>
       </div>
 
-      <div className="mb-4 mx-auto max-w-3xl flex gap-1">
-        {(["config", "models"] as const).map((tabId) => (
-          <button
-            key={tabId}
-            type="button"
-            className={
-              "relative px-3 py-2 text-sm transition-colors " +
-              (tab === tabId
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground")
-            }
-            onClick={() => setTab(tabId)}
-          >
-            {t(`settings_page.provider_tab_${tabId}`)}
-            {tab === tabId && (
-              <motion.span
-                layoutId="tab-underline-provider"
-                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
-                transition={{ type: "spring", stiffness: 550, damping: 42 }}
-              />
-            )}
-          </button>
-        ))}
-      </div>
+      {!mirror && (
+        <div className="mb-4 mx-auto max-w-3xl flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {(["config", "models"] as const).map((tabId) => (
+            <button
+              key={tabId}
+              type="button"
+              className={
+                "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
+                (tab === tabId ? "text-foreground" : "text-muted-foreground hover:text-foreground")
+              }
+              onClick={() => setTab(tabId)}
+            >
+              {t(`settings_page.provider_tab_${tabId}`)}
+              {tab === tabId && (
+                <motion.span
+                  layoutId="tab-underline-provider"
+                  className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-primary"
+                  transition={{ type: "spring", stiffness: 550, damping: 42 }}
+                />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {tab === "config" && (
-        <div className="mx-auto max-w-3xl space-y-1">
-          <div className="flex items-center justify-between gap-4 px-4 py-3">
-            <div className="text-sm">{t("settings_page.enabled")}</div>
-            <SwitchRowInline checked={draft.enabled} onToggle={(v) => patch({ enabled: v })} />
-          </div>
-          <LabeledField label={t("settings_page.name")}>
-            <Input value={draft.name} onChange={(e) => patch({ name: e.target.value })} />
-          </LabeledField>
-          <LabeledField label={t("settings_page.base_url")}>
-            <Input
-              value={String(draft.baseUrl ?? "")}
-              onChange={(e) => patch({ baseUrl: e.target.value } as Partial<ProviderProfile>)}
-              placeholder="https://api.example.com/v1"
-            />
-          </LabeledField>
-          <LabeledField label={t("settings_page.api_key")}>
-            <Input
-              type="password"
-              value={String(draft.apiKey ?? "")}
-              onChange={(e) => patch({ apiKey: e.target.value } as Partial<ProviderProfile>)}
-              placeholder={t("settings_page.api_key_placeholder")}
-            />
-          </LabeledField>
-          <div className="px-4 py-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">
-                {t("settings_page.custom_headers")} · {customHeaders.length}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  patch({
-                    customHeaders: [...customHeaders, { name: "", value: "" }],
-                  } as Partial<ProviderProfile>)
-                }
-              >
-                <Plus className="size-4" />
-                {t("settings_page.add")}
-              </Button>
+      {mirror ? (
+        <StationMirrorView
+          name={draft.name}
+          baseUrl={String(draft.baseUrl ?? "")}
+          models={models}
+        />
+      ) : (
+        <SwipeTrack swipe={swipe}>
+          <div className="mx-auto max-w-3xl space-y-1">
+            <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="text-sm">{t("settings_page.enabled")}</div>
+              <SwitchRowInline checked={draft.enabled} onToggle={(v) => patch({ enabled: v })} />
             </div>
-            {customHeaders.map((header, index) => (
-              <div key={index} className="mb-2 flex items-center gap-2">
-                <Input
-                  className="flex-1"
-                  placeholder="Authorization"
-                  defaultValue={header.name}
-                  onBlur={(e) =>
+            <LabeledField label={t("settings_page.name")}>
+              <Input value={draft.name} onChange={(e) => patch({ name: e.target.value })} />
+            </LabeledField>
+            <LabeledField label={t("settings_page.base_url")}>
+              <Input
+                value={String(draft.baseUrl ?? "")}
+                onChange={(e) => patch({ baseUrl: e.target.value } as Partial<ProviderProfile>)}
+                placeholder="https://api.example.com/v1"
+              />
+            </LabeledField>
+            <LabeledField label={t("settings_page.api_key")}>
+              <Input
+                type="password"
+                value={String(draft.apiKey ?? "")}
+                onChange={(e) => patch({ apiKey: e.target.value } as Partial<ProviderProfile>)}
+                placeholder={t("settings_page.api_key_placeholder")}
+              />
+            </LabeledField>
+            <div className="px-4 py-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">
+                  {t("settings_page.custom_headers")} · {customHeaders.length}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
                     patch({
-                      customHeaders: customHeaders.map((h, i) =>
-                        i === index ? { ...h, name: e.target.value } : h,
-                      ),
+                      customHeaders: [...customHeaders, { name: "", value: "" }],
                     } as Partial<ProviderProfile>)
                   }
-                />
-                <Input
-                  className="flex-1"
-                  placeholder="Bearer {{apiKey}}"
-                  defaultValue={header.value}
-                  onBlur={(e) =>
-                    patch({
-                      customHeaders: customHeaders.map((h, i) =>
-                        i === index ? { ...h, value: e.target.value } : h,
-                      ),
-                    } as Partial<ProviderProfile>)
+                >
+                  <Plus className="size-4" />
+                  {t("settings_page.add")}
+                </Button>
+              </div>
+              {customHeaders.map((header, index) => (
+                <div key={index} className="mb-2 flex items-center gap-2">
+                  <Input
+                    className="flex-1"
+                    placeholder="Authorization"
+                    defaultValue={header.name}
+                    onBlur={(e) =>
+                      patch({
+                        customHeaders: customHeaders.map((h, i) =>
+                          i === index ? { ...h, name: e.target.value } : h,
+                        ),
+                      } as Partial<ProviderProfile>)
+                    }
+                  />
+                  <Input
+                    className="flex-1"
+                    placeholder="Bearer {{apiKey}}"
+                    defaultValue={header.value}
+                    onBlur={(e) =>
+                      patch({
+                        customHeaders: customHeaders.map((h, i) =>
+                          i === index ? { ...h, value: e.target.value } : h,
+                        ),
+                      } as Partial<ProviderProfile>)
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-destructive"
+                    onClick={() =>
+                      patch({
+                        customHeaders: customHeaders.filter((_, i) => i !== index),
+                      } as Partial<ProviderProfile>)
+                    }
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mx-auto max-w-3xl space-y-1">
+            <div className="flex items-center justify-between px-4 py-3">
+              <span className="text-sm text-muted-foreground">
+                {t("settings_page.models")} · {models.length}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleFetchModels()}
+                  disabled={fetching}
+                >
+                  {fetching ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-4" />
+                  )}
+                  {t("settings_page.load_models")}
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setEditingModel({
+                      index: -1,
+                      model: {
+                        id: newId(),
+                        modelId: "",
+                        displayName: "",
+                        type: "CHAT",
+                        inputModalities: ["TEXT"],
+                        outputModalities: ["TEXT"],
+                        abilities: [],
+                      },
+                    })
                   }
-                />
+                >
+                  <Plus className="size-4" />
+                  {t("settings_page.add")}
+                </Button>
+              </div>
+            </div>
+            {models.length === 0 && (
+              <div className="px-4 py-3 text-sm text-muted-foreground">
+                {t("settings_page.no_models")}
+              </div>
+            )}
+            {models.map((model, index) => (
+              <div
+                key={model.id}
+                className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 hover:bg-accent/50"
+                onClick={() => setEditingModel({ index, model })}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm">{model.displayName || model.modelId}</div>
+                  <div className="truncate text-xs text-muted-foreground">{model.modelId}</div>
+                </div>
+                <span className="text-xs text-muted-foreground">{model.type}</span>
                 <Button
                   variant="ghost"
                   size="icon"
                   className="text-destructive"
-                  onClick={() =>
-                    patch({
-                      customHeaders: customHeaders.filter((_, i) => i !== index),
-                    } as Partial<ProviderProfile>)
-                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    patchModels(models.filter((_, i) => i !== index));
+                  }}
                 >
                   <Trash2 className="size-4" />
                 </Button>
               </div>
             ))}
           </div>
-        </div>
+        </SwipeTrack>
       )}
 
-      {tab === "models" && (
-        <div className="mx-auto max-w-3xl space-y-1">
-          <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-sm text-muted-foreground">
-              {t("settings_page.models")} · {models.length}
-            </span>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => void handleFetchModels()} disabled={fetching}>
-                {fetching ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-                {t("settings_page.load_models")}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  setEditingModel({
-                    index: -1,
-                    model: {
-                      id: newId(),
-                      modelId: "",
-                      displayName: "",
-                      type: "CHAT",
-                      inputModalities: ["TEXT"],
-                      outputModalities: ["TEXT"],
-                      abilities: [],
-                    },
-                  })
-                }
-              >
-                <Plus className="size-4" />
-                {t("settings_page.add")}
-              </Button>
-            </div>
-          </div>
-          {models.length === 0 && (
-            <div className="px-4 py-3 text-sm text-muted-foreground">{t("settings_page.no_models")}</div>
-          )}
-          {models.map((model, index) => (
-            <div
-              key={model.id}
-              className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 hover:bg-accent/50"
-              onClick={() => setEditingModel({ index, model })}
+      {/* 底部保存条（电台镜像隐藏） */}
+      {!mirror && (
+        <div className="fixed inset-x-0 bottom-0 flex justify-center pb-6">
+          <div className="flex items-center gap-2 rounded-2xl border border-border bg-background/95 px-3 py-2 shadow-lg backdrop-blur">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive"
+              onClick={() => void handleDelete()}
             >
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{model.displayName || model.modelId}</div>
-                <div className="truncate text-xs text-muted-foreground">{model.modelId}</div>
-              </div>
-              <span className="text-xs text-muted-foreground">{model.type}</span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-destructive"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  patchModels(models.filter((_, i) => i !== index));
-                }}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          ))}
+              <Trash2 className="size-4" />
+            </Button>
+            <Button size="sm" onClick={() => void handleSave()} disabled={saving || !dirty}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+              {t("settings_page.save")}
+            </Button>
+          </div>
         </div>
       )}
 
-      {/* 底部保存条 */}
-      <div className="fixed inset-x-0 bottom-0 flex justify-center pb-6">
-        <div className="flex items-center gap-2 rounded-2xl border border-border bg-background/95 px-3 py-2 shadow-lg backdrop-blur">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive"
-            onClick={() => void handleDelete()}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-          <Button size="sm" onClick={() => void handleSave()} disabled={saving || !dirty}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-            {t("settings_page.save")}
-          </Button>
-        </div>
-      </div>
-
-      {editingModel && (
+      {!mirror && editingModel && (
         <ModelEditDialog
           model={editingModel.model}
           isNew={editingModel.index === -1}
@@ -332,7 +364,13 @@ export default function SettingsProviderDetailPage() {
   );
 }
 
-function SwitchRowInline({ checked, onToggle }: { checked: boolean; onToggle: (v: boolean) => void }) {
+function SwitchRowInline({
+  checked,
+  onToggle,
+}: {
+  checked: boolean;
+  onToggle: (v: boolean) => void;
+}) {
   return <Switch checked={checked} onCheckedChange={onToggle} />;
 }
 
@@ -341,6 +379,37 @@ function LabeledField({ label, children }: { label: string; children: React.Reac
     <div className="px-4 py-3">
       <div className="mb-1.5 text-sm text-muted-foreground">{label}</div>
       {children}
+    </div>
+  );
+}
+
+/** S4 电台镜像 provider 的只读视图（无编辑控件） */
+function StationMirrorView(props: { name: string; baseUrl: string; models: ProviderModel[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mx-auto max-w-3xl space-y-3">
+      <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+        {t("settings_page.station_readonly")}
+      </div>
+      <div className="px-4 text-sm">
+        <span className="text-muted-foreground">{t("settings_page.name")}：</span>
+        {props.name}
+      </div>
+      <div className="px-4 text-sm">
+        <span className="text-muted-foreground">{t("settings_page.base_url")}：</span>
+        {props.baseUrl || "-"}
+      </div>
+      <div className="space-y-1">
+        {props.models.map((model) => (
+          <div key={model.id} className="flex items-center gap-3 rounded-xl px-4 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm">{model.displayName || model.modelId}</div>
+              <div className="truncate text-xs text-muted-foreground">{model.modelId}</div>
+            </div>
+            <span className="text-xs text-muted-foreground">{model.type}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -359,7 +428,8 @@ function ModelEditDialog({
   const { t } = useTranslation();
   const [draft, setDraft] = React.useState<ProviderModel>(model);
 
-  const patch = (fields: Partial<ProviderModel>) => setDraft((current) => ({ ...current, ...fields }));
+  const patch = (fields: Partial<ProviderModel>) =>
+    setDraft((current) => ({ ...current, ...fields }));
 
   const toggleValue = <T,>(list: T[], value: T): T[] =>
     list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
@@ -368,7 +438,9 @@ function ModelEditDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85svh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isNew ? t("settings_page.add_model") : t("settings_page.edit_model")}</DialogTitle>
+          <DialogTitle>
+            {isNew ? t("settings_page.add_model") : t("settings_page.edit_model")}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
           <LabeledField label={t("settings_page.model_id")}>
@@ -382,7 +454,10 @@ function ModelEditDialog({
             />
           </LabeledField>
           <LabeledField label={t("settings_page.model_type")}>
-            <Select value={draft.type} onValueChange={(value) => patch({ type: value as ProviderModel["type"] })}>
+            <Select
+              value={draft.type}
+              onValueChange={(value) => patch({ type: value as ProviderModel["type"] })}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -400,7 +475,9 @@ function ModelEditDialog({
               options={["TEXT", "IMAGE"]}
               selected={(draft.inputModalities as string[] | undefined) ?? []}
               onToggle={(value) =>
-                patch({ inputModalities: toggleValue((draft.inputModalities as string[]) ?? [], value) } as Partial<ProviderModel>)
+                patch({
+                  inputModalities: toggleValue((draft.inputModalities as string[]) ?? [], value),
+                } as Partial<ProviderModel>)
               }
             />
           </LabeledField>
@@ -409,7 +486,9 @@ function ModelEditDialog({
               options={["TEXT", "IMAGE"]}
               selected={(draft.outputModalities as string[] | undefined) ?? []}
               onToggle={(value) =>
-                patch({ outputModalities: toggleValue((draft.outputModalities as string[]) ?? [], value) } as Partial<ProviderModel>)
+                patch({
+                  outputModalities: toggleValue((draft.outputModalities as string[]) ?? [], value),
+                } as Partial<ProviderModel>)
               }
             />
           </LabeledField>
@@ -418,7 +497,9 @@ function ModelEditDialog({
               options={["TOOL", "REASONING"]}
               selected={(draft.abilities as string[] | undefined) ?? []}
               onToggle={(value) =>
-                patch({ abilities: toggleValue((draft.abilities as string[]) ?? [], value) } as Partial<ProviderModel>)
+                patch({
+                  abilities: toggleValue((draft.abilities as string[]) ?? [], value),
+                } as Partial<ProviderModel>)
               }
             />
           </LabeledField>
@@ -443,7 +524,8 @@ function ModelEditDialog({
                 className="w-32"
                 placeholder={t("settings_page.custom")}
                 value={
-                  ![128_000, 200_000, 1_000_000].includes(Number(draft.contextLength)) && draft.contextLength
+                  ![128_000, 200_000, 1_000_000].includes(Number(draft.contextLength)) &&
+                  draft.contextLength
                     ? String(draft.contextLength)
                     : ""
                 }

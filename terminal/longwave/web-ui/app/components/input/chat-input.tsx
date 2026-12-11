@@ -99,9 +99,7 @@ async function detectUploadFile(
   return { allowed: false, mimeType: detected.mime };
 }
 
-function toMessagePart(
-  file: UploadFilesResponseDto["files"][number],
-): UIMessagePart {
+function toMessagePart(file: UploadFilesResponseDto["files"][number]): UIMessagePart {
   if (file.mime.startsWith("image/")) {
     return {
       type: "image",
@@ -240,10 +238,8 @@ function ChatInputInner({
 
   const canStop = ready && Boolean(onStop) && isGenerating && !disabled;
   const canSend = ready && !isGenerating && !disabled && !isEmpty;
-  const canUpload =
-    ready && !disabled && !isGenerating && !uploading && !submitting;
-  const canSwitchModel =
-    ready && !disabled && !isGenerating && !uploading && !submitting;
+  const canUpload = ready && !disabled && !isGenerating && !uploading && !submitting;
+  const canSwitchModel = ready && !disabled && !isGenerating && !uploading && !submitting;
   const canUseQuickMessage = ready && !disabled && !uploading && !submitting;
   const actionDisabled = submitting || uploading || (!canStop && !canSend);
 
@@ -269,9 +265,7 @@ function ChatInputInner({
       const skippedFiles = results.filter((r) => !r.allowed);
 
       if (skippedFiles.length > 0) {
-        toast.warning(
-          t("chat.unsupported_file_skipped", { count: skippedFiles.length }),
-        );
+        toast.warning(t("chat.unsupported_file_skipped", { count: skippedFiles.length }));
       }
 
       if (uploadableFiles.length === 0) {
@@ -291,17 +285,12 @@ function ChatInputInner({
       setUploading(true);
       setError(null);
       try {
-        const response = await api.postMultipart<UploadFilesResponseDto>(
-          "files/upload",
-          formData,
-        );
+        const response = await api.postMultipart<UploadFilesResponseDto>("files/upload", formData);
         const parts = response.files.map(toMessagePart);
         onAddParts(parts);
       } catch (uploadError) {
         const message =
-          uploadError instanceof Error
-            ? uploadError.message
-            : t("chat.upload_failed");
+          uploadError instanceof Error ? uploadError.message : t("chat.upload_failed");
         setError(message);
       } finally {
         setUploading(false);
@@ -328,10 +317,7 @@ function ChatInputInner({
         await onSend();
       }
     } catch (submitError) {
-      const message =
-        submitError instanceof Error
-          ? submitError.message
-          : t("chat.send_failed");
+      const message = submitError instanceof Error ? submitError.message : t("chat.send_failed");
       setError(message);
     } finally {
       setSubmitting(false);
@@ -462,17 +448,14 @@ function ChatInputInner({
     [canUpload, dragActive],
   );
 
-  const handleDragLeave = React.useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-      if (dragDepthRef.current === 0) {
-        setDragActive(false);
-      }
-    },
-    [],
-  );
+  const handleDragLeave = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setDragActive(false);
+    }
+  }, []);
 
   const handleDrop = React.useCallback(
     async (event: React.DragEvent<HTMLDivElement>) => {
@@ -487,12 +470,8 @@ function ChatInputInner({
     [canUpload, uploadFiles],
   );
 
-  const sendHint = sendOnEnter
-    ? t("chat.send_hint_enter")
-    : t("chat.send_hint_newline");
-  const placeholder = ready
-    ? t("chat.placeholder_ready")
-    : t("chat.placeholder_not_ready");
+  const sendHint = sendOnEnter ? t("chat.send_hint_enter") : t("chat.send_hint_newline");
+  const placeholder = ready ? t("chat.placeholder_ready") : t("chat.placeholder_not_ready");
 
   // 发送/停止按钮：桌面端渲染在工具行最右，移动端渲染在输入框上方最右（两处同一实现）
   const renderSendButton = (extraClassName?: string) => (
@@ -533,8 +512,7 @@ function ChatInputInner({
         <div
           className={cn(
             "relative flex flex-col gap-1",
-            dragActive &&
-              "rounded-2xl ring-2 ring-primary/30",
+            dragActive && "rounded-2xl ring-2 ring-primary/30",
           )}
           onDragEnter={handleDragEnter}
           onDragOver={handleDragOver}
@@ -606,18 +584,12 @@ function ChatInputInner({
                     <button
                       className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                       onClick={async () => {
-                        if (!ready || disabled || isGenerating || submitting)
-                          return;
+                        if (!ready || disabled || isGenerating || submitting) return;
 
                         const fileId = getPartFileId(part);
-                        if (
-                          fileId != null &&
-                          (shouldDeleteFileOnRemove?.(part) ?? true)
-                        ) {
+                        if (fileId != null && (shouldDeleteFileOnRemove?.(part) ?? true)) {
                           try {
-                            await api.delete<{ status: string }>(
-                              `files/${fileId}`,
-                            );
+                            await api.delete<{ status: string }>(`files/${fileId}`);
                           } catch (deleteError) {
                             const message =
                               deleteError instanceof Error
@@ -647,157 +619,141 @@ function ChatInputInner({
               onChange={handleTextChange}
               onKeyDown={handleKeyDown}
               onPaste={(event) => {
-                  void handlePaste(event);
-                }}
+                void handlePaste(event);
+              }}
               placeholder={placeholder}
               disabled={!ready || disabled}
               className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:h-11 mob:min-h-0 mob:pt-3"
               rows={2}
             />
             {/* 移动端：发送按钮悬在输入区右下角（略离横线，与占位文字同高）；输入区压矮一档 */}
-            <div className="absolute right-1 bottom-1.5 desk:hidden">
-              {renderSendButton()}
-            </div>
+            <div className="absolute right-1 bottom-1.5 desk:hidden">{renderSendButton()}</div>
           </div>
           <div className="flex min-w-0 items-center gap-1">
             {/* 高频工具靠左，与模型/加号/发送同一行 */}
-              <div className="flex shrink-0 items-center gap-0.5">
-                <SearchPickerButton disabled={!canSwitchModel} conversation={conversation} />
-                <QuickMessageButton
-                  quickMessages={quickMessages}
-                  disabled={!canUseQuickMessage}
-                  onSelect={handleQuickMessageSelect}
-                />
-              </div>
-              <div className="min-w-0 flex-1" />
-              <ModelList
-                disabled={!canSwitchModel}
-                className="max-w-[120px] sm:max-w-56"
-                conversation={conversation}
+            <div className="flex shrink-0 items-center gap-0.5">
+              <SearchPickerButton disabled={!canSwitchModel} conversation={conversation} />
+              <QuickMessageButton
+                quickMessages={quickMessages}
+                disabled={!canUseQuickMessage}
+                onSelect={handleQuickMessageSelect}
               />
-              <DropdownMenu
-                open={uploadMenuOpen}
-                onOpenChange={setUploadMenuOpen}
-              >
-                <input
-                  ref={fileInputRef}
-                  className="hidden"
-                  multiple
-                  onChange={handleUploadInputChange}
-                  type="file"
-                />
-                <input
-                  ref={imageInputRef}
-                  accept={IMAGE_UPLOAD_ACCEPT}
-                  className="hidden"
-                  multiple
-                  onChange={handleUploadInputChange}
-                  type="file"
-                />
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={!canUpload}
-                    className="size-8 rounded-full text-muted-foreground hover:text-foreground"
-                  >
-                    <Plus
-                      className={cn(
-                        "size-4 transition-transform",
-                        uploadMenuOpen && "rotate-45",
-                      )}
-                    />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  className="min-w-36"
-                  side="top"
-                  align="start"
-                >
-                  <DropdownMenuItem
-                    onClick={() => {
-                      imageInputRef.current?.click();
-                    }}
-                  >
-                    <Image className="size-4" />
-                    {t("chat.upload_image")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      fileInputRef.current?.click();
-                    }}
-                  >
-                    <File className="size-4" />
-                    {t("chat.upload_document")}
-                  </DropdownMenuItem>
-                  {onExportConversation && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        onExportConversation(false);
-                      }}
-                    >
-                      <FileDown className="size-4" />
-                      {t("chat.export_conversation")}
-                    </DropdownMenuItem>
-                  )}
-                  {onExportConversation && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        onExportConversation(true);
-                      }}
-                    >
-                      <FileDown className="size-4" />
-                      {t("chat.export_conversation_with_reasoning")}
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={(event) => {
-                      event.preventDefault();
-                      setUploadMenuOpen(false);
-                      setMcpMenuOpen(true);
-                    }}
-                  >
-                    <Terminal className="size-4" />
-                    {t("mcp.title")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      setUploadMenuOpen(false);
-                      setExtensionMenuOpen(true);
-                    }}
-                  >
-                    <PackageIcon className="size-4" />
-                    {t("injection.title")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {/* 加号菜单的隐形锚点：面板从加号位置弹出 */}
-              <McpPickerButton
-                disabled={!canSwitchModel}
-                conversation={conversation}
-                hideTrigger
-                open={mcpMenuOpen}
-                onOpenChange={setMcpMenuOpen}
-              />
-              <ExtensionPickerButton
-                conversation={conversation}
-                disabled={!canSwitchModel}
-                hideTrigger
-                open={extensionMenuOpen}
-                onOpenChange={setExtensionMenuOpen}
-              />
-              <ReasoningPickerButton disabled={!canSwitchModel} conversation={conversation} />
-              {/* 桌面端发送在工具行最右；移动端它已挪到输入框上方，这里隐藏 */}
-              {renderSendButton("hidden desk:inline-flex")}
             </div>
+            <div className="min-w-0 flex-1" />
+            <ModelList
+              disabled={!canSwitchModel}
+              className="max-w-[120px] sm:max-w-56"
+              conversation={conversation}
+            />
+            <DropdownMenu open={uploadMenuOpen} onOpenChange={setUploadMenuOpen}>
+              <input
+                ref={fileInputRef}
+                className="hidden"
+                multiple
+                onChange={handleUploadInputChange}
+                type="file"
+              />
+              <input
+                ref={imageInputRef}
+                accept={IMAGE_UPLOAD_ACCEPT}
+                className="hidden"
+                multiple
+                onChange={handleUploadInputChange}
+                type="file"
+              />
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={!canUpload}
+                  className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+                >
+                  <Plus
+                    className={cn("size-4 transition-transform", uploadMenuOpen && "rotate-45")}
+                  />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="min-w-36" side="top" align="start">
+                <DropdownMenuItem
+                  onClick={() => {
+                    imageInputRef.current?.click();
+                  }}
+                >
+                  <Image className="size-4" />
+                  {t("chat.upload_image")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <File className="size-4" />
+                  {t("chat.upload_document")}
+                </DropdownMenuItem>
+                {onExportConversation && (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      onExportConversation(false);
+                    }}
+                  >
+                    <FileDown className="size-4" />
+                    {t("chat.export_conversation")}
+                  </DropdownMenuItem>
+                )}
+                {onExportConversation && (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      onExportConversation(true);
+                    }}
+                  >
+                    <FileDown className="size-4" />
+                    {t("chat.export_conversation_with_reasoning")}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    setUploadMenuOpen(false);
+                    setMcpMenuOpen(true);
+                  }}
+                >
+                  <Terminal className="size-4" />
+                  {t("mcp.title")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setUploadMenuOpen(false);
+                    setExtensionMenuOpen(true);
+                  }}
+                >
+                  <PackageIcon className="size-4" />
+                  {t("injection.title")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* 加号菜单的隐形锚点：面板从加号位置弹出 */}
+            <McpPickerButton
+              disabled={!canSwitchModel}
+              conversation={conversation}
+              hideTrigger
+              open={mcpMenuOpen}
+              onOpenChange={setMcpMenuOpen}
+            />
+            <ExtensionPickerButton
+              conversation={conversation}
+              disabled={!canSwitchModel}
+              hideTrigger
+              open={extensionMenuOpen}
+              onOpenChange={setExtensionMenuOpen}
+            />
+            <ReasoningPickerButton disabled={!canSwitchModel} conversation={conversation} />
+            {/* 桌面端发送在工具行最右；移动端它已挪到输入框上方，这里隐藏 */}
+            {renderSendButton("hidden desk:inline-flex")}
           </div>
-          <p className="sr-only">
-          {sendHint}
-        </p>
-        {error ? (
-          <p className="mt-1 text-center text-xs text-destructive">{error}</p>
-        ) : null}
+        </div>
+        <p className="sr-only">{sendHint}</p>
+        {error ? <p className="mt-1 text-center text-xs text-destructive">{error}</p> : null}
       </div>
     </div>
   );
@@ -839,7 +795,11 @@ function QuickMessageButton({
           <Zap className="size-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-[min(92vw,20rem)] max-h-64 overflow-y-auto" side="top" align="start">
+      <DropdownMenuContent
+        className="w-[min(92vw,20rem)] max-h-64 overflow-y-auto"
+        side="top"
+        align="start"
+      >
         {quickMessages.map((quickMessage, index) => {
           const key = `${quickMessage.title}-${index}`;
           return (
@@ -851,9 +811,7 @@ function QuickMessageButton({
               }}
             >
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">
-                  {quickMessage.title}
-                </div>
+                <div className="truncate text-sm font-medium">{quickMessage.title}</div>
                 <div className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
                   {quickMessage.content}
                 </div>

@@ -3,6 +3,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { ComingSoon, SettingGroup } from "~/components/assistant-settings/shell";
+import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { Checkbox } from "~/components/ui/checkbox";
 import type { AssistantEditorApi } from "~/lib/assistant-editor";
 import { useSettingsStore } from "~/stores";
@@ -55,7 +56,9 @@ function ToggleList({
           >
             <Checkbox checked={checked} onCheckedChange={(value) => onToggle(id, value === true)} />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm">{getLabel ? getLabel(entry) : entry.name || id}</div>
+              <div className="truncate text-sm">
+                {getLabel ? getLabel(entry) : entry.name || id}
+              </div>
               {support && (
                 <div className="mt-0.5 truncate text-xs text-muted-foreground">{support}</div>
               )}
@@ -72,11 +75,20 @@ export function AssistantExtensionsSection({ editor }: { editor: AssistantEditor
   const settings = useSettingsStore((state) => state.settings);
   const assistant = editor.assistant;
   const [tab, setTab] = React.useState<ExtensionTabId>("quick_messages");
+  const swipe = useSwipeTabs({
+    count: TABS.length,
+    active: TABS.indexOf(tab),
+    onSwipe: (next) => setTab(TABS[next]),
+  });
 
   if (!assistant) return null;
   const update = (fields: Partial<AssistantProfile>) => editor.patchAndSave(fields);
 
-  const toggleIn = (key: "quickMessageIds" | "modeInjectionIds" | "lorebookIds", id: string, checked: boolean) => {
+  const toggleIn = (
+    key: "quickMessageIds" | "modeInjectionIds" | "lorebookIds",
+    id: string,
+    checked: boolean,
+  ) => {
     const current = (assistant[key] as string[] | undefined) ?? [];
     update({
       [key]: checked ? [...current, id] : current.filter((x) => x !== id),
@@ -85,16 +97,14 @@ export function AssistantExtensionsSection({ editor }: { editor: AssistantEditor
 
   return (
     <>
-      <div className="flex gap-8">
+      <div className="flex gap-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={
-              "relative px-3 py-2 text-sm transition-colors " +
-              (tab === tabId
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground")
+              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
+              (tab === tabId ? "text-foreground" : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
           >
@@ -110,45 +120,50 @@ export function AssistantExtensionsSection({ editor }: { editor: AssistantEditor
         ))}
       </div>
 
-      {tab === "quick_messages" && (
-        <SettingGroup>
-          <ToggleList
-            entries={(settings?.quickMessages as NamedEntry[] | undefined) ?? []}
-            selectedIds={(assistant.quickMessageIds as string[] | undefined) ?? []}
-            onToggle={(id, checked) => toggleIn("quickMessageIds", id, checked)}
-            emptyText={t("assistant_page.ext_empty_quick_messages")}
-            getLabel={(entry) => entry.title || entry.id}
-            getSupport={(entry) => entry.content}
-          />
-        </SettingGroup>
-      )}
-
-      {tab === "mode_injections" && (
-        <SettingGroup>
-          <ToggleList
-            entries={(settings?.modeInjections as NamedEntry[] | undefined) ?? []}
-            selectedIds={(assistant.modeInjectionIds as string[] | undefined) ?? []}
-            onToggle={(id, checked) => toggleIn("modeInjectionIds", id, checked)}
-            emptyText={t("assistant_page.ext_empty_mode_injections")}
-          />
-        </SettingGroup>
-      )}
-
-      {tab === "lorebooks" && (
-        <SettingGroup>
-          <ToggleList
-            entries={(settings?.lorebooks as NamedEntry[] | undefined) ?? []}
-            selectedIds={(assistant.lorebookIds as string[] | undefined) ?? []}
-            onToggle={(id, checked) => toggleIn("lorebookIds", id, checked)}
-            emptyText={t("assistant_page.ext_empty_lorebooks")}
-            getSupport={(entry) => entry.description}
-          />
-        </SettingGroup>
-      )}
-
-      {tab === "skills" && (
-        <ComingSoon message={t("assistant_page.ext_skills_placeholder")} />
-      )}
+      <SwipeTrack swipe={swipe}>
+        {TABS.map((tabId) => {
+          if (tabId === "quick_messages") {
+            return (
+              <SettingGroup>
+                <ToggleList
+                  entries={(settings?.quickMessages as NamedEntry[] | undefined) ?? []}
+                  selectedIds={(assistant.quickMessageIds as string[] | undefined) ?? []}
+                  onToggle={(id, checked) => toggleIn("quickMessageIds", id, checked)}
+                  emptyText={t("assistant_page.ext_empty_quick_messages")}
+                  getLabel={(entry) => entry.title || entry.id}
+                  getSupport={(entry) => entry.content}
+                />
+              </SettingGroup>
+            );
+          }
+          if (tabId === "mode_injections") {
+            return (
+              <SettingGroup>
+                <ToggleList
+                  entries={(settings?.modeInjections as NamedEntry[] | undefined) ?? []}
+                  selectedIds={(assistant.modeInjectionIds as string[] | undefined) ?? []}
+                  onToggle={(id, checked) => toggleIn("modeInjectionIds", id, checked)}
+                  emptyText={t("assistant_page.ext_empty_mode_injections")}
+                />
+              </SettingGroup>
+            );
+          }
+          if (tabId === "lorebooks") {
+            return (
+              <SettingGroup>
+                <ToggleList
+                  entries={(settings?.lorebooks as NamedEntry[] | undefined) ?? []}
+                  selectedIds={(assistant.lorebookIds as string[] | undefined) ?? []}
+                  onToggle={(id, checked) => toggleIn("lorebookIds", id, checked)}
+                  emptyText={t("assistant_page.ext_empty_lorebooks")}
+                  getSupport={(entry) => entry.description}
+                />
+              </SettingGroup>
+            );
+          }
+          return <ComingSoon message={t("assistant_page.ext_skills_placeholder")} />;
+        })}
+      </SwipeTrack>
     </>
   );
 }

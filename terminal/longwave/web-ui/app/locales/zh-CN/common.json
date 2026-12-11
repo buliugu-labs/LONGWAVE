@@ -142,6 +142,8 @@
     "api_key_placeholder": "不需要密钥可留空",
     "models": "模型",
     "models_count": "个模型",
+    "station_mirror": "电台镜像",
+    "station_readonly": "该提供商由电台管理，终端只读镜像；如需修改请到电台侧编辑。",
     "load_models": "获取模型",
     "models_loaded": "获取到 {{count}} 个模型",
     "load_models_failed": "获取模型失败",
@@ -488,5 +490,10 @@
     "unlock": "解锁",
     "unlocking": "正在解锁...",
     "unlock_failed": "Web API 解锁失败。"
+  },
+  "app_dialog": {
+    "confirm": "确定",
+    "cancel": "取消",
+    "default_title": "确认操作"
   }
 }

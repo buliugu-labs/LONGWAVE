@@ -36,11 +36,7 @@ export function SettingsPageShell({
       <motion.div
         style={{ transformOrigin: "50% 40%" }}
         initial={{ opacity: 0, y: 14 }}
-        animate={
-          zoomClosing
-            ? { opacity: 0, y: 0, scale: 0.8 }
-            : { opacity: 1, y: 0, scale: 1 }
-        }
+        animate={zoomClosing ? { opacity: 0, y: 0, scale: 0.8 } : { opacity: 1, y: 0, scale: 1 }}
         transition={
           zoomClosing
             ? { duration: 0.14, ease: [0.5, 1, 0.89, 1] }
@@ -49,7 +45,12 @@ export function SettingsPageShell({
       >
         {/* 头行几何（容器宽度/内距/按钮尺寸）与宫格页对齐：子页返回 → 宫格返回 可原地连点 */}
         <div className="mb-2 flex items-center gap-2">
-          <Button variant="ghost" size="icon-sm" onClick={goBack} aria-label={t("settings_page.back")}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={goBack}
+            aria-label={t("settings_page.back")}
+          >
             <ArrowLeft className="size-4" />
           </Button>
           <h1 className="text-xl font-semibold">{title}</h1>
