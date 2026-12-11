@@ -45,7 +45,6 @@ For detailed deployment (HTTPS reverse proxy, NAS, auto-start), see [station/REA
 |---|---|
 | `station/` | Longwave Station server (Rust): WebDAV `/dav`, admin console `/admin`, AI proxy `/v1`, account engine `/api`; packaging scripts under `station/scripts/` |
 | `terminal/` | Longwave Terminal client: `longwave/` is the Rust workspace (engine crates + web-ui + android), `src-tauri/` the desktop shell, `tools/` auxiliary tools |
-| `site/` | Static website (zero dependencies, zero build — copy the directory to deploy) |
 
 ## Docs
 

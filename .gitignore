@@ -18,5 +18,8 @@ terminal/src-tauri/gen/
 # 终端 web-ui 依赖
 terminal/longwave/web-ui/node_modules/
 
+# 官网静态页：千问本地稿，不入库（部署时直接拷目录）
+site/
+
 # 说明：station 运行期数据（webdav-data/engine-data/users.json/tokens.json 等）
 # 由 station/.gitignore 覆盖；终端各子目录另有自己的 .gitignore。

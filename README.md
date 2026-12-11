@@ -45,7 +45,6 @@ docker run -d --name longwave-station -p 19080:19080 -v /path/to/data:/data long
 |---|---|
 | `station/` | 长波电台服务端（Rust）：WebDAV `/dav`、管理台 `/admin`、AI 代理 `/v1`、账号引擎 `/api`；打包脚本在 `station/scripts/` |
 | `terminal/` | 长波终端客户端：`longwave/` 为 Rust 工作区（引擎 crates + web-ui + android），`src-tauri/` 为桌面壳，`tools/` 为辅助工具 |
-| `site/` | 官网静态页（零依赖零构建，拷目录即部署） |
 
 ## 文档
 
