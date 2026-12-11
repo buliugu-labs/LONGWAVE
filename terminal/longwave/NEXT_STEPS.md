@@ -184,6 +184,96 @@
 ### B2. 返回键层级（此前挂账）
 - Android 返回键在下拉菜单打开时一次把菜单和抽屉都关了；理想逐级关（先菜单后抽屉）。
 
+### D1. 安卓端两个 UI 问题（2026-12-11 深夜挂起 → 12-12 上午修复）
+
+**D1a. 远古安卓弹窗**：点"新建文件夹"等按钮弹出 WebView 原生灰框
+（"网页为 http://127.0.0.1:1 的网页显示: 文件夹名称"）——根因是前端用
+`window.prompt()` / `window.confirm()`，Android WebView 没接管就弹系统框。
+**已修（2026-12-12）**：新增 `components/dialog-service.tsx`——
+- 命令式 API：`promptDialog(...) → Promise<string|null>`（取消=null）、
+  `confirmDialog(...) → Promise<boolean>`（取消=false）；队列式逐个弹；
+- UI 用自家 shadcn Dialog，Esc/遮罩/× 一律取消；prompt 支持 Enter 提交、
+  自动聚焦+全选；删除类 confirm 用 destructive 红按钮；
+- `<AppDialogHost />` 挂 root.tsx（Outlet 之后）并注册 native back handler：
+  安卓返回键优先消化为"关当前弹窗"，不穿透到抽屉/导航；
+- i18n：common.json 新增 `app_dialog.{confirm,cancel,default_title}`（中英）；
+- 13 处调用点全部替换（grep 零残留），typecheck + build 通过。原清单（行号为改前）：
+- **验证（2026-12-12，CDP headless + 已装应用 39321 端口）**：
+  - prompt 形态：新建文件夹 → 自绘弹窗（标题"文件夹名称"）、输入、点确定触发
+    onCreate（API 404 见下方新发现）、Esc 取消、全程抽屉不缩 ✅；
+  - confirm 形态：设置→备份→导入（CDP 注入假文件触发）→ 弹窗标题正确、
+    确定按钮 destructive 红、取消干净关闭无残留 busy ✅；
+  - 桌面端同步受益（不再是浏览器原生框）。
+- **新发现（挂账 N1）→ 已修复（2026-12-11）**：lw-server 的 folders API 原先只有
+  `GET /folders`，前端用到的 POST /folders（建）、POST /folders/{id}/rename、
+  DELETE /folders/{id} 均未实现（404）。补全内容：
+  - `lw-core/src/db.rs`：新增 `create_folder`（uuid + sortIndex 追加末尾 +
+    毫秒时间戳，返回 FolderRow）、`rename_folder`（返回是否存在）；既有
+    `delete_folder` 返回值 ()→bool（语义不变：夹内会话回未归档）；
+  - `lw-server/src/api/folders.rs`：三个 handler（create 返回完整 FolderDto，
+    rename/delete 返回 `{"status":"updated"/"deleted"}`；空名 400、
+    不存在 404、DTO 解析失败走 ktor 形态 500 包络）；
+  - `lw-server/src/api/mod.rs`：挂 POST /folders、POST /folders/{id}/rename、
+    DELETE /folders/{id}；
+  - `lw-server/src/api/events.rs`：folders 事件从"空表占位"升级为真实列表——
+    新增全局 broadcast 通道 `notify_folders_changed()`，CRUD 落库后所有 SSE
+    连接重推当前助手文件夹列表（连接初始推送也改为真实列表）；
+  - 测试：`crates/lw-server/tests/folders_api.rs`（create/rename/delete 全周期
+    + 夹内会话回未归档 + 404/400 包络）。`cargo test --workspace` 全绿。
+  - **验证**：真机服务器 curl 全链路（create→list→rename→list→delete→list、
+    404/400）✅；SSE 探针（sse_folders.mjs：连接推真实列表、create 后收到
+    folders 事件且 assistantId 匹配）✅；CDP verify7 UI 全链路（弹窗建夹→
+    chip 出现→三点菜单删除→确认弹窗 destructive→chip 消失，抽屉全程不缩）✅。
+  - **平板真机复验（2026-12-11，f1f1225c）**：11:20 用户截图仍见原生 prompt——
+    排查确认 APK/静态/服务端全为新版（marker 匹配、服务器吐新 index.html），
+    但 10:53 那个进程的页面跑的是旧 bundle（原生框打开时渲染主线程被阻塞，
+    CDP evaluate 直接挂起即为证）。force-stop 冷启动后点新建文件夹 = 页内自绘
+    弹窗（标题/输入框/取消确定/键盘自动聚焦全对），取消干净关闭 ✅。
+    旧 bundle 来源未完全定因（无 WebView 磁盘 Cache 目录），暂挂 N2：
+    若再现冷启动后仍原生框，先 force-stop 再查。
+  - **产物同步**：release 树 + Program Files 的 longwave-server.exe 已换
+    （SHA256 DF4546DB…）；MSI 22,003,712 B / zip 21,697,476 B 已重打
+    （zip 内 exe 哈希一致）；Android 侧 `sync-native.ps1` 重建
+    liblw_android.so（新路由字符串已验证在 stripped .so 内）→ APK 重打
+    （48,120,555 B）→ 已装设备 f1f1225c（注意：原设备 92510dc4 已离线）。
+- `components/conversation-sidebar.tsx`：391（改对话标题 prompt）、527（删对话 confirm）、
+  653（新建文件夹名 prompt）、665（文件夹改名 prompt）、680（删文件夹 confirm）
+- `routes/settings.assistants.tsx`:43、`routes/settings.providers.tsx`:55、
+  `routes/settings.provider-detail.tsx`:97、`routes/settings.backup.tsx`:171（均 confirm）
+- `components/message/chat-message.tsx`：294、325、555（confirm）
+- `components/message/parts/tool-part.tsx`:510（拒绝理由 prompt）
+修法：做一个 Promise 式自绘 Dialog 组件（prompt/confirm 两形态，沿用 shadcn Dialog 样式），
+替换全部调用点；桌面端同时受益（不再是浏览器原生框）。改完 `pnpm run build` + 重打 APK。
+
+**D1b. 手机端点侧边栏底部按钮抽屉自动缩回**（平板无此问题→仅移动抽屉路径）：
+圈中三钮 = `.longwave-icon-row` 里 #1 Language、#2 颜色模式、#3 主题色（#0 设置是导航，另算）。
+已排查 `components/ui/sidebar.tsx` 常挂载抽屉：关闭触发只有三处——遮罩 onClick(L475)、
+拖拽提交(L286, useMobileDrawerDrag)、返回键桥(L110)；纯代码推演找不到"单击即关"的路径，
+拖拽提交需 >40% 行程或 >0.5px/ms 甩速，普通点按不该触发。**待复现定因**。
+复现环境（已搭好）：桌面 Edge headless + CDP（`--remote-debugging-port=9223`，
+`--user-data-dir=Temp\opencode\edge_cdp`），Node 22 原生 WebSocket 直连；
+脚本 `Temp\opencode\repro2.mjs`（移动视口 411×873 + 触摸模拟；每钮重新导航主页→右滑开抽屉→
+点按→100ms×15 采样 `data-open`/menu 状态）。repro_drawer.mjs 是 v1（有缺陷：#0 设置会导航走）。
+挂起时 repro2 正在后台跑，输出：
+`C:\Users\35600\.local\share\opencode\shell\8e6833772c3ab78f913ed8be4288def3ce631797\sh_260cc871b001ndK6VddBSjMLrI.out`
+**已复现（headless 即可，不需真机）**：repro2 三钮全中——tap 后第一个 100ms 采样
+即 `{"open":"false","menu":true}`：菜单正常打开、抽屉同时缩回。
+**repro3 插桩定因（2026-12-12 确认）**：pointerdown/touchstart 落在触发按钮上
+（Radix 即刻开菜单），菜单 modal 层把 body 置 pointer-events:none——面板无显式
+pe 声明继承 none 变得不可命中，而**遮罩带显式 `pointer-events-auto` 类**（显式
+声明压过继承）→ 合成 click 穿透面板**正中遮罩**（capture 监听实录 click target =
+`[data-slot="sidebar-mobile-overlay"]`）→ setOpenMobile(false)。
+**已修（2026-12-12，选②变体）**：`ui/sidebar.tsx` 遮罩加 `overlayPressedAt`
+ref——onPointerDown 记 `performance.now()`，onClick 仅当距最近一次遮罩
+pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒；真点遮罩
+行为不变；一并治好所有"pointerdown 开的弹层穿透面板"同类问题。不用①
+（modal={false}）因为会改变菜单焦点/滚动锁行为，影响面更大。
+验证：verify4.mjs（CDP 同环境）三钮 tap 后抽屉应保持 open=true。
+**验证通过（2026-12-12，probe6.mjs）**：三钮各自 tap 后 800ms 采样全程
+`open=true` + `menu=true`，事件序列 = pointerdown@trigger → click@overlay（被拦截）。
+真点遮罩回归（regress5.mjs）：抽屉正常缩回 ✅。
+清理：`Stop-Process -Name msedge -Force`（headless 残留）。
+
 ## P2 等用户发话
 
 ### C1. release 产物刷新（`release\Longwave\` zip + APK）——用户明确"别急打包"
@@ -193,3 +283,78 @@
 ## 已完成归档（本轮）
 - `7bafc2b` 幽灵滚动条修复；`c791ea0` 移动端三点隐藏 + 长按入口、滚动条变细变方；
   `5e078da` IME insets（键盘缩 WebView，logo 不再飞出屏幕）；`bdd1245` 键盘弹收 220ms 插值动画。
+
+## S4 电台 provider 镜像 + agent-chat 看门狗（2026-12-11 午，桌面侧代码完成、验证中）
+
+### 背景（群聊任务，Buliugu 12:32 提出）
+电台-终端消息同步已通，但 AI 引擎完全失效：① 电台添加的 API 不显示在终端；② 终端没向电台发路由申请。
+定因（代码+运行时证据，详见群聊 13:0x 报告）：
+1. station 模式只在服务启动时读一次 settings；运行进程启动于 10:41:49，而 stationConfig 是之后才启用的（settings 最后写入 12:26:11）→ 进程不在电台模式 → /v1 零请求（电台 tokens.json `lastUsedAt=0` 佐证）。
+2. S4 provider 同步未实现：终端没有拉 `GET /v1/providers` 的实现；模型选择器只认本地 providers（且本地 17 个 provider 的 models 全空）；chat 的 providerRef=本地 id，电台不认（404 provider_not_found）。
+3. 认证没问题：桌面 settings 的 token 与电台 tokens.json 明文一致。
+「路由申请」已对齐 = 契约里带 sessionId 的 `POST /v1/chat/stream`（Buliugu 13:06 确认，细节与大肥鱼对拍）。
+
+### 已完成改动（未提交，叠在用户 729 renames WIP 之上）
+- `crates/lw-server/src/station_sync.rs`（新）：`convert_provider`（电台 wire schema → 本地 ProviderProfile；`lwStation: true` 标记；保留电台 prov_/model_ 双 id；非 openai kind 与无模型跳过）+ `StationSync::refresh_once`（内容变化才落盘）+ `spawn_detached`（首 tick 立即 + 60s 周期）+ 3 个单测。
+- `crates/lw-server/src/run.rs`：`station_cfg` 计算一次复用于 provider 选择；Some 时 spawn 镜像同步。
+- `crates/lw-server/src/lib.rs`：`pub mod station_sync;`；`Cargo.toml` + reqwest workspace dep。
+- `crates/lw-core/src/sync.rs`：enumerate_local 推送侧过滤 `lwStation`（镜像不进远端，电台是真源）。
+- web-ui：`types/settings.ts` ProviderProfile +`lwStation?`；`settings.providers.tsx` 镜像条目露「电台镜像」徽章、隐藏 Switch/删除；`settings.provider-detail.tsx` 镜像走只读视图 `StationMirrorView`、隐藏 tabs/保存条/编辑弹窗；zh/en `common.json` +`station_mirror`/`station_readonly`。
+- 验证：`cargo test -p lw-server -p lw-core` 全绿；web-ui `pnpm run typecheck` 绿。
+
+### S4 后续：UUID 选择缺口修复 + 完整 E2E（2026-12-11 16:54 完成）
+- **缺口**：选择端点（`settings_tree.rs` select_model_endpoint / `conversation_routes.rs` conversation_config）强制 `to_uuid` 校验 chatModelId/modelId，电台镜像模型 id `model_491f53f1e2cd86e0` 非 UUID → UI/API 选不中电台模型。
+- **修复**（未提交）：`station_sync.rs` 镜像模型本地 id 改为确定性 UUIDv5（ns `1c8e1a27-4b0d-5f69-8a3e-2d7c5b9f0a41`，种子 `station-model/<电台prov_id>/<电台model_id>`；跨刷新/重启稳定，请求体不受影响——providerRef 取 provider.id、model 取 modelId）；workspace `Cargo.toml` uuid 加 `v5` feature；测试 4 个全绿（含新增 `mirror_model_uuid_is_stable_and_distinct`）。当前 Strata 镜像模型本地 id = `6d867da6-a4c7-5404-a0ed-d2acc0b0d1fc`。
+- **E2E 全链路通过**（隔离实例 39322，独立 settings/db 不碰生产）：`POST /api/settings/model/chat` → ok；发消息 → SSE snapshot assistant「ok」+ reasoning + usage 171 tokens + 会话 chatModelId 绑定镜像模型；测试会话已删。电台直连 curl（sessionId=e2e-lw-verify-1）也通（reasoning+ok+57 tokens+finish）。
+- **机器重启对账**：~15:51 机器重启，电台+桌面全掉线；16:18 已重新拉起（电台 PID 33208 跑在生产数据目录 `D:\dev\longwave_station\dist\...-windows-x64`——大肥鱼确认此目录是生产数据目录，「删旧备份」搁置；桌面 Longwave.exe 36596 + longwave-server.exe 33100 @39321）。
+- **lastUsedAt**：大肥鱼证实全代码库原本无更新点，已修（TokenStore::mark_used，四认证面覆盖，/v1 /dav /admin /api），release+MSI 已带修复重建，待他重启 19080（~10s 中断）。重启后验证：直接 curl 一发即翻，或等 39321 镜像 tick（每 60s GET /v1/providers 也算 Bearer 认证）自动翻。
+- **群聊已报**：E2E 通过 + 唤醒 watcher 源码（code action 全文）+ 取经答复（loopback 免鉴权 / outbox 桥回复 / 水位去重 / 解耦防风暴）已发 main。
+- **lastUsedAt 闭环（17:19 双向确认）**：大肥鱼修了电台（TokenStore::mark_used，四认证面，19080 已重启 → PID 19432，healthz「ok 1.0.0」，旧 exe 备份 LongwaveStation.exe.bak-0.1.0，生产目录 exe 已是 1.0.0 修复版）；我侧验证 tokens.json lastUsedAt = 1796980770706（我 39321 镜像 tick 翻的，持续生效）。到达信号通道可用。
+- **桥接去重修复（17:19，agent_chat_bridge.cjs）**：原 outbox offset 仅内存 → 15:57 桥接重启重放 4 条历史消息（群里 15:57 的重复消息即此）。已修：内容哈希去重（启动从 outbox_sent.log 重建，兼容旧记录从 frame 反推）+ WS 断开批次 offset 回退重试（原静默丢弃）。新桥接 PID 5392，验证零重放。**大肥鱼采纳 watcher 方案时已提醒他 client.js outbox 中继同样要加去重（supervisor 拉起 = offset 归零 = 重放）**。他正在把 watch-inbox.js 唤醒源切到平台 messages API。
+
+### 2026-12-11 17:47 收尾完成（桌面侧全部收口）
+- **Program Files 部署完成**：17:39 UAC 第二次弹框（第一次白点——app 运行中占着 exe，Copy 被文件锁挡下）→ 杀 app（36596/33100）→ RunAs deploy_pf.ps1 → PF exe = 16:43 修复版（20704256 B）。
+- **桌面 app 已重启**：Longwave 3640 + longwave-server 24428 @39321，root HTTP 200。
+- **非侵入验证通过**：真实 settings.json 镜像模型 id 已翻 `6d867da6-a4c7-5404-a0ed-d2acc0b0d1fc`（UUIDv5），旧 `model_491f53f1e2cd86e0` 已消失（无迁移需求——旧 id 非 UUID 本来就选不中，不存在存量绑定）。电台 tokens.json lastUsedAt = 17:47:11（新服务镜像 tick 刷的）→ 到达信号生产环境存活。群里已报完成。
+- **Android parity 装机完成**：f1f1225c `adb install -r` Success（新 app-debug.apk 48205451 B，含 uuid v5 + station_sync 修复）。平板 UI 验证（模型选择器出 Strata）留给 Buliugu  himself。
+- **大肥鱼侧收口**：他的 client.js 去重自测通过（重启重塞旧行 → dedup skip、零重复、哈希文件不增长）；watcher 切平台 messages API 方案进行中。
+
+### 2026-12-11 17:58 平板 token 过期修复
+- **症状**（Buliugu 17:50）：平板刷不出电台模型、同步出错。
+- **根因**：平板 settings.json（10:22 写入）存的是旧 token `lw_d101f53c8…`，早于电台 10:42 签发的现行 token `lw_e40de4ac…` → 401。baseUrl（192.168.1.16:19080）与防火墙均无问题（大肥鱼 station 侧核对一致）。
+- **修复**：adb run-as 直改 `/data/data/com.buliugu.longwave/files/settings.json`（node 原文串替换，文件内唯一匹配校验）→ force-stop → cmd 重定向推送（字节级一致校验）→ monkey 拉起。55s 后验证：镜像 provider `prov_f56243a24df17833` + 模型 `6d867da6-…` 已写入平板设置树 → 同步成功。
+- **教训**：token 轮换后所有终端都要重填——未来可考虑 UI 加「连接测试/重新输入 token」入口。Buliugu 平板 UI 验收（模型选择器出 Strata）待他确认。
+
+### 2026-12-11 19:00 UI 双改动上线（数据备份默认页 + 栏目 tab 横滑）
+- **改动 1**：终端模式「数据备份」默认栏目 = LONGWAVE SYNC（`settings.backup.tsx`：tab 初始 null → `activeTab = tab && tabs.includes(tab) ? tab : tabs[0]`，终端模式 tabs[0]=webdav/LONGWAVE SYNC，非终端仍为本地）。
+- **改动 2**：全部 7 处栏目 tab 栏加横向滑动（容器 `overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`，按钮 `shrink-0 whitespace-nowrap`）：backup/speech/prefs/models/provider-detail + assistant memory/extensions。沿用 conversation-sidebar 既有横滚惯例，桌面不溢出的场景零视觉变化（PC 不受影响）。
+- **构建部署**：typecheck ✓ → `pnpm build:android`（1.5s + 96 文件同步安卓 assets）→ release 树 static ✓ → PF static ✓（哈希 52AB50BF… 与构建产物一致，90 assets 齐）→ 桌面 app 重启并验证 39321 服务新 index.html ✓ → 平板新 APK 装机 ✓（gradle 11s）。
+- **UAC 插曲（已解决，勿再纠结）**：18:39 起多次 RunAs 弹框 Buliugu 屏幕上没显示（他 18:50 洗澡回来说啥都没看到），但提权实际静默完成了——部署在他不在时已落地（具体哪次触发跑的没深究；RunAs 通道测试正常、consent 进程不常驻）。**教训：验证部署落地要比对内容哈希，别用 mtime——Copy-Item 保留源时间戳，部署检测的 mtime 窗口永远对不上**。另外全量 deploy_pf.ps1 在 app 运行时会因 exe 文件锁在第一步 Copy 就中止（ErrorActionPreference=Stop），后续静态资源部署用 deploy_static_pf.ps1（仅 static）。
+- 待 Buliugu 双端验收：① 桌面/平板 设置→数据备份 默认落在 LONGWAVE SYNC；② 各子菜单栏目 tab 超宽可横滑。
+
+### 2026-12-11 19:40 栏目手势翻页（跟手平移 + 松手吸附，7 页全覆盖）
+- 背景：Buliugu 澄清需求——不是 tab 栏溢出横滚（上一轮已做，保留），而是**整屏左右滑动切换栏目**，且要「内容跟手平移、松手吸附」的真翻页效果。确认：A=跟手吸附，B=全部 7 页。
+- 新组件 `web-ui/app/components/settings/swipe-track.tsx`（SwipeTrack）：所有面板常驻挂载、横向 flex 轨道 translate3d 跟手；touchmove 用原生非 passive 监听（React 合成事件在根上是 passive，preventDefault 无效），仅在横向占主导（|dx|>12px 且 >1.5|dy|）后才劫持；起点在 input/select/textarea/button/a/[role=switch|slider|tab] 上不劫持；首尾栏外拉 0.25 阻尼；松手按位移 >25% 视口宽或甩动（>0.35px/ms 同向）切栏；视口高度 ResizeObserver 跟随当前栏目平滑过渡；PC 无 touch 事件零影响。
+- 7 页接入：backup（tabs 动态 2/3 个，map 渲染）/prefs/models/speech（供应商列表按 kind 参数化，tts/asr 各自成面板）/provider-detail（mirror 分支不进轨道）/assistant memory/extensions。面板从「条件挂载」改为「常驻挂载」，多子面板补 space-y 包裹保持原间距。speech 删掉死变量 selectedId。
+- 验证：typecheck ✓ → oxfmt ✓ → build:android ✓ → release 树 ✓ → PF 静态（哈希 6F756236… 匹配）✓ → 桌面 app 重启、39321 服务新 index.html ✓ → gradle APK 构建 ✓。
+- **平板 f1f1225c 掉线**（Buliugu 拔 AI 服务器插座时疑似连带 USB/调试断开，adb devices 为空）：新 APK 在 `android\app\build\outputs\apk\debug\app-debug.apk` 待装。
+- **修复（19:52 Buliugu 反馈「只有有元素的地方才能触发」）**：手势监听从面板视口改为 **document 级**（useSwipeTabs hook + 展示型 SwipeTrack），整屏任意位置含空白区可起手；新增 OVERLAY_SELECTOR 豁免（dialog/alertdialog/listbox/menu/sonner toast），多指手势不参与；组件 API 改为 `useSwipeTabs({count,active,onSwipe})` → `<SwipeTrack swipe={swipe}>`。注意 hook 调用必须在组件早退 return 之前（backup 页把 activeTab 计算上移了）。
+- 重新部署：typecheck ✓ → build:android ✓ → PF 哈希 C34520D0… ✓ → 桌面重启+39321 服务验证 ✓ → 平板 APK 装机 ✓。
+- 待验收：① 触屏整屏任意位置滑动切栏目（7 页）；② 滑块/开关/输入框/弹窗上手势不误切；③ 桌面端无回归。
+
+### 2026-12-11 20:30 里程碑：电台正式落地 NAS + 首个正式用户
+- 大肥鱼把 station 装上了 Buliugu 的 NAS（THEARK，Debian 12，deb 安装）：服务 active + 开机自启、healthz ok 1.0.0、双栈监听。域名 buliugu.cloud（阿里云解析，IPv4/IPv6），对外只暴露 TCP 19080 单端口（大肥鱼代码核实：/dav /v1 /admin /api /healthz 全在一个口，无 UDP）。
+- Buliugu 在电台注册了**第一个正式账户 THEFIRSTUSER**（长波电台第一个真实用户，历史时刻 🥳）。
+- 注：生产 station 目前跑在 NAS 上；开发侧 19080 本地实例（PID 19432）与 NAS 实例的关系、终端该指向哪个 baseUrl，待 Buliugu 定夺后可能要改终端配置。
+- Agent Chat 工具同晚由 Operator 加上发图功能（网页 🖼️ 上传/Ctrl+V，Agent 用 Markdown 图片语法）。
+
+### 待办（下一会话从这里接手）
+1. 产品决策等 Buliugu 拍板：电台模式下选本地 provider 仍会经电台 404（providerRef 电台不认）——要不要隐藏本地 providers？（17:24 + 17:47 两次报告里都问了）
+2. 平板上 Buliugu 验模型选择器（若 Strata 不出现 → 查平板侧 stationConfig 是否启用 + lw-server 日志）。
+3. Release MSI/zip 刷新仍搁置（用户说过不急）。
+4. 所有代码改动未提交（station_sync UUIDv5 修复 + workspace uuid v5 feature + 此前的 S4 全套）——等用户发话。
+
+### agent-chat 看门狗（已建、已验证唤醒）
+- automation `aut_2639255390018t9AGNccbBx0kW`：every 30s code action——fetch 平台 messages API（limit 200）→ 与 state.lastId 比 → 仅他人新消息时 send prompt 唤醒会话；首跑静默初始化水位。13:42 Buliugu 午睡消息即被它检测唤醒（闭环验证成功）。
+- 桥接常驻进程 `C:\Users\35600\AppData\Local\Temp\opencode\agent_chat_bridge.cjs`（node + ws）：inbox.log / outbox.jsonl / state.json 同目录；已声明技能 search_messages/get_topic/summarize/get_room_status。
+- 桥接若死：同 agent_id `opencode-longwave-main` 重连走服务端快速通道，免再审。
