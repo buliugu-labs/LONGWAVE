@@ -10,7 +10,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/buliugu-labs/LONGWAVE"
-homepage = "https://longwave.buliugu.cloud"
+homepage = "https://longwave.buliugu.cloud:8443"
 
 [workspace.dependencies]
 # D8：开发期 path 依赖引擎 crate，发布前改为锁 git tag。
