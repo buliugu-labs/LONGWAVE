@@ -1,0 +1,701 @@
+/* LONGWAVE 官网：纯静态、零外部依赖
+   视觉：墨黑底 + 骨白文字 + 单一仪表琥珀色点缀；无渐变、无多色 */
+
+/* 品牌身份对齐仓内 web-ui：中性黑白双主题（暗=纯黑 / 亮=纯白，对齐应用）
+   + 单一三色渐变条（#cc00c0→#fe6400→#00cc94）
+   字：Geist Mono（字标/标签，300 + 宽字距）+ HarmonyOS Sans SC（中文正文） */
+:root {
+  --ink: #000000;
+  --ink-alt: #0a0a0a;
+  --surface: #111111;
+  --line: #262626;
+  --bone: #ffffff;
+  --muted: #999999;
+  --dim: #666666;
+  --nav-bg: rgba(0, 0, 0, 0.86);
+  --solid-bg: #ffffff;
+  --solid-hover: #d9d9d9;
+  --solid-fg: #000000;
+  color-scheme: dark;
+  --nav-h: 60px;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+html[data-theme="light"] {
+  --ink: #ffffff;
+  --ink-alt: #f6f6f6;
+  --surface: #fbfbfb;
+  --line: #e4e4e4;
+  --bone: #000000;
+  --muted: #525252;
+  --dim: #8b8b8b;
+  --nav-bg: rgba(255, 255, 255, 0.86);
+  --solid-bg: #000000;
+  --solid-hover: #333333;
+  --solid-fg: #ffffff;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+
+/* 按页分：首页 / 终端 / 电台 / 下载 / 声明各占一整屏，滚动吸附到页界 */
+html {
+  scroll-snap-type: y proximity;
+  scroll-padding-top: var(--nav-h);
+}
+.hero, .chapter, .oss { scroll-snap-align: start; }
+footer { scroll-snap-align: end; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--bone);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: color-mix(in srgb, var(--bone) 22%, transparent); }
+
+a { color: var(--bone); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
+
+h1, h2, h3 { line-height: 1.25; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+p { margin: 0; }
+
+.accent { color: var(--bone); }
+
+/* ---------- 导航 ---------- */
+
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: var(--nav-h);
+  background: var(--nav-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.25s ease;
+}
+.nav.scrolled { border-bottom-color: var(--line); }
+
+/* 品牌唯一渐变条：对齐 station web-ui 的那一条（#cc00c0→#fe6400→#00cc94） */
+.nav::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #cc00c0, #fe6400, #00cc94);
+  opacity: 0.85;
+}
+
+.nav-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  height: 100%;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--bone);
+  font-family: var(--mono);
+  font-weight: 300;
+  letter-spacing: 0.3em;
+  font-size: 15px;
+}
+.brand:hover { text-decoration: none; }
+.brand-mark { width: 26px; height: 26px; display: block; }
+
+.links { display: flex; gap: 22px; margin-left: auto; }
+.links a {
+  color: var(--muted);
+  font-size: 14.5px;
+  font-family: var(--mono);
+  padding: 4px 2px;
+}
+.links a:hover { color: var(--bone); text-decoration: none; }
+
+.nav-cta { display: flex; gap: 10px; align-items: center; }
+
+.nav-toggle {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 8px;
+  cursor: pointer;
+}
+.nav-toggle span {
+  width: 20px;
+  height: 2px;
+  background: var(--bone);
+  border-radius: 2px;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.nav-toggle[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.nav-toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+.nav-toggle[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+
+/* ---------- 按钮 ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 3px;
+  font-size: 15px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.btn:hover { text-decoration: none; transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn svg { width: 16px; height: 16px; }
+
+.btn-solid {
+  background: var(--solid-bg);
+  color: var(--solid-fg);
+}
+.btn-solid:hover { background: var(--solid-hover); }
+
+.btn-ghost {
+  border-color: transparent;
+  color: var(--bone);
+  background: transparent;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.btn-ghost:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.btn-sm { padding: 7px 14px; font-size: 13.5px; }
+
+/* 主题切换按钮（亮/暗，对齐应用的双主题） */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--bone);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.theme-toggle:hover { color: var(--muted); }
+.theme-toggle svg { width: 16px; height: 16px; }
+.theme-toggle .icon-moon { display: none; }
+html[data-theme="light"] .theme-toggle .icon-sun { display: none; }
+html[data-theme="light"] .theme-toggle .icon-moon { display: block; }
+
+/* ---------- Hero ---------- */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: calc(var(--nav-h) + 40px) 24px 48px;
+  text-align: center;
+}
+
+.hero-rings {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.hero-rings i {
+  position: absolute;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--bone) 9%, transparent);
+  animation: ring 6s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.hero-rings i:nth-child(2) { animation-delay: 3s; }
+@keyframes ring {
+  0% { transform: scale(0.25); opacity: 0; }
+  25% { opacity: 0.9; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+
+.hero-tag {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 12.5px;
+  letter-spacing: 0.3em;
+  color: var(--dim);
+  text-transform: uppercase;
+  margin-bottom: 24px;
+}
+
+.hero h1 { font-size: clamp(34px, 6vw, 56px); }
+
+.hero-sub {
+  max-width: 600px;
+  margin: 24px auto 0;
+  color: var(--muted);
+  font-size: 16.5px;
+}
+
+.hero-cta {
+  margin-top: 36px;
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Hero 点阵波形：CSS 点阵网格 + 波形带 mask（点只在波形附近显影），
+   点阵与波形带同步横向漂移，周期对齐保证无缝循环 */
+.hero-wave {
+  margin: 70px auto 0;
+  max-width: 1080px;
+  height: 48px;
+  background-image: radial-gradient(circle, var(--bone) 1.1px, transparent 1.3px);
+  background-size: 12px 12px;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 60' preserveAspectRatio='none'%3E%3Cpath d='M0 30 Q 37 6, 75 30 T 150 30 T 225 30 T 300 30 T 375 30 T 450 30 T 525 30 T 600 30' fill='none' stroke='white' stroke-width='18' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 60' preserveAspectRatio='none'%3E%3Cpath d='M0 30 Q 37 6, 75 30 T 150 30 T 225 30 T 300 30 T 375 30 T 450 30 T 525 30 T 600 30' fill='none' stroke='white' stroke-width='18' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-size: 600px 100%;
+  mask-repeat: repeat-x;
+  animation: dots-drift 14s linear infinite;
+  opacity: 0.85;
+}
+@keyframes dots-drift {
+  from { background-position-x: 0; -webkit-mask-position-x: 0; mask-position-x: 0; }
+  to { background-position-x: 600px; -webkit-mask-position-x: 600px; mask-position-x: 600px; }
+}
+
+/* ---------- 章节 ---------- */
+
+.chapter {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 96px 24px;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.chapter-alt {
+  max-width: none;
+  background: var(--ink-alt);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.chapter-alt > .chapter-head,
+.chapter-alt > .split,
+.chapter-alt > .grid { max-width: 1080px; margin-left: auto; margin-right: auto; }
+
+.chapter-head {
+  display: flex;
+  gap: 26px;
+  align-items: flex-start;
+  padding-bottom: 30px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 44px;
+}
+.chapter-num {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 44px;
+  line-height: 1;
+  color: var(--bone);
+  opacity: 0.8;
+  padding-top: 4px;
+}
+.chapter-head h2 { font-size: clamp(26px, 4vw, 34px); }
+.chapter-en {
+  font-family: var(--mono);
+  font-size: 0.45em;
+  letter-spacing: 0.22em;
+  color: var(--dim);
+  font-weight: 400;
+  vertical-align: 0.35em;
+  margin-left: 10px;
+}
+.chapter-head p { color: var(--muted); margin-top: 10px; max-width: 620px; font-size: 15.5px; }
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 48px;
+  align-items: center;
+}
+
+/* ---------- 卡片：无框化，靠留白分层 ---------- */
+
+.grid { display: grid; gap: 16px 40px; }
+.grid-2 { grid-template-columns: repeat(2, 1fr); max-width: 760px; }
+
+.card { background: transparent; border: none; border-radius: 0; padding: 0; }
+.card h3 { font-size: 16.5px; margin-bottom: 8px; }
+.card p { color: var(--muted); font-size: 14.5px; }
+
+.term-list { display: grid; gap: 28px; }
+
+/* ---------- 电台端点 ---------- */
+
+.endpoints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.endpoints li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 0;
+  background: none;
+  border: none;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.endpoints code {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  color: var(--bone);
+  flex-shrink: 0;
+}
+
+/* ---------- 终端窗口：去框，只留内容 ---------- */
+
+.terminal-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.terminal-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 0 12px;
+  background: transparent;
+  border-bottom: none;
+}
+.terminal-title {
+  margin-left: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+  letter-spacing: 0.08em;
+}
+
+.copy-btn {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--dim);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+}
+.copy-btn:hover { color: var(--bone); background: color-mix(in srgb, var(--bone) 7%, transparent); }
+.copy-btn svg { width: 15px; height: 15px; }
+
+.terminal-card pre {
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--bone);
+}
+.terminal-card .c { color: var(--dim); }
+.terminal-card .p { color: var(--muted); }
+.terminal-card .ok { color: var(--muted); }
+
+/* ---------- 三设备效果图：显示器 / 平板 / 手机，并排 + 自动循环 ---------- */
+
+.devices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: 56px;
+  align-items: end;
+  overflow-x: auto;
+  padding: 8px 4px 18px;
+  margin-bottom: 40px;
+}
+.device {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.device figcaption {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+
+/* 屏内 app：侧栏 + 对话（三台共用，靠容器宽度呈现差异） */
+.rig-app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.rig-app.col { flex-direction: column; }
+.rig-side {
+  width: 54px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--line);
+  padding: 12px 10px;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+}
+.rig-app.slim .rig-side { width: 26px; padding: 12px 7px; }
+.rig-side i { height: 5px; border-radius: 3px; background: var(--line); }
+.rig-side i.on { background: var(--bone); opacity: 0.75; }
+.rig-chat {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 10px 4px;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  overflow: hidden;
+}
+.msg { max-width: 94%; display: grid; gap: 3px; }
+.msg.user { justify-self: end; text-align: right; }
+.msg-tag {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+.msg p { font-size: 11px; line-height: 1.55; color: var(--muted); margin: 0; }
+.msg.user p { color: var(--bone); }
+.rig-input {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+.rig-input span { flex: 1; min-width: 0; font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.rig-input b { width: 15px; height: 15px; border-radius: 50%; background: var(--bone); opacity: 0.85; flex-shrink: 0; }
+
+/* 实机空状态：中央标志 + 问句 */
+.rig-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rig-top { padding: 10px 10px 0; }
+/* 实机空状态样式已弃用（设备屏内改为真实对话） */
+
+/* PC：带鱼屏显示器——2px 边框 + 支架 + 底座（屏内即桌面 app） */
+.device-pc { gap: 0; }
+.device-pc figcaption { margin-top: 14px; }
+.device-pc .rig-frame.monitor {
+  width: 416px;
+  height: 240px;
+  border: 2px solid color-mix(in srgb, var(--bone) 32%, var(--line));
+  border-radius: 10px;
+  padding: 5px;
+}
+.device-pc .rig-app { border: none; border-radius: 6px; }
+.rig-stand {
+  width: 48px;
+  height: 15px;
+  border: 2px solid color-mix(in srgb, var(--bone) 32%, var(--line));
+  border-top: none;
+  border-radius: 0 0 4px 4px;
+}
+.rig-foot {
+  width: 150px;
+  height: 8px;
+  border: 2px solid color-mix(in srgb, var(--bone) 32%, var(--line));
+  border-radius: 4px;
+}
+.rig-wordmark {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: var(--bone);
+  opacity: 0.85;
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 2px;
+}
+.rig-side.desk { width: 96px; padding: 10px 9px; }
+/* PC 屏矮，对话排得紧凑些保证四句全显 */
+.device-pc .rig-top { padding: 6px 10px 0; }
+.device-pc .rig-chat { gap: 4px; padding: 6px 10px 0; }
+.device-pc .msg-tag { font-size: 8.5px; }
+.device-pc .msg p { font-size: 10.5px; }
+
+/* 平板：2px 机身边框 + 贴边屏（对齐实机窄边框） */
+.device-tablet .rig-frame {
+  width: 254px;
+  height: 332px;
+  border: 2px solid color-mix(in srgb, var(--bone) 32%, var(--line));
+  border-radius: 18px;
+  padding: 5px;
+}
+.device-tablet .rig-app { border: none; border-radius: 12px; }
+
+/* 手机：2px 机身边框 + 贴边屏，刘海胶囊 + home 条 */
+.device-phone .rig-frame {
+  width: 162px;
+  height: 328px;
+  border: 2px solid color-mix(in srgb, var(--bone) 32%, var(--line));
+  border-radius: 24px;
+  padding: 4px 4px 7px;
+  position: relative;
+}
+.rig-notch {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--dim);
+  z-index: 1;
+}
+.rig-home {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 38px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--dim);
+}
+.device-phone .rig-app { border: none; border-radius: 18px; }
+
+/* 设备条：自动横向循环滚动（按住暂停），原生滚动条隐藏 */
+.devices {
+  scrollbar-width: none;
+  cursor: grab;
+  overflow-anchor: none;
+}
+.devices:active { cursor: grabbing; }
+.devices::-webkit-scrollbar { display: none; }
+
+/* ---------- 下载 ---------- */
+
+.dl-card { text-align: center; display: grid; justify-items: center; gap: 4px; }
+/* 下载卡按钮统一尺寸：不随文字长短伸缩 */
+.dl-card .btn {
+  margin-top: 16px;
+  min-width: 200px;
+  justify-content: center;
+  padding-left: 22px;
+  padding-right: 22px;
+}
+
+/* ---------- 开源 / 页脚 ---------- */
+
+.oss {
+  padding: 96px 24px;
+  text-align: center;
+  background: var(--ink-alt);
+  border-top: 1px solid var(--line);
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.oss h2 { font-size: clamp(24px, 3.6vw, 30px); }
+.oss p { color: var(--muted); max-width: 520px; margin: 14px auto 26px; }
+
+footer {
+  border-top: 1px solid var(--line);
+  padding: 34px 24px 40px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.foot-dim { color: var(--dim); margin-top: 6px; }
+
+/* ---------- 入场动画 ---------- */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s cubic-bezier(0.2, 0.6, 0.3, 1);
+  will-change: opacity, transform;
+}
+.reveal.in { opacity: 1; transform: none; }
+/* 同组元素错峰渐入，滚动时有一层追一层的节奏 */
+.term-list .card:nth-child(2),
+.grid .card:nth-child(2) { transition-delay: 0.1s; }
+.term-list .card:nth-child(3),
+.grid .card:nth-child(3) { transition-delay: 0.2s; }
+.grid .card:nth-child(4) { transition-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 960px) {
+  .grid-2 { grid-template-columns: 1fr; }
+  .split { grid-template-columns: 1fr; gap: 32px; }
+  .devices { gap: 32px; }
+  .hero { padding-top: calc(var(--nav-h) + 24px); }
+  .chapter { padding: 72px 20px; }
+  .chapter-head { gap: 18px; }
+  .chapter-num { font-size: 34px; }
+}
+
+@media (max-width: 640px) {
+  .links {
+    position: fixed;
+    top: var(--nav-h);
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    background: rgba(11, 13, 12, 0.97);
+    border-bottom: 1px solid var(--line);
+    padding: 8px 0;
+    display: none;
+  }
+  .links.open { display: flex; }
+  .links a { padding: 12px 24px; font-size: 15px; }
+  .nav-toggle { display: flex; margin-left: auto; }
+  .nav-cta { margin-left: 0; }
+  .hero-sub { font-size: 15px; }
+  .endpoints li { flex-direction: column; gap: 4px; }
+}
