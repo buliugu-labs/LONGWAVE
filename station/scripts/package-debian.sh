@@ -73,7 +73,7 @@ Section: net
 Priority: optional
 Architecture: $ARCH
 Maintainer: cn451000 <cn451000@users.noreply.github.com>
-Homepage: https://longwave.buliugu.cloud
+Homepage: https://longwave.buliugu.cloud:8443
 Depends: libc6
 Description: Longwave Station - self-hosted sync hub for AI terminals
  Longwave Station is a self-hosted server providing a WebDAV sync
