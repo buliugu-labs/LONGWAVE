@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LONGWAVE · 极简、本地优先的跨平台 AI 终端</title>
+<meta name="description" content="LONGWAVE：极简、本地优先的跨平台 AI 终端。搭配自托管的长波电台（Longwave Station），对话、模型与配置在设备间无缝同步，数据不经过任何第三方服务器。">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<script>
+  // 早置主题，避免闪白/闪黑：localStorage 优先，其次系统偏好
+  (function () {
+    var t = "dark";
+    try {
+      t = localStorage.getItem("lw-site-theme");
+      if (t !== "light" && t !== "dark") {
+        t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+    } catch (e) {}
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="nav-inner">
+    <a class="brand" href="#top" aria-label="LONGWAVE 首页">
+      <img class="brand-mark" src="logo.svg" alt="" width="26" height="26">
+      <span>LONGWAVE</span>
+    </a>
+    <nav class="links" id="nav-links" aria-label="站内导航">
+      <a href="#terminal">终端</a>
+      <a href="#station">电台</a>
+      <a href="#download">下载</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost btn-sm" href="https://github.com/buliugu-labs/LONGWAVE" rel="noopener">GitHub</a>
+      <a class="btn btn-solid btn-sm" href="#download">下载</a>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换亮色/暗色主题">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <button class="nav-toggle" aria-label="打开菜单" aria-expanded="false" aria-controls="nav-links">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="hero-rings" aria-hidden="true"><i></i><i></i></div>
+  <p class="hero-tag reveal">LONGWAVE · 长波 · self-hosted · local-first</p>
+  <h1 class="reveal">终端与电台，<br>两条主线，<span class="accent">一个信号。</span></h1>
+  <p class="hero-sub reveal">极简、本地优先的跨平台 AI 终端，搭配自托管的长波电台（Longwave Station）：对话、模型与配置在设备之间无缝同步。你的数据，只握在你自己手里。</p>
+  <div class="hero-cta reveal">
+    <a class="btn btn-solid" href="#download">立即下载</a>
+    <a class="btn btn-ghost" href="https://github.com/buliugu-labs/LONGWAVE" rel="noopener">浏览源码</a>
+  </div>
+  <div class="hero-wave" aria-hidden="true"></div>
+</section>
+
+<section id="terminal" class="chapter">
+  <div class="chapter-head reveal">
+    <span class="chapter-num" aria-hidden="true">01</span>
+    <div>
+      <h2>终端 <span class="chapter-en">TERMINAL</span></h2>
+      <p>客户端一线：对话与配置住在本地，电台离线也能接着用；桌面与移动共用同一个 Rust 内核。</p>
+    </div>
+  </div>
+  <div class="devices reveal" tabindex="0" aria-label="多设备一览，可左右滚动">
+    <figure class="device device-pc">
+      <div class="rig-frame monitor">
+        <div class="rig-app">
+          <div class="rig-side desk">
+            <span class="rig-wordmark">LONGWAVE</span>
+            <i class="on"></i><i></i><i></i><i></i>
+          </div>
+          <div class="rig-main">
+            <div class="rig-top"><span class="msg-tag">电台接入</span></div>
+            <div class="rig-chat">
+              <div class="msg user"><span class="msg-tag">用户</span><p>电台怎么连接？</p></div>
+              <div class="msg"><span class="msg-tag">LONGWAVE</span><p>设置里填地址和令牌，即连。</p></div>
+              <div class="msg user"><span class="msg-tag">用户</span><p>好，这就去试。</p></div>
+              <div class="msg"><span class="msg-tag">LONGWAVE</span><p>遇到问题欢迎提 issue。</p></div>
+            </div>
+            <div class="rig-input"><span>输入消息…</span><b></b></div>
+          </div>
+        </div>
+      </div>
+      <div class="rig-stand" aria-hidden="true"></div>
+      <div class="rig-foot" aria-hidden="true"></div>
+      <figcaption>PC · 桌面</figcaption>
+    </figure>
+    <figure class="device device-tablet">
+      <div class="rig-frame tablet">
+        <div class="rig-app">
+          <div class="rig-side"><i class="on"></i><i></i><i></i></div>
+          <div class="rig-main">
+            <div class="rig-top"><span class="msg-tag">消息同步</span></div>
+            <div class="rig-chat">
+              <div class="msg user"><span class="msg-tag">用户</span><p>消息如何同步？</p></div>
+              <div class="msg"><span class="msg-tag">LONGWAVE</span><p>加密存储，多端自动归并。</p></div>
+              <div class="msg user"><span class="msg-tag">用户</span><p>平板上接着聊也行？</p></div>
+              <div class="msg"><span class="msg-tag">LONGWAVE</span><p>同一账号，上下文实时跟上。</p></div>
+            </div>
+            <div class="rig-input"><span>输入消息…</span><b></b></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>平板 · TABLET</figcaption>
+    </figure>
+    <figure class="device device-phone">
+      <div class="rig-frame phone">
+        <span class="rig-notch" aria-hidden="true"></span>
+        <div class="rig-app col">
+          <div class="rig-top"><span class="msg-tag">无电台使用</span></div>
+          <div class="rig-chat">
+            <div class="msg user"><span class="msg-tag">用户</span><p>没有电台能用吗？</p></div>
+            <div class="msg"><span class="msg-tag">LONGWAVE</span><p>能，终端直连上游 API；电台恢复后自动同步。</p></div>
+          </div>
+          <div class="rig-input"><span>输入消息…</span><b></b></div>
+        </div>
+        <span class="rig-home" aria-hidden="true"></span>
+      </div>
+      <figcaption>手机 · MOBILE</figcaption>
+    </figure>
+  </div>
+  <div class="term-list">
+    <article class="card reveal">
+      <h3>本地优先</h3>
+      <p>对话与配置存于本地数据库，电台离线也能接着用。同步是可选增强，而不是前提条件。</p>
+    </article>
+    <article class="card reveal">
+      <h3>跨平台同一内核</h3>
+      <p>Windows 桌面（托盘常驻、MSI 安装）与 Android 移动（触屏重排、整屏手势），体验一致、行为一致。</p>
+    </article>
+    <article class="card reveal">
+      <h3>模型自带</h3>
+      <p>接入任意 OpenAI 兼容 API；电台统一代理与镜像模型列表，终端开箱即用。</p>
+    </article>
+  </div>
+</section>
+
+<section id="station" class="chapter chapter-alt">
+  <div class="chapter-head reveal">
+    <span class="chapter-num" aria-hidden="true">02</span>
+    <div>
+      <h2>电台 <span class="chapter-en">STATION</span></h2>
+      <p>服务端一线：部署在你自己的服务器。Rust 编写，单二进制或 Docker 均可，单端口承载同步、代理与管理台。</p>
+    </div>
+  </div>
+  <div class="split">
+    <div class="reveal">
+      <ul class="endpoints">
+        <li><code>/dav</code><span>WebDAV 同步端点：对话、配置与备份</span></li>
+        <li><code>/v1</code><span>OpenAI 兼容 AI 代理：模型统一入口</span></li>
+        <li><code>/admin</code><span>Web 管理台：账号、令牌、可见范围</span></li>
+        <li><code>/api</code><span>账号与会话 API：终端认证基础</span></li>
+        <li><code>/healthz</code><span>健康检查：版本与存活自检</span></li>
+      </ul>
+    </div>
+    <div class="terminal-card reveal">
+      <div class="terminal-head">
+        <span class="terminal-title">deploy — 你的服务器</span>
+        <button class="copy-btn" data-copy="target" aria-label="复制部署命令">
+          <svg viewBox="0 0 16 16"><path fill="currentColor" d="M0 6.75C0 5.784.784 5 1.75 5h1.5c.71 0 1.33.43 1.6 1.05.63-.3 1.37-.3 2 0l1.4-2.8A1.75 1.75 0 0 1 9.83 2h4.42c.966 0 1.75.786 1.75 1.75v4.5a1.75 1.75 0 0 1-1.75 1.75h-4.42a1.75 1.75 0 0 1-1.58-1.25l-1.4-2.8c-.63.3-1.37.3-2 0A1.75 1.75 0 0 1 3.25 7h-1.5A1.75 1.75 0 0 1 0 5.25v-1.5Zm10-.75v4a.25.25 0 0 0 .25.25h4.25a.25.25 0 0 0 .25-.25v-4a.25.25 0 0 0-.25-.25h-4.25A.25.25 0 0 0 10 6Zm-6.75.25a.25.25 0 0 0-.25.25v1.5c0 .138.112.25.25.25h1.5a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25Z"/></svg>
+        </button>
+      </div>
+<pre id="target"><code><span class="c"># 在任意 NAS / VPS 上部署电台</span>
+<span class="p">$</span> git clone https://github.com/buliugu-labs/LONGWAVE.git
+<span class="p">$</span> cd LONGWAVE/station <span class="p">&amp;&amp;</span> docker compose up -d
+
+<span class="ok">✔</span> longwave-station   listening on :19080
+<span class="ok">✔</span> healthz            ok · 1.0.0
+<span class="ok">✔</span> systemd            enabled · 开机自启</code></pre>
+    </div>
+  </div>
+</section>
+
+<section id="download" class="chapter">
+  <div class="chapter-head reveal">
+    <span class="chapter-num" aria-hidden="true">↓</span>
+    <div>
+      <h2>下载 <span class="chapter-en">DOWNLOAD</span></h2>
+      <p>所有安装包同步发布于 GitHub Releases。</p>
+    </div>
+  </div>
+  <div class="grid grid-2">
+    <article class="card dl-card reveal">
+      <h3>Windows · x64</h3>
+      <p>MSI 安装器 / 便携 ZIP，含桌面壳与服务端。</p>
+      <a class="btn btn-solid" href="https://github.com/buliugu-labs/LONGWAVE/releases" rel="noopener">获取 Windows 包</a>
+    </article>
+    <article class="card dl-card reveal">
+      <h3>Linux · x64</h3>
+      <p>deb / AppImage，与桌面端同一内核、同一行为。</p>
+      <a class="btn btn-solid" href="https://github.com/buliugu-labs/LONGWAVE/releases" rel="noopener">获取 Linux 包</a>
+    </article>
+    <article class="card dl-card reveal">
+      <h3>Android · arm64</h3>
+      <p>APK 直装，无需商店；与桌面端同一账号体系。</p>
+      <a class="btn btn-solid" href="https://github.com/buliugu-labs/LONGWAVE/releases" rel="noopener">获取 Android 包</a>
+    </article>
+    <article class="card dl-card reveal">
+      <h3>电台 · 自托管</h3>
+      <p>单二进制或 Docker，部署到你自己的服务器；单端口承载同步、代理与管理台。</p>
+      <a class="btn btn-ghost" href="https://github.com/buliugu-labs/LONGWAVE/tree/main/station" rel="noopener">部署电台 →</a>
+    </article>
+  </div>
+</section>
+
+<section class="oss">
+  <div class="reveal">
+    <h2>开源，且只会开源</h2>
+    <p>MIT 许可。终端与电台的全部源码都在 GitHub 上，欢迎审查、提问与共建。</p>
+    <a class="btn btn-ghost" href="https://github.com/buliugu-labs/LONGWAVE" rel="noopener">github.com/buliugu-labs/LONGWAVE</a>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>© 2026 buliugu-labs · LONGWAVE 以 MIT 许可发布</p>
+  <p class="foot-dim">在万物皆上云的时代，你选择了自己织一朵云。</p>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>
