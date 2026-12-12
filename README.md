@@ -4,7 +4,7 @@
 
 **极简、本地优先的跨平台 AI 终端。** 由 Tauri + Rust 驱动，配备自托管的「长波电台」（Longwave Station），实现多设备无缝同步。
 
-> 官网：<https://longwave.buliugu.asia> （IPv6备用站：<https://longwave.buliugu.cloud:8080>）· 源码：<https://github.com/buliugu-labs/LONGWAVE>
+> 官网：<https://longwave.buliugu.asia>（IPv6 备用站：<https://longwave.buliugu.cloud:8443>）· 源码：<https://github.com/buliugu-labs/LONGWAVE>
 
 ## 两条主线
 
@@ -32,12 +32,9 @@
 ```bash
 # Debian / Ubuntu
 sudo dpkg -i longwave-station_<version>_amd64.deb
-
-# 或 Docker
-docker run -d --name longwave-station -p 19080:19080 -v /path/to/data:/data longwave-station:<version>
 ```
 
-详细部署（反向代理 HTTPS、NAS、开机自启）见 [station/README.md](station/README.md)。
+Docker（NAS / VPS）部署与详细配置（反向代理 HTTPS、开机自启）见 [station/README.md](station/README.md)。
 
 ## 仓库结构
 

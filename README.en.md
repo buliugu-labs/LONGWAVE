@@ -4,7 +4,7 @@
 
 **Minimal, local-first, cross-platform AI terminal.** Powered by Tauri + Rust, with a self-hosted Longwave Station for seamless multi-device sync.
 
-> Website: <https://longwave.buliugu.cloud:8443> · Source: <https://github.com/buliugu-labs/LONGWAVE>
+> Website: <https://longwave.buliugu.asia> (IPv6 backup: <https://longwave.buliugu.cloud:8443>) · Source: <https://github.com/buliugu-labs/LONGWAVE>
 
 ## Two Lines
 
@@ -32,12 +32,9 @@
 ```bash
 # Debian / Ubuntu
 sudo dpkg -i longwave-station_<version>_amd64.deb
-
-# or Docker
-docker run -d --name longwave-station -p 19080:19080 -v /path/to/data:/data longwave-station:<version>
 ```
 
-For detailed deployment (HTTPS reverse proxy, NAS, auto-start), see [station/README.md](station/README.md).
+For Docker (NAS / VPS) deployment and detailed configuration (HTTPS reverse proxy, auto-start), see [station/README.md](station/README.md).
 
 ## Repository Layout
 
