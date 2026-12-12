@@ -4,7 +4,7 @@
 
 **极简、本地优先的跨平台 AI 终端。** 由 Tauri + Rust 驱动，配备自托管的「长波电台」（Longwave Station），实现多设备无缝同步。
 
-> 官网：<https://longwave.buliugu.cloud> · 源码：<https://github.com/buliugu-labs/LONGWAVE>
+> 官网：<https://longwave.buliugu.cloud:8443> · 源码：<https://github.com/buliugu-labs/LONGWAVE>
 
 ## 两条主线
 
