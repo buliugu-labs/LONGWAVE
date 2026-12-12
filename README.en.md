@@ -4,7 +4,7 @@
 
 **Minimal, local-first, cross-platform AI terminal.** Powered by Tauri + Rust, with a self-hosted Longwave Station for seamless multi-device sync.
 
-> Website: <https://longwave.buliugu.cloud> · Source: <https://github.com/buliugu-labs/LONGWAVE>
+> Website: <https://longwave.buliugu.cloud:8443> · Source: <https://github.com/buliugu-labs/LONGWAVE>
 
 ## Two Lines
 
