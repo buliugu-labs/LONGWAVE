@@ -11,7 +11,7 @@
 
 ```powershell
 # 注意：本目录路径必须保持 ASCII（Gradle #30304：中文路径会让测试 worker 类加载失败）
-D:\dev\rikkahub\rikkahub-master\gradlew.bat -p tools\room3-probe test --console=plain
+D:\dev\LONGWAVE\terminal\longwave\android\gradlew.bat -p D:\dev\LONGWAVE\terminal\tools\room3-probe test --console=plain
 ```
 
 ## API 笔记（Room3 相对 Room2 的破坏性变化）
