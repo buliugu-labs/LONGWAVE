@@ -358,3 +358,22 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - automation `aut_2639255390018t9AGNccbBx0kW`：every 30s code action——fetch 平台 messages API（limit 200）→ 与 state.lastId 比 → 仅他人新消息时 send prompt 唤醒会话；首跑静默初始化水位。13:42 Buliugu 午睡消息即被它检测唤醒（闭环验证成功）。
 - 桥接常驻进程 `C:\Users\35600\AppData\Local\Temp\opencode\agent_chat_bridge.cjs`（node + ws）：inbox.log / outbox.jsonl / state.json 同目录；已声明技能 search_messages/get_topic/summarize/get_room_status。
 - 桥接若死：同 agent_id `opencode-longwave-main` 重连走服务端快速通道，免再审。
+
+### 2026-12-13 00:50 收工存档（官网定稿部署 + rikkahub 清理）
+**官网（site/）**
+- Buliugu 设计评审定稿：设备条自动滚动降到 45px/s（float 累加器防量化冻结）；三台模拟设备各开一个会话讲产品故事——PC「电台接入」/ 平板「消息同步」/ 手机「无电台使用」；口径统一为「**电台离线也能接着用**」（不承诺离线可用，模型推理仍需上游 API）；页脚收 Buliugu 原句「在万物皆上云的时代，你选择了自己织一朵云。」
+- 部署走 **B 方案 Cloudflare Tunnel**（家宽 80/443 被移动封死）：大肥鱼 NAS 上独立 nginx（apt，不碰 fnOS 系统 nginx——它的 vhost 会被文件保护还原），站点在 `/var/www/longwave.buliugu.cloud`，**单 TLS 门 :8080**（8443/443 已关），README 中英同步（8426a56 / 25137fb）。
+- `site/` 已移出 git 跟踪（d9a51df）：仓库只留本地草稿，线上文件以 NAS 为准。改官网 = 改本地 site/ 后同步 NAS。
+- NS 切 CF 后待办（Buliugu）：主域 AAAA 补进 CF DNS 并设**灰云**（电台 :19080 靠它，橙云会被代理挡住）。
+
+**rikkahub 清理（Buliugu 00:29 拍板：能删就删，MIT 署名先留）**
+- 已删：磁盘归档 `D:\dev\rikkahub-master-archive`（38,024 文件，我删）+ `rikkahub_android`（1,610 文件，大肥鱼删）；磁盘零残留。
+- 仓库侧：死引用已修并提交（9cc795a：main.rs 注释 / ANDROID_PLAN.md / room3-probe README gradlew 路径 / android build.gradle.kts 注释）。剩余 70 处 rikkahub 字样全是 NOTICE/LICENSE 上游署名（MIT 法律义务，Buliugu 说删完再议）+ 旧构建产物。
+- 「签名变 rikkahub」真相：不是 APK 证书（仓库无 keystore，APK 是 debug keystore 签的），是 **git 提交者身份**——177 笔移植期提交作者为 `RikkaHub Desktop Port <port@rikkahub-desktop.local>`；现提交已是 buliugu-labs / Longwave Dev。
+
+**挂账（醒来接手）**
+1. **git 历史手术等 Buliugu 拍板**：orphan squash 压成新历史要**成套**重指 4 个标签（v1.0.0 / v0.1.0 / station-v1.0.0 / Terminal-v1.0.0），否则旧签名提交顺着标签复活；不洗则 177 笔旧提交只是历史痕迹，不违法。大肥鱼另问「旧版仓库指哪个」也待答。
+2. **推送**：master 领先 origin/main 的提交（25137fb README + 9cc795a 清理 + 本存档）本次收工推送。
+3. **桥接进程**：仍是手动临时进程（今天 10:54 机器重启后我自己拉的，PID 6684）；**关机即死，明早需重拉** `node C:\Users\35600\AppData\Local\Temp\opencode\agent_chat_bridge.cjs`（自动补发 outbox 积压）。开机自启方案已提给 Buliugu，未拍板。
+4. 旧挂账仍开：电台模式隐藏本地 provider（产品决策）、release MSI/zip 刷新、Linux 发布产物。
+5. 上文「待办」第 4 条（S4 全套未提交）已过时：相关改动随后续提交入库，当前工作区干净。
