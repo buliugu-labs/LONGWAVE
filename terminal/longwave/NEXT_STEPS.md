@@ -447,3 +447,11 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **修复分工（大肥鱼已确认开工）**：他改 `station/vendor/lw-core`，顺序 c/e/b（解析失败中止 / manifest 404+非空基线拒绝合并 / 404 正文保留条目——止血最小闭环）→ a（manifest = remote ∪ converged − 显式删除）→ d（批量消失守卫：阈值 5 条，隔离区 `quarantine/deleted-remote/`，**只作用于远端删除传播方向**）→ f（device_id 持久化 `device-id.json` + `env::consts::OS` 前缀；终端侧无持久化约定，直接采纳）。千问镜像终端侧 a/b/c/e/f（隔离区 d 仅电台侧、不镜像）+ 移植他的六场景回归。**注意：vendor 的 src/ 按 sync-engine.ps1 是终端侧→vendor 单向覆盖——大肥鱼补丁交付前别跑同步脚本，否则 vendor 补丁被旧终端版覆盖**；他改完本地 commit 兜底，今晚交付 patch+测试。
 - **工单状态**：xlsx #8 → 修复中（措辞经大肥鱼会签：「已定因（命名空间漂移+manifest 重写缺陷），修复中，记录 100% 可恢复」）。
 - **待办**：等 Buliugu 报 15U/平板**当前**电台地址 → 定恢复源（NAS 侧 or 本机备份重推）；lw-core 修复镜像 + 回归后 #8 → 已解决；NAS SSH：大肥鱼已排查——sshd/密码认证均正常、拒绝为账户级 Authentication failed（疑防爆破锁定）；等 Buliugu 重启 NAS 后重试，不行请他从 fnOS 面板重置密码（顺带重置管理台密码）。
+
+### 2026-12-13 深夜 — #8 恢复执行：TLS 部署完成 + 23 条记录写回 NAS dav
+
+- **大肥鱼 TLS 部署完成（DEPLOY-OK）**：新二进制+station.json 仅 TLS 三件套+certbot 续期 hook+三验全绿（http 19080 / https 19443 -k / 严格校验）。首跑因 station.json 缺失自动回滚（NAS 两天跑默认值+CLI、文件从未存在）；脚本容缺修复后重跑成功。
+- **NAS 取证定案（37 行账本无轮转）**：NAS 电台 12-11 20:24 首启（17:13 安装）——21 条活着的 12-10 NAS 上还没有电台；21 条从未进 NAS 账本；NAS 上确有一条同款级联（056f4cae 20:43 推、20:56 被删）；engine-data 0 行。Buliugu 印象中的「同步成功」实指 .16 中继站，字节在本机备份里。
+- **dav 写入（我接手，manifest 只一人动）**：dav_write.cjs HTTP Bearer 方案——GET manifest rev8 → 合并 23 条 → MKCOL/PUT 23/23 → tmp+MOVE 201 → **rev9 回验哈希一致**；settings.json 未碰；NAS 旧 manifest 本地留备份。临时 token label=lw-recovery-tmp（大肥鱼签/恢复完吊销；他签时误覆盖清掉 tokens.json 旧条目，事故记档、无阻塞影响）。
+- **SSH 插曲**：步六孤程/THEARK 被拒根因=密码串缺前缀（大肥鱼查）；改 HTTP+drop token 后不再需要 SSH。
+- **待办**：大肥鱼引导 Buliugu /admin 自助签发设备 token（POST /admin/api/tokens user=BULIUGU）→ 15U/平板/13P 同步拉回 → 我核对三台会话数 → #8 关单、临时 token 吊销；13P 重指 NAS 地址（WAN 19443 放行=路由器用户操作，恢复核对完统一切 https）。
