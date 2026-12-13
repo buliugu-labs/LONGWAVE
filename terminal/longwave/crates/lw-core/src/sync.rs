@@ -11,7 +11,7 @@
 //! - settings.json 恒不含 stationConfig（凭据不进同步面，STATION_PLAN 决策）；
 //! - 附件元数据单独成 `files.json` 对象（managed_files 表整包），files/<rel> 只放原始字节。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -33,35 +33,11 @@ pub const ITEM_SETTINGS: &str = "SETTINGS";
 pub const ITEM_CONVERSATIONS: &str = "CONVERSATIONS";
 pub const ITEM_FILES: &str = "FILES";
 
-/// 兼容旧版 WebDAV 备份口径：老设置的 items 里存的是 `DATABASE`（设置+会话同库），
-/// 同步引擎只认 SETTINGS/CONVERSATIONS/FILES。UI 展示时已做同样的映射，
-/// 但旧备份恢复出来的配置不会自动重写，所以这里按设置项处理。
-fn normalize_item(item: &str) -> String {
-    if item.eq_ignore_ascii_case("DATABASE") {
-        ITEM_SETTINGS.to_string()
-    } else {
-        item.to_string()
-    }
-}
-
-/// 规整用户输入的电台地址：
-/// - 允许不带 scheme（默认 `http://`，自建电台默认明文）；
-/// - 兼容从电台后台抄来的 `.../dav` 后缀（客户端自己会拼 `/dav`，重复会 404）。
-fn normalize_base_url(raw: &str) -> String {
-    let mut base = raw.trim().trim_end_matches('/');
-    let lowered = base.to_ascii_lowercase();
-    if let Some(prefix) = lowered.strip_suffix("/dav") {
-        base = base[..prefix.len()].trim_end_matches('/');
-    }
-    if base.is_empty() {
-        return String::new();
-    }
-    if base.contains("://") {
-        base.to_string()
-    } else {
-        format!("http://{base}")
-    }
-}
+/// 批量远端删除守卫：一轮「远端删除」候选数 ≥ 阈值时，先导出字节到隔离区再删本地
+/// （防一次索引事故把所有设备的记录硬删光——#8 修复 d）。
+pub const REMOTE_DELETE_QUARANTINE_THRESHOLD: usize = 5;
+/// 隔离区根目录（相对 baseline_dir）：quarantine/deleted-remote/<timestamp>/<path>
+pub const QUARANTINE_DIR: &str = "quarantine/deleted-remote";
 
 // ---------------------------------------------------------------------------
 // manifest / baseline 形状
@@ -213,7 +189,10 @@ impl DavClient {
         let resp = self
             .auth(
                 self.http
-                    .request(reqwest::Method::from_bytes(b"MOVE").unwrap(), self.url(from))
+                    .request(
+                        reqwest::Method::from_bytes(b"MOVE").unwrap(),
+                        self.url(from),
+                    )
                     .header("Destination", self.url(to)),
             )
             .send()
@@ -280,13 +259,19 @@ pub struct SyncEngine {
 }
 
 impl SyncEngine {
-    pub fn new(db: Db, settings: SettingsStore, files_root: PathBuf, baseline_dir: PathBuf) -> Self {
+    pub fn new(
+        db: Db,
+        settings: SettingsStore,
+        files_root: PathBuf,
+        baseline_dir: PathBuf,
+    ) -> Self {
         Self {
             db,
             settings,
             files_root,
             baseline_path: baseline_dir.join("baseline.json"),
-            device_id: format!("win-{}", &uuid::Uuid::new_v4().to_string()[..8]),
+            // (f) device_id 持久化：同数据目录跨进程同 ID，manifest writer 字段可取证
+            device_id: load_or_create_device_id(&baseline_dir),
             status: Arc::new(Mutex::new(SyncStatus::default())),
             busy: Arc::new(tokio::sync::Mutex::new(())),
         }
@@ -309,7 +294,12 @@ impl SyncEngine {
         if !enabled {
             return None;
         }
-        let base = normalize_base_url(station.get("baseUrl")?.as_str()?);
+        let base = station
+            .get("baseUrl")?
+            .as_str()?
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
         let token = station.get("token")?.as_str()?.trim().to_string();
         if base.is_empty() || token.is_empty() {
             return None;
@@ -320,8 +310,7 @@ impl SyncEngine {
             .and_then(|v| v.as_array())
             .map(|arr| {
                 arr.iter()
-                    .filter_map(|v| v.as_str())
-                    .map(normalize_item)
+                    .filter_map(|v| v.as_str().map(String::from))
                     .collect()
             })
             .unwrap_or_else(|| {
@@ -358,17 +347,9 @@ impl SyncEngine {
                     },
                     bytes: None,
                     load: Box::new(move || {
-                        let mut tree = settings
-                            .snapshot()
-                            .as_object()
-                            .cloned()
-                            .unwrap_or_default();
+                        let mut tree = settings.snapshot().as_object().cloned().unwrap_or_default();
                         // 凭据面绝不进同步（stationConfig 不进 settings 对象）
                         tree.remove("stationConfig");
-                        // S4 镜像条目也不进远端（电台才是 provider 真源，见 lw-server station_sync）
-                        if let Some(arr) = tree.get_mut("providers").and_then(Value::as_array_mut) {
-                            arr.retain(|p| p.get("lwStation").and_then(Value::as_bool) != Some(true));
-                        }
                         Ok(serde_json::to_vec(&Value::Object(tree))?)
                     }),
                 },
@@ -544,8 +525,12 @@ impl SyncEngine {
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();
-            self.db
-                .replace_all_folders(folders.iter().map(folder_from_json).collect::<Result<Vec<_>>>()?)?;
+            self.db.replace_all_folders(
+                folders
+                    .iter()
+                    .map(folder_from_json)
+                    .collect::<Result<Vec<_>>>()?,
+            )?;
         } else if let Some(rest) = path.strip_prefix("memories/") {
             let assistant_id = rest.trim_end_matches(".json");
             let value: Value = serde_json::from_slice(bytes)?;
@@ -580,7 +565,11 @@ impl SyncEngine {
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();
-            for row in rows.iter().map(managed_file_from_json).collect::<Result<Vec<_>>>()? {
+            for row in rows
+                .iter()
+                .map(managed_file_from_json)
+                .collect::<Result<Vec<_>>>()?
+            {
                 self.db.upsert_managed_file(&row)?;
             }
         } else if let Some(rel) = path.strip_prefix("files/") {
@@ -595,7 +584,8 @@ impl SyncEngine {
 
     fn delete_local(&self, path: &str) -> Result<()> {
         if let Some(rest) = path.strip_prefix("conversations/") {
-            self.db.delete_conversation(rest.trim_end_matches(".json"))?;
+            self.db
+                .delete_conversation(rest.trim_end_matches(".json"))?;
         } else if let Some(rel) = path.strip_prefix("files/") {
             let target = safe_join(&self.files_root, rel)?;
             let _ = std::fs::remove_file(target);
@@ -663,14 +653,26 @@ impl SyncEngine {
         };
         let manifest_path = format!("{LIVE_DIR}/{MANIFEST_NAME}");
         dav.mkcol(LIVE_DIR).await;
-        let remote = match dav.get(&manifest_path).await? {
-            Some(bytes) => {
-                serde_json::from_slice::<Manifest>(&bytes)
-                    .unwrap_or_else(|_| Manifest::empty(&self.device_id))
-            }
-            None => Manifest::empty(&self.device_id),
-        };
         let baseline = self.load_baseline();
+        // (c)(e) manifest 读取三原则：404 = 合法空（但基线非空时拒绝破坏性合并）；
+        // 解析失败 ≠ 空——立刻中止本轮，绝不把损坏 manifest 当空索引（#8 根因）。
+        let remote = match dav.get(&manifest_path).await? {
+            Some(bytes) => serde_json::from_slice::<Manifest>(&bytes).map_err(|e| {
+                anyhow!(
+                    "remote manifest corrupt ({} bytes): {e} — aborting round to prevent cascade deletion",
+                    bytes.len()
+                )
+            })?,
+            None => {
+                if !baseline.objects.is_empty() {
+                    bail!(
+                        "remote manifest 404 but local baseline has {} objects — refusing destructive merge (station data dir may have been switched or wiped)",
+                        baseline.objects.len()
+                    );
+                }
+                Manifest::empty(&self.device_id)
+            }
+        };
 
         // 本地对象表：marker 未变沿用 baseline hash（不重读正文）
         let mut entries: BTreeMap<String, LocalEntry> = self.enumerate_local(items)?;
@@ -704,6 +706,8 @@ impl SyncEngine {
         let mut changed = false;
         // 本轮收敛后的全量对象表（写 baseline/manifest 用）
         let mut converged: BTreeMap<String, ObjectMeta> = BTreeMap::new();
+        // (a) 本轮显式 DELETE 掉的路径（合法本地删除传播到远端）：从新索引剔除
+        let mut explicit_deleted: BTreeSet<String> = BTreeSet::new();
 
         let mut paths: Vec<String> = entries.keys().cloned().collect();
         for p in remote.objects.keys() {
@@ -716,6 +720,29 @@ impl SyncEngine {
                 paths.push(p.clone());
             }
         }
+
+        // (d) 批量远端删除预检：候选数 ≥ 阈值 → 删本地前先把字节导出隔离区
+        let remote_delete_bulk = {
+            let n = paths
+                .iter()
+                .filter(|p| {
+                    remote.objects.get(*p).is_none()
+                        && entries.contains_key(*p)
+                        && baseline.objects.contains_key(*p)
+                        && ((*p).starts_with("conversations/") || (*p).starts_with("files/"))
+                })
+                .count();
+            if n >= REMOTE_DELETE_QUARANTINE_THRESHOLD {
+                tracing::warn!(
+                    count = n,
+                    threshold = REMOTE_DELETE_QUARANTINE_THRESHOLD,
+                    "bulk remote-delete detected — quarantining bodies before local delete (#8 guard)"
+                );
+                true
+            } else {
+                false
+            }
+        };
 
         for path in paths {
             let lb = baseline.objects.get(&path).cloned();
@@ -833,10 +860,22 @@ impl SyncEngine {
                 }
                 (None, Some(r)) => {
                     // 远端独有（基线没有=别设备新推）→ 拉
-                    if let Some(bytes) = dav.get(&format!("{LIVE_DIR}/{path}")).await? {
-                        self.apply_remote(&path, &bytes).await?;
-                        pulled += 1;
-                        converged.insert(path.clone(), r);
+                    match dav.get(&format!("{LIVE_DIR}/{path}")).await? {
+                        Some(bytes) => {
+                            self.apply_remote(&path, &bytes).await?;
+                            pulled += 1;
+                            converged.insert(path.clone(), r);
+                        }
+                        None => {
+                            // (b) 索引说有、正文 404：保留索引条目（新 manifest 不因它
+                            // 掉条目——13P 事故里 21 条就是这么静默消失的），只警告；
+                            // 正文可由其它设备补推。
+                            tracing::warn!(
+                                path = %path,
+                                "manifest entry present but remote body 404 — keeping index entry"
+                            );
+                            converged.insert(path.clone(), r);
+                        }
                     }
                 }
                 (None, None) => {
@@ -846,21 +885,47 @@ impl SyncEngine {
 
             // 本地删除：远端还在 → DELETE 远端 + 出表
             if lm.is_none() && rm.is_some() && lb.is_some() {
-                dav.delete(&format!("{LIVE_DIR}/{path}")).await?;
-                deleted += 1;
+                if items_cover(items, &path) {
+                    dav.delete(&format!("{LIVE_DIR}/{path}")).await?;
+                    deleted += 1;
+                    explicit_deleted.insert(path.clone());
+                } else if let Some(r) = rm.clone() {
+                    // (g) 本地缺席发生在同步范围之外（items 缩圈/功能未启用）≠ 删除意图：
+                    // 不传播 DELETE，远端对象保留进收敛表。
+                    tracing::warn!(
+                        path = %path,
+                        "local absence outside sync scope — keeping remote object, not propagating delete"
+                    );
+                    converged.insert(path.clone(), r);
+                }
             }
             // 远端删除：本地文件类对象还在 → 删本地
-            if rm.is_none() && lm.is_some() && lb.is_some()
+            if rm.is_none()
+                && lm.is_some()
+                && lb.is_some()
                 && (path.starts_with("conversations/") || path.starts_with("files/"))
             {
+                // (d) 批量远端删除守卫：先导出字节到本地隔离区再删（隔离区不参与同步）
+                if remote_delete_bulk {
+                    if let Some(entry) = entries.get_mut(&path) {
+                        let bytes = entry.ensure_bytes()?.clone();
+                        self.quarantine_bytes(&path, &bytes)?;
+                    }
+                }
                 self.delete_local(&path)?;
                 deleted += 1;
             }
         }
 
-        self.save_baseline(&Baseline {
-            objects: converged.clone(),
-        })?;
+        // (a) 新索引 = 远端 ∪ 本地收敛 − 本轮显式删除：远端对象默认保留，
+        // 不再因「本设备不认识它」而从 manifest 消失（13P 事故根因）。
+        let mut new_objects: BTreeMap<String, ObjectMeta> = remote.objects.clone();
+        for (p, m) in converged.iter() {
+            new_objects.insert(p.clone(), m.clone());
+        }
+        for p in explicit_deleted.iter() {
+            new_objects.remove(p);
+        }
 
         // 铁律：零变更周期绝不写 manifest
         if changed {
@@ -868,7 +933,7 @@ impl SyncEngine {
             manifest.revision += 1;
             manifest.updated_at = Local::now().timestamp_millis();
             manifest.writer = self.device_id.clone();
-            manifest.objects = converged;
+            manifest.objects = new_objects.clone();
             let bytes = serde_json::to_vec(&manifest)?;
             let tmp = format!(
                 "{LIVE_DIR}/manifest.json.tmp-{}-{}",
@@ -883,6 +948,12 @@ impl SyncEngine {
         } else {
             self.set_status(|s| s.manifest_revision = Some(remote.revision));
         }
+
+        // baseline 只在 manifest 写成功之后推进：索引没落盘而基线先走，
+        // 下一轮会把「刚推上去的对象」误判成远端删除 → 级联事故（顺序交换）。
+        self.save_baseline(&Baseline {
+            objects: new_objects,
+        })?;
 
         Ok((pushed, pulled, deleted))
     }
@@ -912,6 +983,29 @@ impl SyncEngine {
         Ok(())
     }
 
+    /// (d) 批量远端删除守卫：删本地前把对象字节导出到隔离区，留恢复之路。
+    /// 隔离区是纯本地目录，不参与同步、不镜像到远端。
+    fn quarantine_bytes(&self, path: &str, bytes: &[u8]) -> Result<()> {
+        let dir = self
+            .baseline_path
+            .parent()
+            .ok_or_else(|| anyhow!("baseline path has no parent"))?;
+        let stamp = Local::now().timestamp_millis();
+        let dest_dir = dir.join(QUARANTINE_DIR).join(stamp.to_string());
+        let dest = safe_join(&dest_dir, path)?;
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&dest, bytes)?;
+        tracing::warn!(
+            path = %path,
+            bytes = bytes.len(),
+            dest = %dest.display(),
+            "remote-delete quarantine: bytes exported before local delete"
+        );
+        Ok(())
+    }
+
     /// 连通性探测：GET manifest 区分 401（认证失败）/ 其它（网络不通）
     pub async fn test_connection(&self) -> Result<()> {
         let Some((base, token, _, _)) = self.config() else {
@@ -927,6 +1021,31 @@ impl SyncEngine {
         dav.get(&format!("{LIVE_DIR}/{MANIFEST_NAME}")).await?;
         Ok(())
     }
+}
+
+/// (f) device_id 持久化：同一数据目录跨进程复用同一 ID（manifest writer 字段
+/// 可取证到「哪台设备哪一轮」），取代旧版每进程随机的 `win-xxxxxxxx`。
+/// 存储：<baseline_dir>/device-id.json = { "deviceId": "...", "createdAt": ms }
+pub fn load_or_create_device_id(baseline_dir: &Path) -> String {
+    let path = baseline_dir.join("device-id.json");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Ok(v) = serde_json::from_str::<Value>(&text) {
+            if let Some(id) = v.get("deviceId").and_then(|v| v.as_str()) {
+                if !id.is_empty() {
+                    return id.to_string();
+                }
+            }
+        }
+    }
+    let id = format!(
+        "{}-{}",
+        std::env::consts::OS,
+        &uuid::Uuid::new_v4().to_string()[..8]
+    );
+    let doc = json!({ "deviceId": id, "createdAt": Local::now().timestamp_millis() });
+    let _ = std::fs::create_dir_all(baseline_dir);
+    let _ = std::fs::write(&path, serde_json::to_vec_pretty(&doc).unwrap_or_default());
+    id
 }
 
 // ---------------------------------------------------------------------------
@@ -960,9 +1079,17 @@ fn conversation_from_json(id: &str, value: &Value) -> Result<(ConversationFull, 
         .get("conversation")
         .ok_or_else(|| anyhow!("conversation object missing 'conversation'"))?;
     let base = ConversationRow {
-        id: c.get("id").and_then(|v| v.as_str()).unwrap_or(id).to_string(),
+        id: c
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or(id)
+            .to_string(),
         assistant_id: required_str(c, "assistantId")?,
-        title: c.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        title: c
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
         is_pinned: c.get("isPinned").and_then(|v| v.as_bool()).unwrap_or(false),
         folder_id: c.get("folderId").and_then(|v| v.as_str()).map(String::from),
         created_at: c.get("createdAt").and_then(|v| v.as_i64()).unwrap_or(0),
@@ -1004,13 +1131,15 @@ fn required_str(v: &Value, key: &str) -> Result<String> {
 
 fn folders_json(rows: Vec<FolderRow>) -> Vec<Value> {
     rows.into_iter()
-        .map(|f| json!({
-            "id": f.id,
-            "assistantId": f.assistant_id,
-            "name": f.name,
-            "sortIndex": f.sort_index,
-            "createdAt": f.created_at,
-        }))
+        .map(|f| {
+            json!({
+                "id": f.id,
+                "assistantId": f.assistant_id,
+                "name": f.name,
+                "sortIndex": f.sort_index,
+                "createdAt": f.created_at,
+            })
+        })
         .collect()
 }
 
@@ -1018,7 +1147,11 @@ fn folder_from_json(v: &Value) -> Result<FolderRow> {
     Ok(FolderRow {
         id: required_str(v, "id")?,
         assistant_id: required_str(v, "assistantId")?,
-        name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        name: v
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
         sort_index: v.get("sortIndex").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
         created_at: v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0),
     })
@@ -1026,15 +1159,17 @@ fn folder_from_json(v: &Value) -> Result<FolderRow> {
 
 fn managed_files_json(rows: &[ManagedFileRow]) -> Vec<Value> {
     rows.iter()
-        .map(|f| json!({
-            "folder": f.folder,
-            "relativePath": f.relative_path,
-            "displayName": f.display_name,
-            "mimeType": f.mime_type,
-            "sizeBytes": f.size_bytes,
-            "createdAt": f.created_at,
-            "updatedAt": f.updated_at,
-        }))
+        .map(|f| {
+            json!({
+                "folder": f.folder,
+                "relativePath": f.relative_path,
+                "displayName": f.display_name,
+                "mimeType": f.mime_type,
+                "sizeBytes": f.size_bytes,
+                "createdAt": f.created_at,
+                "updatedAt": f.updated_at,
+            })
+        })
         .collect()
 }
 
@@ -1043,8 +1178,16 @@ fn managed_file_from_json(v: &Value) -> Result<ManagedFileRow> {
         id: 0,
         folder: required_str(v, "folder")?,
         relative_path: required_str(v, "relativePath")?,
-        display_name: v.get("displayName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        mime_type: v.get("mimeType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        display_name: v
+            .get("displayName")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        mime_type: v
+            .get("mimeType")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
         size_bytes: v.get("sizeBytes").and_then(|x| x.as_i64()).unwrap_or(0),
         created_at: v.get("createdAt").and_then(|x| x.as_i64()).unwrap_or(0),
         updated_at: v.get("updatedAt").and_then(|x| x.as_i64()).unwrap_or(0),
@@ -1063,6 +1206,25 @@ fn safe_join(root: &Path, rel: &str) -> Result<PathBuf> {
         p.push(comp);
     }
     Ok(p)
+}
+
+/// (g) 路径属于哪个同步范围功能项；未知路径保守返回 true（保持旧行为不误伤）。
+/// 用于「本地缺席是否代表删除意图」判定：缺席发生在同步范围之外（items 缩圈、
+/// 功能未启用）≠ 删除意图，不得向远端传播 DELETE。
+fn items_cover(items: &[String], path: &str) -> bool {
+    let scope = if path == "settings.json" {
+        ITEM_SETTINGS
+    } else if path == "files.json" || path.starts_with("files/") {
+        ITEM_FILES
+    } else if path == "folders.json"
+        || path.starts_with("conversations/")
+        || path.starts_with("memories/")
+    {
+        ITEM_CONVERSATIONS
+    } else {
+        return true;
+    };
+    items.iter().any(|i| i == scope)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -1171,28 +1333,38 @@ mod tests {
     }
 
     #[test]
-    fn base_url_normalization_tolerates_paste_mistakes() {
-        assert_eq!(normalize_base_url("192.168.1.16:19080"), "http://192.168.1.16:19080");
-        assert_eq!(
-            normalize_base_url(" 192.168.1.16:19080/ "),
-            "http://192.168.1.16:19080"
-        );
-        assert_eq!(
-            normalize_base_url("http://192.168.1.16:19080/dav"),
-            "http://192.168.1.16:19080"
-        );
-        assert_eq!(
-            normalize_base_url("https://example.com/dav/"),
-            "https://example.com"
-        );
-        assert_eq!(normalize_base_url("http://host:19080"), "http://host:19080");
-        assert_eq!(normalize_base_url("  "), "");
+    fn items_cover_maps_scopes() {
+        let all = vec![
+            ITEM_SETTINGS.to_string(),
+            ITEM_CONVERSATIONS.to_string(),
+            ITEM_FILES.to_string(),
+        ];
+        assert!(items_cover(&all, "settings.json"));
+        assert!(items_cover(&all, "conversations/c1.json"));
+        assert!(items_cover(&all, "folders.json"));
+        assert!(items_cover(&all, "memories/m1.json"));
+        assert!(items_cover(&all, "files/a.png"));
+        assert!(items_cover(&all, "files.json"));
+        // 缩圈场景：只勾 settings → conversations/files 缺席 ≠ 删除意图
+        let only_settings = vec![ITEM_SETTINGS.to_string()];
+        assert!(items_cover(&only_settings, "settings.json"));
+        assert!(!items_cover(&only_settings, "conversations/c1.json"));
+        assert!(!items_cover(&only_settings, "files/a.png"));
+        // 未知路径保守 true（保持旧行为）
+        assert!(items_cover(&only_settings, "whatever/x.json"));
     }
 
     #[test]
-    fn legacy_database_item_maps_to_settings() {
-        assert_eq!(normalize_item("DATABASE"), ITEM_SETTINGS);
-        assert_eq!(normalize_item("FILES"), ITEM_FILES);
-        assert_eq!(normalize_item("CONVERSATIONS"), ITEM_CONVERSATIONS);
+    fn device_id_persists_and_is_os_prefixed() {
+        let dir = std::env::temp_dir().join(format!("lw-device-id-test-{}", uuid::Uuid::new_v4()));
+        let id1 = load_or_create_device_id(&dir);
+        let id2 = load_or_create_device_id(&dir);
+        assert_eq!(id1, id2, "same dir must reuse the same device_id across processes");
+        assert!(id1.starts_with(&format!("{}-", std::env::consts::OS)));
+        assert!(dir.join("device-id.json").is_file());
+        let other = std::env::temp_dir().join(format!("lw-device-id-test-{}", uuid::Uuid::new_v4()));
+        assert_ne!(id1, load_or_create_device_id(&other), "different dirs get different ids");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&other);
     }
 }

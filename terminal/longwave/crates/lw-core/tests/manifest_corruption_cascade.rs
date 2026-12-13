@@ -189,6 +189,10 @@ fn manifest_objects(store: &Store) -> Vec<String> {
 // 级联复现
 // ---------------------------------------------------------------------------
 
+/// #8 复现用例（修复前绿=复现成功）：修复落地后本用例转红是预期行为——
+/// 断言的是旧 bug 行为（损坏 manifest 当空索引→级联删除）。留档取证，勿删。
+/// 修复后的安全断言版见 sync_guards.rs（长期门禁）。
+#[ignore = "#8 复现留档：修复后预期红（round 现在会中止而非级联删除），安全断言见 sync_guards.rs"]
 #[tokio::test]
 async fn corrupt_manifest_cascades_deletes_everywhere() -> Result<()> {
     let (base_url, store) = start_fake_dav().await;
@@ -264,6 +268,10 @@ async fn corrupt_manifest_cascades_deletes_everywhere() -> Result<()> {
 ///
 /// 与上一个测试（manifest 整体损坏）同根：converged-only 重写 + 删除无守卫；
 /// 区别在触发器是「条目在正文 404」，即大肥鱼列的窟窿 (b)。
+/// #8 复现用例（修复前绿=复现成功）：修复落地后本用例转红是预期行为——
+/// 断言的是旧 bug 行为（404 正文条目被静默踢出 manifest）。留档取证，勿删。
+/// 修复后的安全断言版见 sync_guards.rs（长期门禁）。
+#[ignore = "#8 复现留档：修复后预期红（404 正文条目现在保留在索引中），安全断言见 sync_guards.rs"]
 #[tokio::test]
 async fn phantom_entries_silent_wipe() -> Result<()> {
     let (base_url, store) = start_fake_dav().await;
