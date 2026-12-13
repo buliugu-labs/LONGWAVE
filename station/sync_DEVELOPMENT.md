@@ -13,6 +13,8 @@
 
 ## 1. 仓库结构与技术栈
 
+以下为早期 Kotlin 参照实现的结构（该工作区已退役，仅作 WebDAV 语义与移植参照）：
+
 ```
 D:\dev\rikkahub_sync\
 ├── sync-server/                          # Gradle 模块（Kotlin 2.4.21 / Ktor 3.6.1 CIO / kotlinx.serialization）

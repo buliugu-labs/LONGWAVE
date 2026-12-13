@@ -1,7 +1,7 @@
 # Longwave Station 计划（Rust 电台服务端）
 
 日期：2026-12-02 ｜ 状态：S0–S4 已落地；终端 UI 由用户另行设计
-仓库：`D:\dev\longwave_station` ｜ 姊妹线：`D:\dev\rikkahub_windows\longwave`（Rust 后端 + 终端 UI）
+仓库：`D:\dev\LONGWAVE`（monorepo：`station/` + `terminal/`）｜ 早期姊妹线工作区 `D:\dev\rikkahub_windows\longwave` 已退役（2026-12-13 清理）
 
 ## 0. 双线并行关系
 
@@ -25,7 +25,7 @@
 | D5 | **联网搜索代理进 v1（S3）** | 接收器首发即含联网搜索，与 chat 共用 key 注入与转发通道 |
 | D6 | **Kotlin 版 S1 后删除** | 黑盒测试全绿、打 tag 留档后删代码，仓库只留 Rust |
 | D7 | **AI 代理用 A 归一化 chunk 转发** | 电台持上游连接生命周期：终端掉线可继续生成并缓存 ChunkEvent，配合 S5 断点续传避免 token 白烧；ChunkEvent 成为 /v1 正式协议（版本化 + 每事件 seq） |
-| D8 | **lw-ai 依赖：开发期 path，发布切 git tag** | 开发期 `../rikkahub_windows/longwave/crates/lw-ai`；发布前在 lw-ai 打 tag，station 锁 tag 版本 |
+| D8 | **lw-ai 依赖：开发期 path，发布切 git tag** | 开发期 path 依赖（早期路径 `../rikkahub_windows/longwave/crates/lw-ai` 已退役，现由 `vendor/lw-*` 快照提供）；发布前在 lw-ai 打 tag，station 锁 tag 版本 |
 | D9 | **/dav 认证 = Basic + Bearer** | Basic 保留给兼容客户端/测试夹具；终端同步用可吊销 Bearer token，不必存密码（配合"备份页无账密选项"） |
 | D10 | **baseline 按"电台身份+账号"保留** | 切回 LW only 只停同步不清基线，再切回来续用；避免误判"本地删除" |
 | D11 | **术语：电台 / 终端** | 服务端 = 电台（station），客户端 App = 终端；文档与 UI 统一，不再用"接收器" |

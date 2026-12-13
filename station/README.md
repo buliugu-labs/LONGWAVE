@@ -266,7 +266,8 @@ Linux/NAS 用 systemd 或容器直接跑二进制（容器镜像见上）。
 - 早期 Kotlin 参照实现（RikkaSync）在 tag `kotlin-reference-s1` 中留档，
   仅用于 WebDAV 语义对拍与移植参照，不再维护。
 - `vendor/lw-ai/`、`vendor/lw-core/`、`vendor/lw-server/` 是长波引擎的 MIT 快照
-  （上游 `rikkahub_windows/longwave/crates/`），分别用于 `/v1` 的 SSE 归一化与
+  （源自早期开发工作区 `rikkahub_windows/longwave/crates/`，该工作区已退役），
+  分别用于 `/v1` 的 SSE 归一化与
   `/api` 的会话/工具/记忆引擎；署名见各目录 `LICENSE`。
 - 本项目以 **MIT** 发布（D16，2026-12-08 起，替代原 AGPL-3.0）；开发参考了
   RikkaHub 的部分实现思路与代码，署名与许可声明见 [NOTICE](NOTICE)
