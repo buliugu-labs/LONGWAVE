@@ -2,9 +2,9 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type Theme = ThemeMode;
-export type ColorTheme = "default" | "custom";
+export type ColorTheme = "default" | "midnight" | "custom";
 
-export const COLOR_THEMES: ColorTheme[] = ["default", "custom"];
+export const COLOR_THEMES: ColorTheme[] = ["default", "midnight", "custom"];
 
 const COLOR_THEME_STORAGE_SUFFIX = "-color";
 const CUSTOM_THEME_LIGHT_STORAGE_SUFFIX = "-custom-light";

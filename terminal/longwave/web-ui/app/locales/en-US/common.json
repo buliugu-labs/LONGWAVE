@@ -434,6 +434,7 @@
     "theme_dark": "Dark",
     "theme_system": "System",
     "color_default": "Black & White",
+    "color_midnight": "Pure Black",
     "color_custom": "Custom",
     "edit_custom_css": "Edit custom CSS",
     "custom_theme_saved": "Custom theme saved",

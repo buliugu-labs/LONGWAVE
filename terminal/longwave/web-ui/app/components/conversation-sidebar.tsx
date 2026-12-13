@@ -118,6 +118,10 @@ const COLOR_THEME_OPTIONS: Array<{
     labelKey: "color_default",
   },
   {
+    value: "midnight",
+    labelKey: "color_midnight",
+  },
+  {
     value: "custom",
     labelKey: "color_custom",
   },

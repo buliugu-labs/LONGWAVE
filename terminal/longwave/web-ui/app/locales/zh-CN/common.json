@@ -434,6 +434,7 @@
     "theme_dark": "深色",
     "theme_system": "跟随系统",
     "color_default": "黑白",
+    "color_midnight": "纯黑",
     "color_custom": "自定义",
     "edit_custom_css": "编辑自定义 CSS",
     "custom_theme_saved": "自定义主题已保存",
