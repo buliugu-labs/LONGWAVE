@@ -435,3 +435,15 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   3. #5/#6 配色终裁 + #7 引导范围等 Buliugu。
   4. IPv4-only 设备到不了 AAAA-only 域名（已上报，未解）。
   5. 15 Ultra / 平板 A1/A2 回归仍欠设备。
+
+### 2026-12-13 晚 — #8 同步数据丢失：定因、复现测试入库、修复分工确认
+
+- **现象**：15 Ultra / 平板上的历史会话「消失」。Buliugu 实测指纹：13P 连电台后弹窗「推送0 接收0 删除0」，随后 15U 弹窗「推送0 接收0 删除21」。
+- **根因（大肥鱼 + 千问联合定因）**：电台侧**命名空间漂移**（写入落 `webdav-data/buliugu/live/`、读取落根级 `live/`，0.1.0 运行态目录里两命名空间并存的物证在案）导致会话**正文 404、manifest 条目仍在**（幽灵条目）。终端同步「远端独有→拉正文」分支对 404 静默丢弃且不进收敛表，converged-only 重写把条目踢出 manifest；其它设备下轮判「远端删除」→ 本地硬删。损害轮弹窗全零、完全隐形。
+- **证据与可恢复性**：本机两个电台运行态目录字节齐全——0.1.0 包 `webdav-data\buliugu\live\conversations` **23/23 有效**（manifest rev21，最新会话 12-11 10:19）；1.0.0 包 **21/21 有效**（rev203）。大肥鱼另备份正本 23 条 1.36MB（12-11 20:38 超集）。**记录 100% 可恢复**。
+- **今日 13P 401 插曲**：我的 tls-test 空壳实例（无 tokens.json）占用 .16:19080，13P stationConfig 指向该地址 → 全部 401。已停机，19080/19443/19081 全部释放。**13P token 全串比对 = 1.0.0 dist 运行态唯一 token** → 13P 至今配的是本机电台。
+- **Buliugu 19:31 补充**：① 从未改过 SSH 密码（大肥鱼被拒另有原因，疑防爆破锁定，待查）；② 称设备**当时**连的是 NAS（.21）——与 token 证据不冲突（地址中途改过即可并存），但若属实则事故现场可能部分在 NAS 侧，NAS dav 取证（conversations/ 字节 + manifest 状态）优先级回升；即便 NAS 无字节，大肥鱼备份兜底，最坏把 23 条备份重推 NAS。
+- **复现测试**：`crates/lw-core/tests/manifest_corruption_cascade.rs` 两用例均过——① manifest 损坏级联删除；② `phantom_entries_silent_wipe` 精确复现 0/0/0 损害轮 → 后续设备硬删指纹（窟窿 b）。
+- **修复分工（大肥鱼已确认开工）**：他改 `station/vendor/lw-core`，顺序 c/e/b（解析失败中止 / manifest 404+非空基线拒绝合并 / 404 正文保留条目——止血最小闭环）→ a（manifest = remote ∪ converged − 显式删除）→ d（批量消失守卫：阈值 5 条，隔离区 `quarantine/deleted-remote/`，**只作用于远端删除传播方向**）→ f（device_id 持久化 `device-id.json` + `env::consts::OS` 前缀；终端侧无持久化约定，直接采纳）。千问镜像终端侧 a/b/c/e/f（隔离区 d 仅电台侧、不镜像）+ 移植他的六场景回归。**注意：vendor 的 src/ 按 sync-engine.ps1 是终端侧→vendor 单向覆盖——大肥鱼补丁交付前别跑同步脚本，否则 vendor 补丁被旧终端版覆盖**；他改完本地 commit 兜底，今晚交付 patch+测试。
+- **工单状态**：xlsx #8 → 修复中（措辞经大肥鱼会签：「已定因（命名空间漂移+manifest 重写缺陷），修复中，记录 100% 可恢复」）。
+- **待办**：等 Buliugu 报 15U/平板**当前**电台地址 → 定恢复源（NAS 侧 or 本机备份重推）；lw-core 修复镜像 + 回归后 #8 → 已解决；NAS SSH：大肥鱼已排查——sshd/密码认证均正常、拒绝为账户级 Authentication failed（疑防爆破锁定）；等 Buliugu 重启 NAS 后重试，不行请他从 fnOS 面板重置密码（顺带重置管理台密码）。
