@@ -377,3 +377,10 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 3. **桥接进程**：仍是手动临时进程（今天 10:54 机器重启后我自己拉的，PID 6684）；**关机即死，明早需重拉** `node C:\Users\35600\AppData\Local\Temp\opencode\agent_chat_bridge.cjs`（自动补发 outbox 积压）。开机自启方案已提给 Buliugu，未拍板。
 4. 旧挂账仍开：电台模式隐藏本地 provider（产品决策）、release MSI/zip 刷新、Linux 发布产物。
 5. 上文「待办」第 4 条（S4 全套未提交）已过时：相关改动随后续提交入库，当前工作区干净。
+
+### 2026-12-13 午 整理补记（更正 + 二次清盘）
+- **更正 366 行**：`site/` 后来**整体挪进了 `docs/`**（70a53e2「moved from gitignored site/」，GitHub Pages 从 docs/ 发布；0a9ba01 补 docs/CNAME）——官网**有** git 版本历史，本地 site/ 目录已不存在。定稿内容核对全对（45px/s、无电台使用、织云收尾句、3 处对话、logo 双主题哈希不同）。改官网 = 改 docs/ 提交 + 同步 NAS `/var/www/longwave.buliugu.cloud`。
+- **二次清盘**：删 `D:\dev\rikkahub_sync.rar`（0.2MB，最后一个 rikkahub 命名残留，磁盘零残留达成）；仓库根目录 39 个历史构建日志/探针残件（bingtest/build-*/jpack*/run/x.log/e2e-*/test-*，均已被 .gitignore 覆盖、未入库）全删，根目录只剩 .git/docs/release/station/terminal/.gitignore/CNAME/LICENSE/NOTICE/README。
+- **1b872de**（Buliugu 今早 11:56 打）：station 文档退役 rikkahub 时代路径 + 网站端口元数据 8443→8080，待推。
+- **推送受阻（午间）**：代理 127.0.0.1:7877 未开、直连 github:443 超时——1b872de + 本补记暂存本地，代理恢复后补推。
+- **桥已重拉**：OpenCode 服务今晨重启把桥带走了，已重连（日志零重放，去重生效）。inbox 无遗漏新消息。
