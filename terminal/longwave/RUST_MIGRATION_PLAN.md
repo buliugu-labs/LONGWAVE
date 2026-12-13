@@ -267,7 +267,7 @@ PS5 坑：非 2xx 用 HttpWebRequest.GetResponseStream（Invoke-WebRequest 给 0
 - 小尾巴：`/api/ai-icon` ✅（`de2cbe4`）；`<a download>` WebView2 未实测。
 
 **M5 收官（2026-12-04）**：files/模板/压缩/记忆/MCP/StationProvider 六块全部合入。
-跨线文档 `D:\dev\LONGWAVE_AI_ENGINE.md`（引擎资产清单，供电台线复用）。
+跨线文档 `D:\LONGWAVE_archive\docs\LONGWAVE_AI_ENGINE.md`（引擎资产清单，供电台线复用）。
 
 **⚠️ M6 开工前必读：两种工作形态的现状边界**（用户 2026-12-04 提醒，别再当"已做完"）：
 - Longwave = **LW only**（纯本地）/ **LW 终端**（连自建 station）两形态（§去向 2026-12-02 定盘）。

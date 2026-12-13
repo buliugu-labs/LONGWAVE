@@ -42,7 +42,7 @@ fn mirror_model_uuid(provider_id: &str, station_model_id: &str) -> String {
         .to_string()
 }
 
-/// 电台 Provider（wire schema，LONGWAVE_STATION_API.md §1.2）→ 本地 ProviderProfile。
+/// 电台 Provider（wire schema，D:\LONGWAVE_archive\docs\LONGWAVE_STATION_API.md §1.2）→ 本地 ProviderProfile。
 /// kind 非 openai 或无可用模型返回 None（搜索类 provider 不进聊天模型树）。
 pub fn convert_provider(src: &Value) -> Option<Value> {
     let kind = src.get("kind")?.as_str()?;

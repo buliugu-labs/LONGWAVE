@@ -132,7 +132,7 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 
 ## 4.5 账号引擎面（/api，S4）
 
-权威契约见 `D:\dev\LONGWAVE_STATION_API.md` v0.4 §2。要点：
+权威契约见 `D:\LONGWAVE_archive\docs\LONGWAVE_STATION_API.md` v0.4 §2。要点：
 
 - `Authorization: Bearer lw_...`（与 `/v1`、`/dav` 同 token，D9）；未启用引擎时 404。
 - 每账号一份 `UserEngine`，按需创建并缓存：
@@ -188,8 +188,8 @@ POST /v1/search                         # 联网搜索代理（providerRef + que
 工期感觉：S1 最重（WebDAV 语义边角多，但有 Kotlin 参照+测试可抄）；S3/S4 较轻（引擎现成）。
 双线节奏建议：终端 UI 由用户并行设计；M6 的 Station 客户端按 `/api` 契约接入。
 
-进度：**S0–S4 已完成（2026-12-04）**；S5/S6 待开工。开发日志见 `D:\dev\LONGWAVE_STATION_LOG.md`，
-接口契约见 `D:\dev\LONGWAVE_STATION_API.md`（v0.7，共享给终端线）。
+进度：**S0–S4 已完成（2026-12-04）**；S5/S6 待开工。开发日志见 `D:\LONGWAVE_archive\docs\LONGWAVE_STATION_LOG.md`，
+接口契约见 `D:\LONGWAVE_archive\docs\LONGWAVE_STATION_API.md`（v0.7，共享给终端线）。
 
 S4 实现备注（2026-12-04）：
 - `engine.rs`：`EngineHub`（Bearer → 账号 → 懒建 `UserEngine`）；每账号独立

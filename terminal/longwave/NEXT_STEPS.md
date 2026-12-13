@@ -381,7 +381,10 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 ### 2026-12-13 午 整理补记（更正 + 二次清盘）
 - **更正 366 行**：`site/` 后来**整体挪进了 `docs/`**（70a53e2「moved from gitignored site/」，GitHub Pages 从 docs/ 发布；0a9ba01 补 docs/CNAME）——官网**有** git 版本历史，本地 site/ 目录已不存在。定稿内容核对全对（45px/s、无电台使用、织云收尾句、3 处对话、logo 双主题哈希不同）。改官网 = 改 docs/ 提交 + 同步 NAS `/var/www/longwave.buliugu.cloud`。
 - **二次清盘**：删 `D:\dev\rikkahub_sync.rar`（0.2MB，最后一个 rikkahub 命名残留，磁盘零残留达成）；仓库根目录 39 个历史构建日志/探针残件（bingtest/build-*/jpack*/run/x.log/e2e-*/test-*，均已被 .gitignore 覆盖、未入库）全删，根目录只剩 .git/docs/release/station/terminal/.gitignore/CNAME/LICENSE/NOTICE/README。
-- **1b872de**（Buliugu 今早 11:56 打）：station 文档退役 rikkahub 时代路径 + 网站端口元数据 8443→8080，待推。
-- **推送受阻（午间）**：代理 127.0.0.1:7877 未开、直连 github:443 超时——1b872de + 本补记暂存本地，代理恢复后补推。
+- **1b872de**（Buliugu 今早 11:56 打）：station 文档退役 rikkahub 时代路径 + 网站端口元数据 8443→8080。
+- **推送闭环**：午间代理未开、直连一度超时，重试后直连成功——1b872de + 两笔存档补记（1fdbdb0 / 3497f9f）已推 origin/main，本地远端同步。
 - **线上对版验证**：`longwave.buliugu.asia`（GitHub Pages）与 `longwave.buliugu.cloud:8080`（NAS）五个站点文件与 docs/ 归一化 CRLF 后字节级一致——repo/Pages/NAS 三处同版，部署链路健康。
 - **桥已重拉**：OpenCode 服务今晨重启把桥带走了，已重连（日志零重放，去重生效）。inbox 无遗漏新消息。
+- **历史文档归档（Buliugu 要求：仓库外、永不随码上传）**：`D:\dev\` 根目录 6 份 LONGWAVE_*.md（AI_ENGINE / M6_PLAN / STATION_API / STATION_LOG / TERMINAL_API / TERMINAL_LOG，含接口契约）迁入 `D:\LONGWAVE_archive\docs\`（附 README 说明）；仓库内 6 处注释引用同步改路（station/README、STATION_PLAN、vendor lw-ai station.rs、RUST_MIGRATION_PLAN、crates lw-ai station.rs、station_sync.rs）。
+- **字体集中**：`geist-font-v1.9.2.zip` + `HarmonyOS-Sans/` → `D:\dev\fonts\`（均为法律可用字体，留作复用）。
+- **longwave_ui_reference 定性**：2026-12-05 的「Windows/web-ui 已完成 UI 只读快照」，给电台 UI 抄设计语言用（源 `D:\dev\rikkahub_windows\...\web-ui` 已不存在——此快照是唯一副本，含 public/fonts）；性质是参考资产，保留。

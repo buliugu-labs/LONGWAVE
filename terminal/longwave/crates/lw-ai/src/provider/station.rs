@@ -1,6 +1,6 @@
 //! `StationProxyProvider`：Longwave Station（用户自建电台）AI 代理客户端。
 //!
-//! 契约 = `D:\dev\LONGWAVE_STATION_API.md` v0.3 §1（S3 冻结）：
+//! 契约 = `D:\LONGWAVE_archive\docs\LONGWAVE_STATION_API.md` v0.3 §1（S3 冻结）：
 //! - `POST {base}/v1/chat/stream`，`Authorization: Bearer <token>` + `X-LW-Protocol: 1`；
 //! - 响应 = SSE，帧内单个 `data:` JSON 信封 `{"v":1,"seq":n,"event":<StreamChunk>}`，
 //!   中途错误 `{"v":1,"seq":n,"error":{code,message}}`（发完即关流）；

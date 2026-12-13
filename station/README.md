@@ -14,7 +14,7 @@
 > - S5 部署文档；S6 断点续传/推送
 > - 许可证：**MIT**（见 [LICENSE](LICENSE) / [NOTICE](NOTICE)；D16，2026-12-08 起）
 > - 计划与决策记录：[STATION_PLAN.md](STATION_PLAN.md)（D1–D23）
-> - 终端线对接：`D:\dev\LONGWAVE_STATION_LOG.md`、`D:\dev\LONGWAVE_STATION_API.md`（v0.8）
+> - 终端线对接：`D:\LONGWAVE_archive\docs\LONGWAVE_STATION_LOG.md`、`D:\LONGWAVE_archive\docs\LONGWAVE_STATION_API.md`（v0.8）
 > - Kotlin 参照实现已打 tag `kotlin-reference-s1` 留档后移除（D6）；协议仍以
 >   [LIVE_SYNC_PROTOCOL.md](LIVE_SYNC_PROTOCOL.md) 为准。
 
@@ -159,7 +159,7 @@ CLI：`--host --port --root --mount --admin-mount --users-file --tokens-file
 ## AI 代理（`/v1`，S3）
 
 终端不直接持有 provider key：key 只存电台，终端用同一枚 Bearer token 调 `/v1`。
-完整契约（含全量 JSON/SSE 样例与错误码）见 `D:\dev\LONGWAVE_STATION_API.md` v0.4。
+完整契约（含全量 JSON/SSE 样例与错误码）见 `D:\LONGWAVE_archive\docs\LONGWAVE_STATION_API.md` v0.4。
 
 | 端点 | 作用 |
 |---|---|
