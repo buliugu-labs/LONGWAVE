@@ -119,7 +119,7 @@ export function ConversationSearchButton({ onSelect }: ConversationSearchButtonP
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="w-full justify-start" type="button">
+        <Button variant="ghost" size="sm" className="w-full justify-start mob:min-h-10" type="button">
           <Search className="size-4" />
           {t("conversation_search.search_conversations")}
         </Button>

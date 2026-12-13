@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
+import { SettingsSelect } from "~/components/settings/controls";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { Button } from "~/components/ui/button";
 import { SwitchRow } from "~/lib/assistant-editor";
@@ -109,24 +110,21 @@ export default function SettingsBackupPage() {
               />
               <div className="flex items-center justify-between px-4 py-3">
                 <span className="text-sm">{t("settings_page.backup_reminder_interval")}</span>
-                <select
-                  className="lw-select"
+                <SettingsSelect
                   value={String(settings.backupReminderConfig?.intervalDays ?? 7)}
-                  onChange={(event) =>
+                  options={INTERVAL_OPTIONS.map((days) => ({
+                    value: String(days),
+                    label: t("settings_page.backup_days", { count: days }),
+                  }))}
+                  onChange={(value) =>
                     void patch({
                       backupReminderConfig: {
                         ...(settings.backupReminderConfig ?? {}),
-                        intervalDays: Number(event.target.value),
+                        intervalDays: Number(value),
                       },
                     })
                   }
-                >
-                  {INTERVAL_OPTIONS.map((days) => (
-                    <option key={days} value={days}>
-                      {t("settings_page.backup_days", { count: days })}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div className="px-4 py-3 text-sm text-muted-foreground">
                 {t("settings_page.backup_last_time")}:{" "}
@@ -337,20 +335,18 @@ function LongwaveSyncPanel({
 
       <div className="flex items-center justify-between px-4 py-3">
         <span className="text-sm">{t("settings_page.backup_sync_interval")}</span>
-        <select
-          className="lw-select"
-          disabled={!ready}
+        <SettingsSelect
           value={String(interval)}
-          onChange={(event) => onPatch({ syncIntervalMinutes: Number(event.target.value) })}
-        >
-          {SYNC_INTERVALS.map((minutes) => (
-            <option key={minutes} value={minutes}>
-              {minutes === 0
+          disabled={!ready}
+          options={SYNC_INTERVALS.map((minutes) => ({
+            value: String(minutes),
+            label:
+              minutes === 0
                 ? t("settings_page.backup_sync_interval_manual")
-                : t("settings_page.backup_sync_minutes", { count: minutes })}
-            </option>
-          ))}
-        </select>
+                : t("settings_page.backup_sync_minutes", { count: minutes }),
+          }))}
+          onChange={(value) => onPatch({ syncIntervalMinutes: Number(value) })}
+        />
       </div>
 
       <LiveSyncPanel enabled={Boolean(config.liveSyncEnabled) && ready} configured={ready} />

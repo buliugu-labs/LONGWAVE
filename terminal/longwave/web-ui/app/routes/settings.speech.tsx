@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
+import { SettingsSelect } from "~/components/settings/controls";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
@@ -513,17 +514,14 @@ function ProviderEditDialog({
                     <span className="mb-1 block text-sm text-muted-foreground">
                       {labelOf(field.key)}
                     </span>
-                    <select
-                      className="lw-select w-full"
+                    <SettingsSelect
+                      triggerClassName="w-full"
                       value={String(current ?? field.options?.[0])}
-                      onChange={(event) => patch({ [field.key]: event.target.value })}
-                    >
-                      {field.options?.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
+                      options={
+                        field.options?.map((option) => ({ value: option, label: option })) ?? []
+                      }
+                      onChange={(value) => patch({ [field.key]: value })}
+                    />
                   </label>
                 );
               case "textarea":

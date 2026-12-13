@@ -712,7 +712,7 @@ function FolderBar({
         type="button"
         onClick={() => onSelect(null)}
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition",
+          "inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition mob:min-h-8",
           selectedFolderId === null
             ? "bg-primary text-primary-foreground"
             : "bg-muted text-muted-foreground hover:bg-muted/80 active:opacity-70",
@@ -740,7 +740,7 @@ function FolderBar({
                 event.preventDefault();
               }}
               className={cn(
-                "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition",
+                "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition mob:min-h-8",
                 selected
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/80 active:opacity-70",
@@ -1043,7 +1043,7 @@ export const ConversationSidebar = React.memo(
               <Button
                 variant="ghost"
                 size="sm"
-                className="w-full justify-start"
+                className="w-full justify-start mob:min-h-10"
                 onClick={onCreateConversation}
               >
                 <Plus className="size-4" />

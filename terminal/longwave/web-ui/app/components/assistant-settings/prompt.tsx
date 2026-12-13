@@ -4,6 +4,7 @@ import { ChevronDown, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { SettingGroup } from "~/components/assistant-settings/shell";
+import { SettingsSelect } from "~/components/settings/controls";
 import { SwitchRow, type AssistantEditorApi } from "~/lib/assistant-editor";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -208,14 +209,14 @@ export function AssistantPromptSection({ editor }: { editor: AssistantEditorApi 
         {presetMessages.map((message, index) => (
           <div key={message.id ?? index} className="space-y-2 px-4 py-3">
             <div className="flex items-center gap-2">
-              <select
-                className="lw-select"
+              <SettingsSelect
                 value={message.role}
-                onChange={(event) => updatePreset(index, { role: event.target.value }, true)}
-              >
-                <option value="user">{t("assistant_page.role_user")}</option>
-                <option value="assistant">{t("assistant_page.role_assistant")}</option>
-              </select>
+                options={[
+                  { value: "user", label: t("assistant_page.role_user") },
+                  { value: "assistant", label: t("assistant_page.role_assistant") },
+                ]}
+                onChange={(role) => updatePreset(index, { role }, true)}
+              />
               <div className="flex-1" />
               <Button
                 variant="ghost"

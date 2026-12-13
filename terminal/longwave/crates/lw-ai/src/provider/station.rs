@@ -44,12 +44,9 @@ impl StationConfig {
         if !raw.get("enabled").and_then(Value::as_bool).unwrap_or(false) {
             return None;
         }
-        let base_url = raw
-            .get("baseUrl")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim_end_matches('/')
-            .to_string();
+        let base_url = normalize_station_base_url(
+            raw.get("baseUrl").and_then(Value::as_str).unwrap_or_default(),
+        );
         if base_url.is_empty() {
             return None;
         }
@@ -60,6 +57,33 @@ impl StationConfig {
             .to_string();
         Some(Self { base_url, token })
     }
+
+    /// 连接阶段超时：`https://` 打到明文端口时 TLS 握手会一直等，快速失败给出
+    /// 明确错误（否则界面要挂满 60s 才报超时）。
+    pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+}
+
+/// 规范化用户填的电台地址：
+/// - 去空白、尾斜杠；
+/// - 去掉误粘的 `/dav`（同步页展示的是 WebDAV 地址，用户常整段复制）；
+/// - 缺 scheme 时按明文 `http://` 补齐（自建电台默认明文；HTTPS 反代则保留 https）。
+pub fn normalize_station_base_url(raw: &str) -> String {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let lower = trimmed.to_ascii_lowercase();
+    let base = if lower.ends_with("/dav") {
+        &trimmed[..trimmed.len() - 4]
+    } else {
+        trimmed
+    };
+    let base = base.trim_end_matches('/');
+    if base.is_empty() {
+        return String::new();
+    }
+    if base.contains("://") {
+        base.to_string()
+    } else {
+        format!("http://{base}")
+    }
 }
 
 pub struct StationProxyProvider {
@@ -69,10 +93,11 @@ pub struct StationProxyProvider {
 
 impl StationProxyProvider {
     pub fn new(endpoint: StationConfig) -> Self {
-        Self {
-            http: reqwest::Client::new(),
-            endpoint,
-        }
+        let http = reqwest::Client::builder()
+            .connect_timeout(StationConfig::CONNECT_TIMEOUT)
+            .build()
+            .expect("build station http client");
+        Self { http, endpoint }
     }
 
     /// 组 `POST /v1/chat/stream` 请求体（STATION_API §1.4）

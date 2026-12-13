@@ -274,11 +274,26 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 真点遮罩回归（regress5.mjs）：抽屉正常缩回 ✅。
 清理：`Stop-Process -Name msedge -Force`（headless 残留）。
 
+## 1.0.0 已知问题表（2026-12-13，Buliugu 提供 `D:\dev\终端V1.0.0-已知问题.xlsx`）
+
+| # | 问题 | 类型 | 状态 |
+|---|---|---|---|
+| 1 | 未适配顶部通知栏 | 可改进 | ✅ 根因是浅色模式状态栏图标白底白字（时钟/电量/信号看不见）；`MainActivity.applySystemBarAppearance` 按深浅色显式设 LIGHT_STATUS_BARS / LIGHT_NAVIGATION_BARS，13 Pro 浅色截图验证图标变黑 |
+| 2 | 电台连接仅支持 http | 严重 | 🟡 终端侧已加固：地址规范化（缺 scheme 补 `http://`、去掉误粘的 `/dav`）、8s 连接超时、账户页「测试连接」（保存前验证地址/令牌；`https://` 打到明文端口会明确提示改用 http 或反代）。电台**原生 TLS** 仍需定方案（证书从哪来、安装器/管理台怎么配） |
+| 3 | 模型设置页「快速模型/思考预算」点击唤起安卓默认窗口 | 待改进 | ✅ 全仓 7 处原生 `<select>` 全部替换为自绘 Radix Select（`SettingsSelect`）；13 Pro 验证模型设置页 0 个原生 select，下拉为应用内菜单、选择生效 |
+| 4 | 部分按钮对高分辨率设备适配有限 | 待改进 | ✅ 触屏设备（`pointer: coarse`）图标按钮 / 下拉触发器 / 开关热区统一扩到 44×44（伪元素，视觉与布局不变），抽屉会话行 32→40px；13 Pro 实测伪元素 44×44 |
+
+实现细节（2026-12-13）：
+- #1 `MainActivity.applySystemBarAppearance()`：API 30+ 用 `WindowInsetsController.setSystemBarsAppearance`，26-29 用 `SYSTEM_UI_FLAG_LIGHT_STATUS_BAR/NAVIGATION_BAR`；`applyNightBackground()` 里随深浅色调用。
+- #3 `web-ui/app/components/settings/controls.tsx` 新增 `SettingsSelect`；替换 `settings.models/prefs/backup/search/speech` + 助手设置 `basic/prompt`。
+- #4 `app.css` 的 `@media (pointer: coarse)` 只扩热区不改视觉；抽屉新会话/搜索按钮与设置页签在 `mob:` 下抬到 40px。
+- #2 `POST /api/station/test`（`crates/lw-server/src/api/station.rs`）→ `GET {base}/v1/providers`；`StationConfig::normalize_station_base_url` 同时供运行时使用。`StationProxyProvider` / `StationSync` 加连接超时。
+
 ## P2 等用户发话
 
-### C1. release 产物刷新（`release\Longwave\` zip + APK）——用户明确"别急打包"
-### C2. 聊天页窄屏触摸目标审计（<44dp + hover 残留）
-### C3. 清理测试机上的 35 条测试会话（按标题前缀 `测试会话` 批量 DELETE）
+### C1. release 产物刷新（`release\Longwave\` zip + APK）——2026-12-13 已重打 APK（含 B2 + 上表 1/3/4）；MSI/zip 等版本标签
+### C2. 聊天页窄屏触摸目标审计（<44dp + hover 残留）——✅ 2026-12-13 完成触屏热区统一（见上表 #4）
+### C3. 清理测试机上的 35 条测试会话（按标题前缀 `测试会话` 批量 DELETE）——13 Pro 已接机，待执行
 
 ## 已完成归档（本轮）
 - `7bafc2b` 幽灵滚动条修复；`c791ea0` 移动端三点隐藏 + 长按入口、滚动条变细变方；

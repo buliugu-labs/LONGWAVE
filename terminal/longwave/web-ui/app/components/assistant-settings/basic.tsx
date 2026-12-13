@@ -3,6 +3,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { SettingGroup } from "~/components/assistant-settings/shell";
+import { SettingsSelect } from "~/components/settings/controls";
 import { Switch } from "~/components/ui/switch";
 import { UIAvatar } from "~/components/ui/ui-avatar";
 import {
@@ -37,17 +38,7 @@ function SelectRow({
         <div className="text-sm">{label}</div>
         {description && <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>}
       </div>
-      <select
-        className="lw-select"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <SettingsSelect value={value} options={options} onChange={onChange} />
     </div>
   );
 }

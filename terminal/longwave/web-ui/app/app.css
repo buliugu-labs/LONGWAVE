@@ -397,3 +397,37 @@ input[type="number"]::-webkit-outer-spin-button {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
+
+/* ---- 触屏点击热区（高分辨率手机上的小按钮）----
+   图标按钮 / 下拉 / 开关的视觉尺寸（28-36px）在高 PPI 手机上看着够，实际能
+   点中的区域却偏小。触屏设备（pointer: coarse）用伪元素把热区扩到 44×44，
+   视觉和布局完全不变；桌面鼠标（pointer: fine）零影响。 */
+@media (pointer: coarse) {
+  [data-slot="button"][data-size="icon"],
+  [data-slot="button"][data-size="icon-sm"],
+  [data-slot="button"][data-size="icon-xs"],
+  [data-slot="select-trigger"],
+  [data-slot="switch"] {
+    position: relative;
+  }
+
+  [data-slot="button"][data-size="icon"]::after,
+  [data-slot="button"][data-size="icon-sm"]::after,
+  [data-slot="button"][data-size="icon-xs"]::after,
+  [data-slot="select-trigger"]::after,
+  [data-slot="switch"]::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  /* 抽屉会话行 32px 高在手机上偏窄，触屏抬到 40px（桌面不受影响）。 */
+  [data-slot="sidebar-menu-button"] {
+    min-height: 2.5rem;
+  }
+}
+

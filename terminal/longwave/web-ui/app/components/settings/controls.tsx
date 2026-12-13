@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
 import { patchErrorMessage } from "~/lib/settings-patch";
+import { cn } from "~/lib/utils";
 import { useSettingsStore } from "~/stores";
 import type { ModelType, ProviderProfile } from "~/types";
 import {
@@ -93,6 +94,46 @@ export function SettingsModelSelect({
   );
 }
 
+/** 统一的自绘下拉：替代原生 <select>（WebView 里原生 select 会弹 Android 系统选择器） */
+export function SettingsSelect({
+  value,
+  options,
+  onChange,
+  disabled,
+  placeholder,
+  triggerClassName,
+  contentClassName,
+  "aria-label": ariaLabel,
+}: {
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  triggerClassName?: string;
+  contentClassName?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
+      <SelectTrigger className={cn("min-w-0", triggerClassName)} aria-label={ariaLabel}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent
+        position="popper"
+        align="end"
+        className={cn("min-w-[var(--radix-select-trigger-width)]", contentClassName)}
+      >
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 export function SettingsSelectRow({
   label,
   value,
@@ -107,17 +148,7 @@ export function SettingsSelectRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
       <div className="min-w-0 text-sm">{label}</div>
-      <select
-        className="lw-select"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <SettingsSelect value={value} options={options} onChange={onChange} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { SwitchRow, TextFieldRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { useSettingsStore } from "~/stores";
 import { Button } from "~/components/ui/button";
+import api from "~/services/api";
 
 type StationConfigDraft = {
   enabled: boolean;
@@ -33,6 +34,26 @@ export default function SettingsAccountPage() {
     readStationConfig(settings as Record<string, unknown> | null),
   );
   const [saving, setSaving] = React.useState(false);
+  const [testing, setTesting] = React.useState(false);
+  const [testOk, setTestOk] = React.useState<string | null>(null);
+  const [testError, setTestError] = React.useState<string | null>(null);
+
+  const testConnection = async () => {
+    setTesting(true);
+    setTestOk(null);
+    setTestError(null);
+    try {
+      const res = await api.post<{ ok: boolean; providers: number }>("station/test", {
+        baseUrl: draft.baseUrl.trim(),
+        token: draft.token.trim(),
+      });
+      setTestOk(t("settings_page.account_test_ok", { count: res.providers }));
+    } catch (error) {
+      setTestError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -78,10 +99,34 @@ export default function SettingsAccountPage() {
           onDraftChange={(token) => setDraft((prev) => ({ ...prev, token }))}
           onCommit={() => undefined}
         />
+        <div className="px-4 pb-2 text-xs leading-relaxed text-muted-foreground">
+          {t("settings_page.account_hint")}
+        </div>
       </MenuGroup>
 
+      {(testOk || testError) && (
+        <div
+          className={
+            "rounded-md px-3 py-2 text-xs leading-relaxed break-words " +
+            (testOk
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : "bg-destructive/10 text-destructive")
+          }
+        >
+          {testOk ?? testError}
+        </div>
+      )}
+
       <div className="flex items-center justify-end gap-2 px-1">
-        <Button size="sm" onClick={() => void save()} disabled={saving}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void testConnection()}
+          disabled={testing || saving}
+        >
+          {testing ? t("settings_page.account_testing") : t("settings_page.account_test")}
+        </Button>
+        <Button size="sm" onClick={() => void save()} disabled={saving || testing}>
           {t("settings_page.save")}
         </Button>
       </div>

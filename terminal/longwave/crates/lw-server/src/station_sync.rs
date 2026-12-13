@@ -124,11 +124,17 @@ pub struct StationSync {
 
 impl StationSync {
     pub fn new(store: SettingsStore, cfg: &lw_ai::provider::station::StationConfig) -> Self {
+        let http = reqwest::Client::builder()
+            .connect_timeout(lw_ai::provider::station::StationConfig::CONNECT_TIMEOUT)
+            // provider 元数据很小；整体超时避免半开连接把刷新循环拖住
+            .timeout(Duration::from_secs(20))
+            .build()
+            .expect("build station sync http client");
         Self {
             store,
             base_url: cfg.base_url.clone(),
             token: cfg.token.clone(),
-            http: reqwest::Client::new(),
+            http,
         }
     }
 

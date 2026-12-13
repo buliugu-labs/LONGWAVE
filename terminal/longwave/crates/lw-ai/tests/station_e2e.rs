@@ -281,4 +281,32 @@ fn station_config_settings_parsing() {
         None,
         "缺地址不算启用"
     );
+    // 规范化：缺 scheme 补 http；误粘的 /dav 去掉；https 保留
+    assert_eq!(
+        C::from_settings(&json!({
+            "stationConfig": {"enabled": true, "baseUrl": " 192.168.1.16:19080/dav/ ", "token": "t"}
+        })),
+        Some(C {
+            base_url: "http://192.168.1.16:19080".into(),
+            token: "t".into()
+        })
+    );
+    assert_eq!(
+        C::from_settings(&json!({
+            "stationConfig": {"enabled": true, "baseUrl": "https://station.example.com/dav", "token": "t"}
+        })),
+        Some(C {
+            base_url: "https://station.example.com".into(),
+            token: "t".into()
+        })
+    );
+    assert_eq!(
+        C::from_settings(&json!({
+            "stationConfig": {"enabled": true, "baseUrl": "http://192.168.1.16:19080", "token": "t"}
+        })),
+        Some(C {
+            base_url: "http://192.168.1.16:19080".into(),
+            token: "t".into()
+        })
+    );
 }

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
+import { SettingsSelect } from "~/components/settings/controls";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { NumberFieldRow, SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
@@ -56,7 +57,7 @@ export default function SettingsPrefsPage() {
             key={tabId}
             type="button"
             className={
-              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors " +
+              "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors mob:min-h-10 " +
               (tab === tabId ? "text-foreground" : "text-muted-foreground hover:text-foreground")
             }
             onClick={() => setTab(tabId)}
@@ -105,15 +106,16 @@ export default function SettingsPrefsPage() {
                 {t("settings_page.desktop_close_behavior_desc")}
               </div>
             </div>
-            <select
-              className="lw-select shrink-0"
+            <SettingsSelect
+              triggerClassName="shrink-0"
               value={settings.desktopCloseBehavior ?? "ASK"}
-              onChange={(event) => void patch({ desktopCloseBehavior: event.target.value })}
-            >
-              <option value="ASK">{t("settings_page.desktop_close_behavior_ask")}</option>
-              <option value="QUIT">{t("settings_page.desktop_close_behavior_quit")}</option>
-              <option value="TRAY">{t("settings_page.desktop_close_behavior_tray")}</option>
-            </select>
+              options={[
+                { value: "ASK", label: t("settings_page.desktop_close_behavior_ask") },
+                { value: "QUIT", label: t("settings_page.desktop_close_behavior_quit") },
+                { value: "TRAY", label: t("settings_page.desktop_close_behavior_tray") },
+              ]}
+              onChange={(value) => void patch({ desktopCloseBehavior: value })}
+            />
           </div>
         </div>
 
@@ -223,14 +225,14 @@ function UiSection({
       <div className="space-y-1">
         <div className="flex items-center justify-between px-4 py-3">
           <span className="text-sm">{t("settings_page.background_effect_type")}</span>
-          <select
-            className="lw-select"
+          <SettingsSelect
             value={String(display.backgroundEffectType ?? "BLUR")}
-            onChange={(event) => void patchDisplay("backgroundEffectType", event.target.value)}
-          >
-            <option value="BLUR">{t("settings_page.background_effect_blur")}</option>
-            <option value="GLESS">{t("settings_page.background_effect_glass")}</option>
-          </select>
+            options={[
+              { value: "BLUR", label: t("settings_page.background_effect_blur") },
+              { value: "GLESS", label: t("settings_page.background_effect_glass") },
+            ]}
+            onChange={(value) => void patchDisplay("backgroundEffectType", value)}
+          />
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <span className="text-sm">{t("settings_page.font_size_ratio")}</span>

@@ -9,6 +9,7 @@ pub mod folders;
 pub mod memory_routes;
 pub mod settings_patch;
 pub mod settings_tree;
+pub mod station;
 pub mod sync;
 
 use std::sync::Arc;
@@ -37,6 +38,7 @@ pub fn api_routes() -> Router<Arc<AppState>> {
         .route("/folders/{id}/rename", post(folders::folder_rename))
         .route("/folders/{id}", delete(folders::folder_delete))
         .route("/ai-icon", get(crate::ai_icon::ai_icon))
+        .route("/station/test", post(station::station_test))
         // /conversations/* 全部挂在 ChatState 子 trie（见 chat_api_routes），
         // 这里不能留 /conversations/paged：同路径 merge 会 panic
         .route("/settings/desktop-state", get(desktop_state::desktop_state))

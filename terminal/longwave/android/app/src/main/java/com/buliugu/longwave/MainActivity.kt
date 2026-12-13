@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
@@ -282,6 +283,36 @@ class MainActivity : Activity() {
         val color = if (night) Color.BLACK else Color.WHITE
         web.setBackgroundColor(color)
         window.setBackgroundDrawable(ColorDrawable(color))
+        applySystemBarAppearance(night)
+    }
+
+    /**
+     * 系统栏图标明暗必须显式设：平台主题默认不跟随深浅色，浅色主题下状态栏会
+     * 白底白图标——时钟/电量/信号全看不见（顶部通知栏未适配）。edge-to-edge 下
+     * 系统栏背景由窗口底色透出，这里只控制图标颜色。
+     */
+    private fun applySystemBarAppearance(night: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val lightMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(
+                if (night) 0 else lightMask,
+                lightMask,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            var flags = window.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            flags = if (night) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = flags
+        }
     }
 
     // 系统返回（手势/按键）：先问 web 能否消化这条返回（转场反放动画/关抽屉，见 native-back.ts）；
