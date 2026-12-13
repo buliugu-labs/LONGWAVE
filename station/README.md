@@ -22,11 +22,13 @@
 
 ```bat
 cargo build --release
-target\release\LongwaveStation.exe --admin rikka:your-strong-pass
+target\release\LongwaveStation.exe --admin owner:your-strong-pass
 ```
 
 - 配置：`station.json`（不存在则用内置默认值；示例见 `station.example.json`）。
   默认端口 `19080`、WebDAV 挂载 `/dav`、管理端挂载 `/admin`。
+- TLS（可选）：配置 `tlsCertFile` / `tlsKeyFile`（+ 可选 `tlsPort`，缺省 `19443`）后
+  双监听 HTTP `19080` + HTTPS `tlsPort`，见下文「互联网」节。
 - 探活：`GET /healthz` → `ok <version>`。
 - 管理台：浏览器打开 `http://<host>:19080/admin/`，用管理员账号登录。
 - WebDAV：`http://<host>:19080/dav`，认证二选一：
@@ -57,7 +59,24 @@ netsh advfirewall firewall add rule name="LongwaveStation" dir=in action=allow p
 
 ### 互联网（VPS / NAS + 域名 / DDNS）
 
-服务本身不提供 TLS，公网部署必须套反向代理（Caddy/nginx）并启用 HTTPS：
+服务原生支持 TLS（无需反代）：在 `station.json` 配 `tlsCertFile` / `tlsKeyFile` 即双监听
+HTTP `19080` + HTTPS `tlsPort`（缺省 `19443`）：
+
+```json
+{
+  "tlsCertFile": "/etc/longwave/tls/fullchain.pem",
+  "tlsKeyFile": "/etc/longwave/tls/privkey.pem",
+  "tlsPort": 19443
+}
+```
+
+- 证书须为**域名**签发（如 Let's Encrypt，certbot DNS-01/webroot 均可）；终端填
+  `https://<域名>:19443/dav`——**IP 直连无法通过校验**（证书按域名签发）。
+- 私钥为 PKCS#8 PEM（certbot `privkey.pem` 原样即可）；证书文件用全链（`fullchain.pem`）。
+- 证书续期后：把新证书拷到上述路径并重启服务；或给 certbot 配 `--deploy-hook` 自动完成。
+- CLI 等价旗标：`--tls-cert-file` / `--tls-key-file` / `--tls-port`。
+
+也可沿用传统反向代理方案（Caddy/nginx，TLS 交给反代、电台保持纯 HTTP）：
 
 ```caddyfile
 station.example.com {
@@ -71,7 +90,7 @@ NAS 无域名时可用 frp/Tailscale 等组网方案，原理相同。
 ### 本机自测
 
 ```bat
-LongwaveStation.exe --host 127.0.0.1 --admin rikka:your-strong-pass
+LongwaveStation.exe --host 127.0.0.1 --admin owner:your-strong-pass
 ```
 
 ### Docker（NAS / VPS）
@@ -82,7 +101,8 @@ docker compose up -d --build
 ```
 
 镜像内固定 `--host 0.0.0.0`，端口 `19080`；`docker-compose.yml` 默认把端口映射到宿主机。
-公网部署请把 compose 里的端口改成 `127.0.0.1:19080:19080` 并前置 HTTPS 反代。
+公网部署：要么启用原生 TLS（见「互联网」节，compose 里再映射 `tlsPort`），
+要么把端口改成 `127.0.0.1:19080:19080` 并前置 HTTPS 反代。
 
 ### Windows 免安装包
 

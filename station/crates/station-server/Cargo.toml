@@ -37,6 +37,20 @@ reqwest = { version = "0.12", default-features = false, features = [
     "stream",
     "gzip",
 ] }
+# TLS 服务端（station.json 的 tlsCertFile/tlsKeyFile）。
+# 必须 default-features=false + ring：0.23.47/0.26.6 的默认 provider 是 aws-lc-rs，
+# 而依赖树（reqwest rustls-tls 路径）用的是 ring——显式对齐，避免拉入新传递依赖。
+rustls = { version = "0.23", default-features = false, features = [
+    "ring",
+    "std",
+    "tls12",
+    "logging",
+] }
+tokio-rustls = { version = "0.26", default-features = false, features = [
+    "ring",
+    "tls12",
+    "logging",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

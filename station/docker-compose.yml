@@ -1,5 +1,6 @@
 # 长波电台（Longwave Station）容器部署参考。
-# 公网部署请在容器前加 Caddy/nginx 反代并启用 HTTPS（服务本身不含 TLS）。
+# 公网部署二选一：① 服务原生 TLS（station.json 配 tlsCertFile/tlsKeyFile，见 README「互联网」节）；
+# ② 容器前加 Caddy/nginx 反代。
 services:
   station:
     build: .
@@ -9,6 +10,8 @@ services:
     ports:
       # 只绑本机时用 "127.0.0.1:19080:19080"，公网入口交给反代
       - "19080:19080"
+      # 启用原生 TLS 时再放开（tlsPort 缺省 19443）：
+      # - "19443:19443"
     volumes:
       - ./station-data:/data
     environment:

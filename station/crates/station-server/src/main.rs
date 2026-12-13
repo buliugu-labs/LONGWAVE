@@ -1,4 +1,6 @@
-//! LongwaveStation 启动入口：配置加载（`station.json` + CLI 覆盖）+ 双栈监听。
+//! LongwaveStation 启动入口：配置加载（`station.json` + CLI 覆盖）+ 双栈监听（+ 可选 TLS 双监听）。
+
+mod tls;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -54,6 +56,15 @@ struct Cli {
     /// 引导终端 Bearer token user:token（可重复；落盘存 sha256 与明文，管理端可再次复制）
     #[arg(long = "token")]
     token: Vec<String>,
+    /// TLS 证书文件（PEM 全链）；与 --tls-key-file 同时给出即启用 HTTPS 双监听
+    #[arg(long = "tls-cert-file")]
+    tls_cert_file: Option<String>,
+    /// TLS 私钥文件（PKCS#8 PEM）
+    #[arg(long = "tls-key-file")]
+    tls_key_file: Option<String>,
+    /// TLS 监听端口（缺省 0 = 启用 TLS 时用默认 19443）
+    #[arg(long = "tls-port")]
+    tls_port: Option<u16>,
 }
 
 impl Cli {
@@ -90,6 +101,15 @@ impl Cli {
         }
         if let Some(v) = self.log_file.take() {
             cfg.log_file = v;
+        }
+        if let Some(v) = self.tls_cert_file.take() {
+            cfg.tls_cert_file = v;
+        }
+        if let Some(v) = self.tls_key_file.take() {
+            cfg.tls_key_file = v;
+        }
+        if let Some(v) = self.tls_port.take() {
+            cfg.tls_port = v;
         }
         for spec in self.admin {
             let (name, pass) = split_credential(&spec, "--admin")?;
@@ -146,6 +166,18 @@ fn make_listener(host: &str, port: u16) -> anyhow::Result<std::net::TcpListener>
     socket.listen(1024)?;
     socket.set_nonblocking(true)?;
     Ok(socket.into())
+}
+
+/// 绑定监听；`::` 无 IPv6 栈时自动降级 `0.0.0.0`（返回实际绑定 host，供日志/二次绑定复用）。
+fn listen(host: &str, port: u16) -> anyhow::Result<(std::net::TcpListener, String)> {
+    match make_listener(host, port) {
+        Ok(l) => Ok((l, host.to_string())),
+        Err(e) if host == "::" => {
+            tracing::warn!("cannot bind '::' ({e}), falling back to 0.0.0.0 (IPv4 only)");
+            Ok((make_listener("0.0.0.0", port)?, "0.0.0.0".to_string()))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState> {
@@ -211,6 +243,13 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     for url in station_server::admin::lan_urls(&cfg.host, cfg.port, &cfg.normalized_mount()) {
         tracing::info!("terminal  : {url}");
     }
+    if cfg.tls_enabled() {
+        tracing::info!(
+            "terminal  : HTTPS 已启用（:{tls}）——终端填 https://<域名>:{tls}{}；证书按域名签发，IP 直连无法通过校验",
+            cfg.normalized_mount(),
+            tls = cfg.effective_tls_port(),
+        );
+    }
 
     Ok(AppState {
         dav,
@@ -254,14 +293,7 @@ async fn main() -> anyhow::Result<()> {
 
     let state = bootstrap(&cfg, &config_path)?;
 
-    let (listener, actual_host) = match make_listener(&cfg.host, cfg.port) {
-        Ok(l) => (l, cfg.host.clone()),
-        Err(e) if cfg.host == "::" => {
-            tracing::warn!("cannot bind '::' ({e}), falling back to 0.0.0.0 (IPv4 only)");
-            (make_listener("0.0.0.0", cfg.port)?, "0.0.0.0".to_string())
-        }
-        Err(e) => return Err(e),
-    };
+    let (listener, actual_host) = listen(&cfg.host, cfg.port)?;
     let listener = tokio::net::TcpListener::from_std(listener)?;
 
     if state.dav.mount().is_empty() {
@@ -273,13 +305,36 @@ async fn main() -> anyhow::Result<()> {
     } else {
         "IPv4"
     };
-    tracing::info!(
-        "listening : {stack} http://{actual_host}:{}{}",
-        cfg.port,
-        cfg.normalized_mount()
-    );
-
     let app = station_server::app(state);
-    axum::serve(listener, app).await?;
+
+    if cfg.tls_enabled() {
+        // 双监听过渡期：HTTP 原端口保留，HTTPS 加在 tlsPort（缺省 19443）。
+        let tls_port = cfg.effective_tls_port();
+        let server_config = tls::build_server_config(&cfg.tls_cert_file, &cfg.tls_key_file)?;
+        let (tls_listener, _) = listen(&actual_host, tls_port)?;
+        let tls_listener = tokio::net::TcpListener::from_std(tls_listener)?;
+        tracing::info!(
+            "listening : {stack} http://{actual_host}:{}{}",
+            cfg.port,
+            cfg.normalized_mount()
+        );
+        tracing::info!(
+            "listening : {stack} https://{actual_host}:{tls_port}{} (TLS)",
+            cfg.normalized_mount()
+        );
+        let http = axum::serve(listener, app.clone());
+        let https = axum::serve(tls::TlsListener::new(tls_listener, server_config), app);
+        tokio::select! {
+            result = http => result?,
+            result = https => result?,
+        }
+    } else {
+        tracing::info!(
+            "listening : {stack} http://{actual_host}:{}{}",
+            cfg.port,
+            cfg.normalized_mount()
+        );
+        axum::serve(listener, app).await?;
+    }
     Ok(())
 }

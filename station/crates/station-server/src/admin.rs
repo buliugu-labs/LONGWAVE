@@ -134,6 +134,9 @@ struct ConfigDto {
     provider_secrets_file: String,
     engine_dir: String,
     log_file: String,
+    tls_cert_file: String,
+    tls_key_file: String,
+    tls_port: u16,
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -150,6 +153,9 @@ struct ConfigPut {
     provider_secrets_file: Option<String>,
     engine_dir: Option<String>,
     log_file: Option<String>,
+    tls_cert_file: Option<String>,
+    tls_key_file: Option<String>,
+    tls_port: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -590,6 +596,9 @@ impl AdminService {
             provider_secrets_file: cfg.provider_secrets_file,
             engine_dir: cfg.engine_dir,
             log_file: cfg.log_file,
+            tls_cert_file: cfg.tls_cert_file,
+            tls_key_file: cfg.tls_key_file,
+            tls_port: cfg.tls_port,
         }
     }
 
@@ -684,6 +693,21 @@ impl AdminService {
         if let Some(v) = body.log_file {
             // 显式空串 = 关闭 JSONL 落盘（只保留内存环形缓冲）
             next.log_file = v.trim().to_string();
+        }
+        if let Some(v) = body.tls_cert_file {
+            next.tls_cert_file = v.trim().to_string();
+        }
+        if let Some(v) = body.tls_key_file {
+            next.tls_key_file = v.trim().to_string();
+        }
+        if let Some(port) = body.tls_port {
+            if port > 65535 {
+                return message(StatusCode::BAD_REQUEST, "tlsPort out of range (0-65535)");
+            }
+            next.tls_port = port as u16;
+        }
+        if let Err(reason) = next.validate_tls() {
+            return message(StatusCode::BAD_REQUEST, reason);
         }
 
         if let Some(target) = body.root {

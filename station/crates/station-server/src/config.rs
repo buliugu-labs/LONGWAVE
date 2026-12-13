@@ -29,6 +29,12 @@ pub struct StationConfig {
     /// 账号引擎数据根（S4）：`<engineDir>/<username>/` 存会话库 / settings / files
     pub engine_dir: String,
     pub log_file: String,
+    /// TLS 证书（PEM 全链，服务器证书+中间证书）路径；与 tlsKeyFile 同时非空即启用 TLS 双监听
+    pub tls_cert_file: String,
+    /// TLS 私钥（PKCS#8 PEM）路径
+    pub tls_key_file: String,
+    /// TLS 监听端口（双监听过渡期与 HTTP 端口并存）；0 = 启用 TLS 时用默认 19443
+    pub tls_port: u16,
     /// 明文仅作迁移引导（落盘一律 bcrypt）
     pub users: BTreeMap<String, String>,
     /// 明文仅作迁移引导（落盘一律 sha256）
@@ -51,6 +57,9 @@ impl Default for StationConfig {
             provider_secrets_file: "provider-secrets.json".into(),
             engine_dir: "engine-data".into(),
             log_file: String::new(),
+            tls_cert_file: String::new(),
+            tls_key_file: String::new(),
+            tls_port: 0,
             users: BTreeMap::new(),
             tokens: BTreeMap::new(),
             admin_user: String::new(),
@@ -60,6 +69,23 @@ impl Default for StationConfig {
 }
 
 impl StationConfig {
+    /// 启用 TLS 且未配置 `tlsPort` 时的默认 TLS 端口（双监听过渡期与 HTTP 19080 并存）。
+    pub const DEFAULT_TLS_PORT: u16 = 19443;
+
+    /// TLS 是否启用 = 证书与私钥路径都非空。
+    pub fn tls_enabled(&self) -> bool {
+        !self.tls_cert_file.trim().is_empty() && !self.tls_key_file.trim().is_empty()
+    }
+
+    /// 实际 TLS 监听端口：`tlsPort` > 0 用它，否则 `DEFAULT_TLS_PORT`。
+    pub fn effective_tls_port(&self) -> u16 {
+        if self.tls_port > 0 {
+            self.tls_port
+        } else {
+            Self::DEFAULT_TLS_PORT
+        }
+    }
+
     pub fn load(path: &str) -> anyhow::Result<Self> {
         let file = std::path::Path::new(path);
         if !file.is_file() {
@@ -113,6 +139,24 @@ impl StationConfig {
         if paths_overlap(&self.root, &self.engine_dir) {
             anyhow::bail!("engineDir and root must not overlap (WebDAV would expose engine data)");
         }
+        self.validate_tls().map_err(anyhow::Error::msg)?;
+        Ok(())
+    }
+
+    /// TLS 三项规则（证书/私钥成对、tlsPort 不单独出现、与 HTTP 端口不同）；返回人类可读错误。
+    /// `validate()` 与管理台改配置接口共用。
+    pub fn validate_tls(&self) -> Result<(), String> {
+        let cert_set = !self.tls_cert_file.trim().is_empty();
+        let key_set = !self.tls_key_file.trim().is_empty();
+        if cert_set != key_set {
+            return Err("tlsCertFile and tlsKeyFile must be set together".to_string());
+        }
+        if !cert_set && self.tls_port > 0 {
+            return Err("tlsPort requires tlsCertFile and tlsKeyFile".to_string());
+        }
+        if cert_set && self.effective_tls_port() == self.port {
+            return Err("tlsPort must differ from port (dual-listen needs two distinct ports)".to_string());
+        }
         Ok(())
     }
 }
@@ -151,6 +195,47 @@ mod tests {
         assert!(!paths_overlap("webdav-data", "engine-data"));
         assert!(!paths_overlap("data", "data2"));
         assert!(!paths_overlap("data/engine", "data/engine2"));
+    }
+
+    #[test]
+    fn tls_defaults_to_disabled() {
+        let cfg = StationConfig::default();
+        assert!(!cfg.tls_enabled());
+        assert_eq!(cfg.effective_tls_port(), StationConfig::DEFAULT_TLS_PORT);
+        assert!(cfg.validate().is_ok());
+    }
+
+    #[test]
+    fn validate_tls_field_rules() {
+        // 只设证书不设私钥 → 拒绝
+        let mut cfg = StationConfig {
+            tls_cert_file: "cert.pem".into(),
+            ..StationConfig::default()
+        };
+        assert!(cfg.validate().is_err());
+        // 成对设置 → 通过（端口自动取默认 19443）
+        cfg.tls_key_file = "key.pem".into();
+        assert!(cfg.validate().is_ok());
+        assert!(cfg.tls_enabled());
+        assert_eq!(cfg.effective_tls_port(), 19443);
+        // 只设 tlsPort → 拒绝
+        let mut cfg = StationConfig {
+            tls_port: 19443,
+            ..StationConfig::default()
+        };
+        assert!(cfg.validate().is_err());
+        // tlsPort 与 port 冲突 → 拒绝
+        let mut cfg = StationConfig {
+            tls_cert_file: "cert.pem".into(),
+            tls_key_file: "key.pem".into(),
+            tls_port: 19080,
+            ..StationConfig::default()
+        };
+        assert!(cfg.validate().is_err());
+        // 显式 tlsPort 且不与 port 冲突 → 通过
+        cfg.tls_port = 19443;
+        assert!(cfg.validate().is_ok());
+        assert_eq!(cfg.effective_tls_port(), 19443);
     }
 
     #[test]
