@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
+use std::error::Error as _;
 
 use crate::error::{ApiError, ApiResponse};
 
@@ -62,14 +63,44 @@ pub async fn station_test(Json(body): Json<StationTestBody>) -> ApiResponse<Resp
 }
 
 /// 把底层 reqwest 错误翻成能指导用户改配置的提示。
+/// 真正原因埋在错误 source 链深处（第一层通常只是 hyper 的
+/// "client error (Connect)"），必须遍历所有层再判断分支。
 fn connect_hint(base: &str, err: &reqwest::Error) -> String {
     let mut msg = format!("{err}");
+    let mut chain = msg.clone();
+    let mut src = err.source();
+    while let Some(s) = src {
+        chain.push(' ');
+        chain.push_str(&s.to_string());
+        src = s.source();
+    }
+    let chain = chain.to_lowercase();
     if base.starts_with("https://") {
-        msg.push_str(
-            " — 该地址是 https://，但自建电台默认只监听明文 HTTP（http://<IP>:19080）。\
-             直连电台请改用 http://；必须用 HTTPS 时请在前面加 Caddy / nginx 或隧道做 TLS 终止，\
-             并把地址改成反代后的 https:// 域名。",
-        );
+        // rustls 校验失败："invalid peer certificate: ..."（自签/过期/域名不匹配）
+        let is_cert = chain.contains("invalid peer certificate")
+            || chain.contains("certificate")
+            || chain.contains("not valid")
+            || chain.contains("expired");
+        // https 打到明文 HTTP 端口：rustls 收到非 TLS 字节
+        let is_plain_http = chain.contains("received corrupt message")
+            || chain.contains("invalidcontenttype")
+            || chain.contains("http response to https");
+        if is_cert {
+            msg.push_str(
+                " — TLS 证书校验失败：地址是 https:// 但证书不被信任（自签证书/证书过期/域名不匹配）。 \
+                 请确认电台已用域名证书启用 TLS（tlsCertFile/tlsKeyFile），或改用局域网 http://<电台IP>:19080。",
+            );
+        } else if is_plain_http {
+            msg.push_str(
+                " — 该地址是 https://，但电台该端口只监听明文 HTTP。请确认电台已开启 TLS 监听 \
+                 （tlsPort，默认 19443）且证书有效；纯局域网直连可改用 http://<电台IP>:19080。",
+            );
+        } else {
+            msg.push_str(
+                " — 连不上：确认电台已启动、TLS 端口（默认 19443）可达、防火墙未拦截、域名能解析； \
+                 纯局域网直连可改用 http://<电台IP>:19080。",
+            );
+        }
     } else if base.starts_with("http://") {
         msg.push_str(
             " — 连不上：确认电台已启动、手机与电台同网段/端口可达（默认 19080），\

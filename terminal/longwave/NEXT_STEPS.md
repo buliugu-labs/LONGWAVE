@@ -276,12 +276,18 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 
 ## 1.0.0 已知问题表（2026-12-13，Buliugu 提供 `D:\dev\终端V1.0.0-已知问题.xlsx`）
 
+> xlsx 状态列已用 openpyxl 填写（备份 `.bak-20261213`）；Buliugu 后续可能增行，每次接手先重读 xlsx。
+> 数据行 4-10 = 问题 #1-#7，D 列 = 移动端状态。
+
 | # | 问题 | 类型 | 状态 |
 |---|---|---|---|
 | 1 | 未适配顶部通知栏 | 可改进 | ✅ 根因是浅色模式状态栏图标白底白字（时钟/电量/信号看不见）；`MainActivity.applySystemBarAppearance` 按深浅色显式设 LIGHT_STATUS_BARS / LIGHT_NAVIGATION_BARS，13 Pro 浅色截图验证图标变黑 |
-| 2 | 电台连接仅支持 http | 严重 | 🟡 终端侧已加固：地址规范化（缺 scheme 补 `http://`、去掉误粘的 `/dav`）、8s 连接超时、账户页「测试连接」（保存前验证地址/令牌；`https://` 打到明文端口会明确提示改用 http 或反代）。电台**原生 TLS** 仍需定方案（证书从哪来、安装器/管理台怎么配） |
+| 2 | 电台连接仅支持 http | 严重 | 🟡→✅ 终端侧全部完成并实测：地址规范化、8s 连接超时、账户页「测试连接」、错误提示三分类（证书校验失败 / https 打明文端口 / 连不上）；电台侧原生 TLS 双监听（大肥鱼 `10027f2`，tlsCertFile/tlsKeyFile/tlsPort 默认 19443，rustls+ring，向后兼容）本地联调 5 场景全过。**待大肥鱼把 TLS 版部署到 NAS 生产后转「已解决」**。方案定C（Buliugu：不做A只做C）；HTTPS 地址 = `https://longwave.buliugu.cloud:19443`（DNS 直连 NAS AAAA，无 CF 代理；443 被 ISP 封；IPv4-only 设备仍是缺口） |
 | 3 | 模型设置页「快速模型/思考预算」点击唤起安卓默认窗口 | 待改进 | ✅ 全仓 7 处原生 `<select>` 全部替换为自绘 Radix Select（`SettingsSelect`）；13 Pro 验证模型设置页 0 个原生 select，下拉为应用内菜单、选择生效 |
 | 4 | 部分按钮对高分辨率设备适配有限 | 待改进 | ✅ 触屏设备（`pointer: coarse`）图标按钮 / 下拉触发器 / 开关热区统一扩到 44×44（伪元素，视觉与布局不变），抽屉会话行 32→40px；13 Pro 实测伪元素 44×44 |
+| 5 | 深色模式灰色 UI 丑，想要纯黑 | 待改进 | 🟡 已实现 `midnight` 纯黑 ColorTheme（`:root.dark[data-theme="midnight"]` + 侧边栏调色板「纯黑」选项），13 Pro 实测背景 oklch(0 0 0) 纯黑 + 下拉三项可见；**等 Buliugu 与 #6 一起拍板最终配色**（#7 引导会正式化选择入口） |
+| 6 | 朋友不认同当前深色方案 | 待定 | 🟡 与 #5 同一决策：纯黑 midnight 已备好，等 Buliugu 定 |
+| 7 | 首次启动引导（选配色/登录） | 待改进 | ⏸ 未开工，等 Buliugu 定范围（midnight 选项已就位，引导可直接接入） |
 
 实现细节（2026-12-13）：
 - #1 `MainActivity.applySystemBarAppearance()`：API 30+ 用 `WindowInsetsController.setSystemBarsAppearance`，26-29 用 `SYSTEM_UI_FLAG_LIGHT_STATUS_BAR/NAVIGATION_BAR`；`applyNightBackground()` 里随深浅色调用。
@@ -411,3 +417,21 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   - 抽屉 + 主题下拉菜单：返回#1 菜单关（menus 1→0）抽屉留（open=true），返回#2 抽屉关 ✅；
   - 回归·新建文件夹弹窗：返回#1 弹窗关（dialogs 1→0）抽屉留，返回#2 抽屉关 ✅。
 - **产物**：`build:android` 同步 97 文件 → APK 重打 48,205,541 B（SHA256 24D70224E9E48109…），`release/` 两个 APK 已替换；`release/Longwave/static` 已同步新构建。桌面 PF 静态未部署（需重启 Longwave app，等 Buliugu 发话）；设备未插线，APK 待装。
+
+### 2026-12-13 晚 xlsx 工单推进 + 纯黑主题 + #2 TLS 联调收口
+- **xlsx 工单表**：Buliugu 更新后新增 #5（深色想纯黑）/#6（朋友不认同）/#7（首启引导）三行；状态列用 openpyxl 填写（#1/#3/#4 已解决、#2 部分解决、#5/#6/#7 待定），改前备份 `终端V1.0.0-已知问题.xlsx.bak-20261213`。**教训：xlsx 只能 openpyxl 读写，绝不能正则改 zip（曾改坏一次靠备份恢复）**。脚本 `Temp\opencode\fill_status.py` / `dump_xlsx.py`。
+- **#5 纯黑主题（midnight）**：`ColorTheme` 增加 `midnight`（theme-provider.tsx）；`app.css` 加 `:root.dark[data-theme="midnight"]` 纯黑变量组；侧边栏调色板下拉新增「纯黑」项（COLOR_THEME_OPTIONS）；zh/en locales `color_midnight`。13 Pro 真机验证（新 APK 装机 + CDP）：`data-theme=midnight`、body 背景 `oklch(0 0 0)` 纯黑、下拉菜单「黑白/纯黑/自定义/编辑自定义 CSS」三项可见。截图 `Temp\opencode\proof_midnight_{main,drawer,menu}.png`，路径已发群聊。
+- **#2 TLS 联调收口（终端侧完成）**：
+  - 电台侧（大肥鱼 `10027f2`，同仓 station/）：tlsCertFile/tlsKeyFile/tlsPort 配置、rustls+ring 双监听默认 19443、向后兼容；本地自签证书实例（`Temp\opencode\tls-test\`，CN=longwave.buliugu.cloud）HTTP+HTTPS /healthz 双通。
+  - 终端侧 `connect_hint` 定稿：**reqwest 真实错误埋在 source 链第 2-3 层**（第一层只是 hyper "client error (Connect)"），必须遍历全链再分支。实测错误文本：自签/过期证书 → `invalid peer certificate: ...`；https 打明文端口 → `received corrupt message of type InvalidContentType`；端口死 → `tcp connect error` + os error 10061/110。三分支提示全部命中（5 场景实测：自签 TLS / 明文错配 / https 死端口 / http 正常 200+2 providers / http 死端口）。
+  - 探针工具 `Temp\opencode\tls-probe\`（独立 reqwest 0.12.28 crate，打印完整 source 链）——以后排查 HTTP 客户端错误直接复用。
+  - 依赖备注：终端 reqwest `rustls-tls` → rustls 0.23.46 + ring + webpki-roots（与电台侧 0.23.47+ring 对齐，无 aws-lc 引入）。
+- **C3 完成**：13 Pro 上 35 条「测试会话」前缀会话已清空（`c3_clean.mjs --go`，0 残留）。
+- **APK**：midnight 主题版已重打并装 13 Pro（gradle assembleDebug 10s，Streamed Install Success）。`release/` 产物待本轮全部定稿后统一刷新。
+- **群聊**：进展已同步（#2 联调完成待电台部署、#5 纯黑已验证、等 Buliugu 拍板 #5/#6/#7）。Operator 16:0x 也发了工单状态渲染图。
+- **挂账**：
+  1. **推送仍被堵**：代理 127.0.0.1:7877 未监听、直连超时；本地 master 领先 origin/main（22755b2 + 10027f2 + 本轮提交）。网络恢复即推。
+  2. #2 转「已解决」等大肥鱼把 TLS 版部署 NAS 生产（19443）。
+  3. #5/#6 配色终裁 + #7 引导范围等 Buliugu。
+  4. IPv4-only 设备到不了 AAAA-only 域名（已上报，未解）。
+  5. 15 Ultra / 平板 A1/A2 回归仍欠设备。
