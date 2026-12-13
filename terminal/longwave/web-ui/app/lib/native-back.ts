@@ -19,10 +19,40 @@ export function registerNativeBackHandler(handler: BackHandler): () => void {
   };
 }
 
+/**
+ * 仍开着的 Radix 弹层（下拉菜单 / Select / 气泡 / 对话框 / 警告框）。
+ * 这类弹层不注册 back handler，返回键原先会直接落到「关抽屉」那层，
+ * 表现为菜单和抽屉一起关（B2）。
+ */
+const OPEN_DISMISSABLE_SELECTOR = [
+  '[role="menu"][data-state="open"]',
+  '[role="listbox"][data-state="open"]',
+  '[role="dialog"][data-state="open"]',
+  '[role="alertdialog"][data-state="open"]',
+].join(",");
+
+/**
+ * 有打开的 Radix 弹层时，返回键先派发 Escape——Radix DismissableLayer
+ * 只关「栈顶」那一层，天然逐层消化（菜单关了下次返回才轮到抽屉/导航）。
+ * 返回 true 表示这条返回已被弹层认领。
+ */
+function dismissTopOverlay(): boolean {
+  if (!document.querySelector(OPEN_DISMISSABLE_SELECTOR)) return false;
+  document.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Escape",
+      code: "Escape",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  return true;
+}
+
 /** 根布局 effect 里挂 window 桥（模块顶层不碰 window，SSR/预渲染友好） */
 export function installNativeBackBridge(): () => void {
   const w = window as Window & { __lwNativeBack?: () => boolean };
-  w.__lwNativeBack = () => handlers.some((h) => h());
+  w.__lwNativeBack = () => dismissTopOverlay() || handlers.some((h) => h());
   return () => {
     delete w.__lwNativeBack;
   };

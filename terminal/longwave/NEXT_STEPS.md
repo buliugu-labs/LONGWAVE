@@ -181,7 +181,7 @@
   - 每次松手内联 translate/transition 零残留；关闭态无阴影渗出。
 - 回归：平板推挤式代码路径未动，结构类 `md:` 未动；桌面端不受影响。
 
-### B2. 返回键层级（此前挂账）
+### B2. 返回键层级（此前挂账）—— ✅ 已修复（2026-12-13，见文末存档）
 - Android 返回键在下拉菜单打开时一次把菜单和抽屉都关了；理想逐级关（先菜单后抽屉）。
 
 ### D1. 安卓端两个 UI 问题（2026-12-11 深夜挂起 → 12-12 上午修复）
@@ -388,3 +388,11 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **历史文档归档（Buliugu 要求：仓库外、永不随码上传）**：`D:\dev\` 根目录 6 份 LONGWAVE_*.md（AI_ENGINE / M6_PLAN / STATION_API / STATION_LOG / TERMINAL_API / TERMINAL_LOG，含接口契约）迁入 `D:\LONGWAVE_archive\docs\`（附 README 说明）；仓库内 6 处注释引用同步改路（station/README、STATION_PLAN、vendor lw-ai station.rs、RUST_MIGRATION_PLAN、crates lw-ai station.rs、station_sync.rs）。
 - **字体集中**：`geist-font-v1.9.2.zip` + `HarmonyOS-Sans/` → `D:\dev\fonts\`（均为法律可用字体，留作复用）。
 - **longwave_ui_reference 定性**：2026-12-05 的「Windows/web-ui 已完成 UI 只读快照」，给电台 UI 抄设计语言用（源 `D:\dev\rikkahub_windows\...\web-ui` 已不存在——此快照是唯一副本，含 public/fonts）；性质是参考资产，保留。
+
+### 2026-12-13 午 B2 修复：返回键逐层消化（菜单 → 抽屉）
+- **根因**：返回桥 handlers 只覆盖「弹窗队列 / 抽屉 / 设置转场」，Radix 菜单类弹层（role=menu/listbox/dialog/alertdialog）不注册 handler → 返回直接落到抽屉 handler，菜单因失焦顺带关闭，表现为一次关两层。
+- **修法**：`web-ui/app/lib/native-back.ts` 返回桥入口先查 `[role=menu|listbox|dialog|alertdialog][data-state="open"]`，有则派发 `keydown Escape`（Radix DismissableLayer 只响应栈顶一层，天然逐层），否则再走既有 handlers。弹窗队列仍由 Radix onOpenChange(false) → cancelCurrent() 收尾，语义不变。
+- **验证**（CDP 移动视口 411×873，隔离实例 39322 + 新构建，调 `window.__lwNativeBack()` 与真机返回同入口）：
+  - 抽屉 + 主题下拉菜单：返回#1 菜单关（menus 1→0）抽屉留（open=true），返回#2 抽屉关 ✅；
+  - 回归·新建文件夹弹窗：返回#1 弹窗关（dialogs 1→0）抽屉留，返回#2 抽屉关 ✅。
+- **产物**：`build:android` 同步 97 文件 → APK 重打 48,205,541 B（SHA256 24D70224E9E48109…），`release/` 两个 APK 已替换；`release/Longwave/static` 已同步新构建。桌面 PF 静态未部署（需重启 Longwave app，等 Buliugu 发话）；设备未插线，APK 待装。
