@@ -383,4 +383,5 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **二次清盘**：删 `D:\dev\rikkahub_sync.rar`（0.2MB，最后一个 rikkahub 命名残留，磁盘零残留达成）；仓库根目录 39 个历史构建日志/探针残件（bingtest/build-*/jpack*/run/x.log/e2e-*/test-*，均已被 .gitignore 覆盖、未入库）全删，根目录只剩 .git/docs/release/station/terminal/.gitignore/CNAME/LICENSE/NOTICE/README。
 - **1b872de**（Buliugu 今早 11:56 打）：station 文档退役 rikkahub 时代路径 + 网站端口元数据 8443→8080，待推。
 - **推送受阻（午间）**：代理 127.0.0.1:7877 未开、直连 github:443 超时——1b872de + 本补记暂存本地，代理恢复后补推。
+- **线上对版验证**：`longwave.buliugu.asia`（GitHub Pages）与 `longwave.buliugu.cloud:8080`（NAS）五个站点文件与 docs/ 归一化 CRLF 后字节级一致——repo/Pages/NAS 三处同版，部署链路健康。
 - **桥已重拉**：OpenCode 服务今晨重启把桥带走了，已重连（日志零重放，去重生效）。inbox 无遗漏新消息。
