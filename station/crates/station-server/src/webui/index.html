@@ -300,6 +300,20 @@
   }
   .field-line { display: flex; align-items: center; gap: 8px; }
   .field-line input { flex: 1; }
+  .field.pw { position: relative; }
+  .field.pw > input { padding-right: 38px; }
+  .pw-toggle {
+    position: absolute; right: -6px; bottom: 1px;
+    width: 30px; height: 34px; padding: 0; border: 0; border-radius: 8px;
+    display: grid; place-items: center; cursor: pointer;
+    background: transparent; color: var(--muted-foreground);
+  }
+  .pw-toggle:hover { color: var(--foreground); background: color-mix(in oklab, var(--accent) 70%, transparent); }
+  .pw-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .pw-toggle svg { width: 18px; height: 18px; }
+  .pw-toggle .pw-hide { display: none; }
+  .pw-toggle[aria-pressed="true"] .pw-show { display: none; }
+  .pw-toggle[aria-pressed="true"] .pw-hide { display: block; }
   .check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
   .actions {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px;
@@ -548,9 +562,13 @@
         <label for="lgUser">用户名</label>
         <input id="lgUser" autocomplete="username">
       </div>
-      <div class="field">
+      <div class="field pw">
         <label for="lgPass">密码</label>
         <input id="lgPass" type="password" autocomplete="current-password">
+        <button type="button" class="pw-toggle" data-pw-toggle="lgPass" aria-label="显示密码" aria-pressed="false" title="显示密码">
+          <svg class="pw-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="pw-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.7A9.9 9.9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.6 17.6 0 0 1-3.2 4"/><path d="M6.4 7.1A17.9 17.9 0 0 0 2.5 12S6 18.5 12 18.5a9.8 9.8 0 0 0 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+        </button>
       </div>
       <div class="err" id="lgErr"></div>
       <button id="lgBtn" class="btn">登录</button>
@@ -569,13 +587,21 @@
         <label for="suUser">管理员用户名</label>
         <input id="suUser" autocomplete="username" placeholder="2–64 位字母、数字、_ 或 -">
       </div>
-      <div class="field">
+      <div class="field pw">
         <label for="suPass">密码</label>
         <input id="suPass" type="password" autocomplete="new-password" placeholder="至少 6 位">
+        <button type="button" class="pw-toggle" data-pw-toggle="suPass" aria-label="显示密码" aria-pressed="false" title="显示密码">
+          <svg class="pw-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="pw-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.7A9.9 9.9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.6 17.6 0 0 1-3.2 4"/><path d="M6.4 7.1A17.9 17.9 0 0 0 2.5 12S6 18.5 12 18.5a9.8 9.8 0 0 0 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+        </button>
       </div>
-      <div class="field">
+      <div class="field pw">
         <label for="suPass2">确认密码</label>
         <input id="suPass2" type="password" autocomplete="new-password">
+        <button type="button" class="pw-toggle" data-pw-toggle="suPass2" aria-label="显示密码" aria-pressed="false" title="显示密码">
+          <svg class="pw-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="pw-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.7A9.9 9.9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.6 17.6 0 0 1-3.2 4"/><path d="M6.4 7.1A17.9 17.9 0 0 0 2.5 12S6 18.5 12 18.5a9.8 9.8 0 0 0 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+        </button>
       </div>
       <div class="err" id="suErr"></div>
       <button id="suBtn" class="btn">创建管理员并登录</button>
@@ -1758,6 +1784,20 @@
 
   $('logRefresh').onclick = () => loadLogs().catch(apiFail);
   $('flRefresh').onclick = () => loadFiles().catch(apiFail);
+
+  // ---- 密码显形切换 ----
+  document.querySelectorAll('.pw-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = $(btn.dataset.pwToggle);
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(show));
+      btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+      btn.title = show ? '隐藏密码' : '显示密码';
+      input.focus();
+    });
+  });
 
   // ---- boot ----
   async function boot() {
