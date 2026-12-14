@@ -14,8 +14,8 @@ android {
         applicationId = "com.buliugu.longwave"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.2.4-bate"
         // 目前只交叉编译 arm64-v8a（cargo-ndk -t arm64-v8a）
         ndk {
             abiFilters += listOf("arm64-v8a")

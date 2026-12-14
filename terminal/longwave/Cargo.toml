@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/lw-core", "crates/lw-server", "crates/lw-ai", "crates/lw-android"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.2.4-bate"
 edition = "2021"
 license = "MIT"
 
