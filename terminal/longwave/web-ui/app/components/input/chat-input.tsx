@@ -484,7 +484,7 @@ function ChatInputInner({
       disabled={actionDisabled}
       size="icon"
       className={cn(
-        "size-9 shrink-0 rounded-full",
+        "size-9 shrink-0 rounded-[3px]",
         isGenerating && !submitting
           ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
           : "bg-primary text-primary-foreground hover:bg-primary/90",
@@ -666,7 +666,7 @@ function ChatInputInner({
                   variant="ghost"
                   size="icon"
                   disabled={!canUpload}
-                  className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+                  className="size-8 rounded-[3px] text-muted-foreground hover:text-foreground"
                 >
                   <Plus
                     className={cn("size-4 transition-transform", uploadMenuOpen && "rotate-45")}
@@ -790,7 +790,7 @@ function QuickMessageButton({
           variant="ghost"
           size="icon"
           disabled={disabled}
-          className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+          className="size-8 rounded-[3px] text-muted-foreground hover:text-foreground"
         >
           <Zap className="size-4" />
         </Button>

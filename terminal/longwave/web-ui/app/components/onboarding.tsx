@@ -177,6 +177,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
             <Button
               variant="ghost"
               size="icon-sm"
+              className="rounded-[3px]"
               onClick={() => setStep(step - 1)}
               aria-label={t("onboarding.back")}
             >
@@ -188,13 +189,18 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
           <Button
             variant="ghost"
             size="sm"
-            className="text-muted-foreground"
+            className="rounded-[3px] text-muted-foreground"
             onClick={() => void i18n.changeLanguage(isZh ? "en-US" : "zh-CN")}
           >
             {isZh ? "EN" : "中文"}
           </Button>
           {step < 3 ? (
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onFinish}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-[3px] text-muted-foreground"
+              onClick={onFinish}
+            >
               {t("onboarding.skip")}
             </Button>
           ) : null}
@@ -241,7 +247,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                   ),
                 )}
               </ul>
-              <Button size="lg" className="w-full" onClick={() => setStep(1)}>
+              <Button size="lg" className="w-full rounded-[3px]" onClick={() => setStep(1)}>
                 {t("onboarding.start")}
                 <ArrowRight className="size-4" />
               </Button>
@@ -298,7 +304,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                       key={mode}
                       type="button"
                       className={
-                        "rounded-md px-3 py-1.5 text-xs transition-colors " +
+                        "rounded-[3px] px-3 py-1.5 text-xs transition-colors " +
                         (theme === mode
                           ? "bg-accent text-foreground"
                           : "text-muted-foreground hover:bg-accent/50")
@@ -310,7 +316,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                   ))}
                 </div>
               </div>
-              <Button size="lg" className="w-full" onClick={() => setStep(2)}>
+              <Button size="lg" className="w-full rounded-[3px]" onClick={() => setStep(2)}>
                 {t("onboarding.next")}
                 <ArrowRight className="size-4" />
               </Button>
@@ -369,6 +375,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="rounded-[3px]"
                     onClick={() => void testConnection()}
                     disabled={testing || saving || !baseUrl.trim() || !token.trim()}
                   >
@@ -394,10 +401,16 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                 ) : null}
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">
-                <Button variant="ghost" onClick={skipAccount} disabled={saving}>
+                <Button
+                  variant="ghost"
+                  className="rounded-[3px]"
+                  onClick={skipAccount}
+                  disabled={saving}
+                >
                   {t("onboarding.account_skip")}
                 </Button>
                 <Button
+                  className="rounded-[3px]"
                   onClick={() => void saveAccount()}
                   disabled={saving || testing || !baseUrl.trim() || !token.trim()}
                 >
@@ -438,7 +451,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                   {t("settings_page.account_saved_restart")}
                 </p>
               ) : null}
-              <Button size="lg" className="w-full" onClick={onFinish}>
+              <Button size="lg" className="w-full rounded-[3px]" onClick={onFinish}>
                 {t("onboarding.finish")}
               </Button>
             </div>
