@@ -455,3 +455,11 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **dav 写入（我接手，manifest 只一人动）**：dav_write.cjs HTTP Bearer 方案——GET manifest rev8 → 合并 23 条 → MKCOL/PUT 23/23 → tmp+MOVE 201 → **rev9 回验哈希一致**；settings.json 未碰；NAS 旧 manifest 本地留备份。临时 token label=lw-recovery-tmp（大肥鱼签/恢复完吊销；他签时误覆盖清掉 tokens.json 旧条目，事故记档、无阻塞影响）。
 - **SSH 插曲**：步六孤程/THEARK 被拒根因=密码串缺前缀（大肥鱼查）；改 HTTP+drop token 后不再需要 SSH。
 - **待办**：大肥鱼引导 Buliugu /admin 自助签发设备 token（POST /admin/api/tokens user=BULIUGU）→ 15U/平板/13P 同步拉回 → 我核对三台会话数 → #8 关单、临时 token 吊销；13P 重指 NAS 地址（WAN 19443 放行=路由器用户操作，恢复核对完统一切 https）。
+
+### 2026-12-14 —— #8 关单：三台设备恢复核对完成 + xlsx 已解决
+
+- **13P（最后一台）恢复通过**：adb 无线接上（e81dc0d0）；已装含 #8 修复的新 APK（00:19 装机：cargo-ndk release `liblw_android.so` + gradle assembleDebug）；`POST /api/settings/patch` 把 stationConfig 改到 `http://192.168.1.21:19080` + 账本里已签好的「13P」令牌（id 87b5d9e05fa4c1f4）；重启后首轮 pulled=25、NAS rev 11→12、writer=android-80f377f2；逐轮核 conversations=23 / total=27 完好，13P 本地 23 条齐全。
+- **三台全过**：平板（rev10）、15U（rev11）、13P（rev12）；recovery-13p 已由大肥鱼吊销（tokens 只剩 15U/13P/TABLET），明文备份已清；drop 文件已删。
+- **xlsx 更新**（备份 `…backup-20261214.xlsx`、`…backup-20261214-2.xlsx`）：移动端 #2 部分解决→已解决、#8 未解决→已解决；新增桌面端两条——同步逻辑严重问题→已解决（共享 lw-core 同一修复，待桌面重打包刷新 `release/`）、首启引导→待定。
+- **现场发现（记入关单材料，不阻塞）**：13P 旧设置 `webDavConfig.items=["DATABASE","FILES"]`（旧口径，不含 CONVERSATIONS/SETTINGS）→ 新引擎每 30s 一轮把已拉下来的 23 条误判「本地删除」，(g) 守卫全部拦住数据完好，但 changed=true 使 manifest rev 空转（12→17）；已 force-stop 13P App 止血。根治建议：引擎「无实际对象变更不写 manifest」+ 评估 legacy DATABASE 映射，进下一个修复版。另 13P 本地有 7 条 12-09/10 旧会话不在 NAS（从未在同步范围），是否纳入另议。
+- **遗留**：桌面端重打包刷新 `release/`（同步修复 + 新主题）；#5/#6 主题拍板、#7/桌面端引导；死 15U drop 等关单材料完一起清；WAN 19443 路由器放行。
