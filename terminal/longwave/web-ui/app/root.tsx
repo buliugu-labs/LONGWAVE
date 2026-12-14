@@ -23,6 +23,7 @@ import { SettingsZoomHost, closeSettingsZoomIfRecorded } from "./lib/settings-zo
 import { installNativeBackBridge, registerNativeBackHandler } from "./lib/native-back";
 import { WebAuthGate } from "./components/web-auth-gate";
 import { AppDialogHost } from "./components/dialog-service";
+import { OnboardingGate } from "./components/onboarding";
 
 const queryClient = new QueryClient();
 
@@ -72,6 +73,7 @@ function AppContent() {
       <NativeBackBridge />
       <KeyboardFocusGuard />
       <Outlet />
+      <OnboardingGate />
       <WebAuthGate />
       <SettingsZoomHost />
       <AppDialogHost />

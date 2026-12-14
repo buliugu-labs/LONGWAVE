@@ -287,7 +287,7 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 | 4 | 部分按钮对高分辨率设备适配有限 | 待改进 | ✅ 触屏设备（`pointer: coarse`）图标按钮 / 下拉触发器 / 开关热区统一扩到 44×44（伪元素，视觉与布局不变），抽屉会话行 32→40px；13 Pro 实测伪元素 44×44 |
 | 5 | 深色模式灰色 UI 丑，想要纯黑 | 待改进 | 🟡 已实现 `midnight` 纯黑 ColorTheme（`:root.dark[data-theme="midnight"]` + 侧边栏调色板「纯黑」选项），13 Pro 实测背景 oklch(0 0 0) 纯黑 + 下拉三项可见；**等 Buliugu 与 #6 一起拍板最终配色**（#7 引导会正式化选择入口） |
 | 6 | 朋友不认同当前深色方案 | 待定 | 🟡 与 #5 同一决策：纯黑 midnight 已备好，等 Buliugu 定 |
-| 7 | 首次启动引导（选配色/登录） | 待改进 | ⏸ 未开工，等 Buliugu 定范围（midnight 选项已就位，引导可直接接入） |
+| 7 | 首次启动引导（选配色/登录） | 待改进 | ✅ 2026-12-14 已实现 web-ui `OnboardingGate` 4 屏引导（欢迎→选色灰/纯黑+明暗模式→登录电台账号测试/保存/稍后→完成摘要；每设备首次启动显示一次，可跳过/切语言）；headless CDP 全流程验证，APK/桌面静态待随发版刷新 |
 
 实现细节（2026-12-13）：
 - #1 `MainActivity.applySystemBarAppearance()`：API 30+ 用 `WindowInsetsController.setSystemBarsAppearance`，26-29 用 `SYSTEM_UI_FLAG_LIGHT_STATUS_BAR/NAVIGATION_BAR`；`applyNightBackground()` 里随深浅色调用。
@@ -463,3 +463,16 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **xlsx 更新**（备份 `…backup-20261214.xlsx`、`…backup-20261214-2.xlsx`）：移动端 #2 部分解决→已解决、#8 未解决→已解决；新增桌面端两条——同步逻辑严重问题→已解决（共享 lw-core 同一修复，待桌面重打包刷新 `release/`）、首启引导→待定。
 - **现场发现（记入关单材料，不阻塞）**：13P 旧设置 `webDavConfig.items=["DATABASE","FILES"]`（旧口径，不含 CONVERSATIONS/SETTINGS）→ 新引擎每 30s 一轮把已拉下来的 23 条误判「本地删除」，(g) 守卫全部拦住数据完好，但 changed=true 使 manifest rev 空转（12→17）；已 force-stop 13P App 止血。根治建议：引擎「无实际对象变更不写 manifest」+ 评估 legacy DATABASE 映射，进下一个修复版。另 13P 本地有 7 条 12-09/10 旧会话不在 NAS（从未在同步范围），是否纳入另议。
 - **遗留**：桌面端重打包刷新 `release/`（同步修复 + 新主题）；#5/#6 主题拍板、#7/桌面端引导；死 15U drop 等关单材料完一起清；WAN 19443 路由器放行。
+
+### 2026-12-14 —— #7 首次启动引导（含桌面端 #2 同名工单）
+
+- **实现**（纯终端侧 web-ui，移动端 WebView 与桌面 Tauri 共用同一构建）：新增 `web-ui/app/components/onboarding.tsx`（`OnboardingGate` 挂进 `root.tsx`，全屏 z-100），4 屏向导：
+  1. 欢迎：Logo + LONGWAVE 字标 + 引导要点 + 开始；
+  2. 选配色：灰（default）/ 纯黑（midnight）双预览卡 + 明暗模式（跟随系统/浅色/深色）；选择即时生效并写 localStorage（`vite-ui-theme-color` / `vite-ui-theme`），同时把设置里遗留的彩色预设 `themeId` 统一为 `black`（中性黑白双主题）、`desktopThemeMode` 同步；
+  3. 登录账号：电台地址 + 访问令牌（从 settings.stationConfig 预填）→「测试连接」走 `POST /api/station/test`（成功/失败内联提示）→「保存并继续」写 `stationConfig{enabled:true,baseUrl,token}`（`POST /api/settings/patch`）→ 或「稍后设置」；
+  4. 完成：摘要（配色/明暗模式/账号状态）+ 重启生效提示 +「进入 Longwave」。
+  右上角常驻语言切换（中/EN）+「跳过」；左上返回逐屏可退；完成标记 `lw-onboarding-v1` 存设备本地 localStorage（不随设置同步，每设备首次启动各显示一次）。
+- **i18n**：`locales/zh-CN|en-US/common.json` 新增 `onboarding` 块（31 键/语言）。
+- **验证**：`pnpm typecheck` 0、`oxlint` 0、`oxfmt --check` 0、`pnpm build:android` 绿（98 文件同步到 android assets）。隔离实例 39322 + headless Edge CDP 全流程实测（`Temp\opencode\onb_verify.mjs` + `onb_verify2.mjs`，截图 `onb_*.png`）：欢迎→选纯黑/深色（`data-theme=midnight`、body bg `oklch(0 0 0)`）→选灰（bg rgb(28,28,28)=black 预设）→账号测试连接失败提示→EN/中文切换→保存并继续（settings.json `stationConfig`、`themeId=black`、`desktopThemeMode=DARK` 落库）→完成摘要→进入（`lw-onboarding-v1=1`）→刷新不再出现；桌面 1280×800 宽屏、手机 411×873 居中、跳过路径、稍后设置路径均过。
+- **xlsx**：移动端 #7、桌面端「新增首次启动引导…」两条 → 已解决（备份 `…backup-20261214-3.xlsx`）。
+- **待部署**：新 APK / 桌面 release 静态资源与安装包刷新（等发版批次一起）。

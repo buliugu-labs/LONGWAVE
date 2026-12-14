@@ -1,0 +1,479 @@
+import * as React from "react";
+
+import { ArrowLeft, ArrowRight, Check, CircleCheck } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import Logo from "~/components/logo";
+import { useTheme, type ThemeMode } from "~/components/theme-provider";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { patchSettings } from "~/lib/settings-patch";
+import api from "~/services/api";
+import { useSettingsStore } from "~/stores";
+
+/** 首次启动引导（移动端 #7 / 桌面端 #2）。完成标记按设备存 localStorage，不随设置同步。 */
+const ONBOARDING_STORAGE_KEY = "lw-onboarding-v1";
+
+const COLOR_MODES: ThemeMode[] = ["system", "light", "dark"];
+
+type ColorOption = "default" | "midnight";
+
+const COLOR_OPTIONS: Array<{ value: ColorOption; labelKey: string; descKey: string }> = [
+  { value: "default", labelKey: "color_gray", descKey: "color_gray_desc" },
+  { value: "midnight", labelKey: "color_midnight", descKey: "color_midnight_desc" },
+];
+
+const COLOR_PREVIEWS: Record<
+  ColorOption,
+  { background: string; sidebar: string; line: string; dim: string }
+> = {
+  default: {
+    background: "oklch(0.145 0 0)",
+    sidebar: "oklch(0.205 0 0)",
+    line: "oklch(0.985 0 0)",
+    dim: "oklch(0.5 0 0)",
+  },
+  midnight: {
+    background: "oklch(0 0 0)",
+    sidebar: "oklch(0.12 0 0)",
+    line: "oklch(0.985 0 0)",
+    dim: "oklch(0.45 0 0)",
+  },
+};
+
+function isOnboardingDone(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(ONBOARDING_STORAGE_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function OnboardingGate() {
+  const [done, setDone] = React.useState<boolean>(() => isOnboardingDone());
+
+  if (done) return null;
+
+  return (
+    <OnboardingWizard
+      onFinish={() => {
+        try {
+          window.localStorage.setItem(ONBOARDING_STORAGE_KEY, "1");
+        } catch {
+          // 存储不可用时仅影响下次是否再显示
+        }
+        setDone(true);
+      }}
+    />
+  );
+}
+
+function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { theme, setTheme, colorTheme, setColorTheme } = useTheme();
+  const settings = useSettingsStore((state) => state.settings);
+
+  const [step, setStep] = React.useState(0);
+
+  const [baseUrl, setBaseUrl] = React.useState("");
+  const [token, setToken] = React.useState("");
+  const [testing, setTesting] = React.useState(false);
+  const [testResult, setTestResult] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [accountSaved, setAccountSaved] = React.useState(false);
+  const prefilledRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (prefilledRef.current || !settings) return;
+    prefilledRef.current = true;
+    const raw = (settings as unknown as Record<string, unknown>).stationConfig as
+      | { baseUrl?: string; token?: string }
+      | undefined;
+    if (typeof raw?.baseUrl === "string" && raw.baseUrl) setBaseUrl(raw.baseUrl);
+    if (typeof raw?.token === "string" && raw.token) setToken(raw.token);
+  }, [settings]);
+
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
+
+  const selectColor = (value: ColorOption) => {
+    setColorTheme(value);
+    // 中性黑白双主题：把设置里遗留的彩色预设统一到 black（自定义 CSS 主题不受影响）
+    if (settings && settings.themeId !== "black") {
+      void patchSettings({ themeId: "black" }).catch(() => null);
+    }
+  };
+
+  const selectMode = (mode: ThemeMode) => {
+    setTheme(mode);
+    void patchSettings({ desktopThemeMode: mode.toUpperCase() }).catch(() => null);
+  };
+
+  const testConnection = async () => {
+    const url = baseUrl.trim();
+    const tk = token.trim();
+    if (!url || !tk) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await api.post<{ ok: boolean; providers: number }>("station/test", {
+        baseUrl: url,
+        token: tk,
+      });
+      setTestResult({
+        ok: true,
+        text: t("settings_page.account_test_ok", { count: res.providers }),
+      });
+    } catch (error) {
+      setTestResult({ ok: false, text: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const saveAccount = async () => {
+    const url = baseUrl.trim().replace(/\/+$/, "");
+    const tk = token.trim();
+    if (!url || !tk) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await patchSettings({
+        stationConfig: { enabled: true, baseUrl: url, token: tk },
+      });
+      setAccountSaved(true);
+      setStep(3);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const skipAccount = () => {
+    setAccountSaved(false);
+    setStep(3);
+  };
+
+  const colorLabel =
+    colorTheme === "midnight"
+      ? t("onboarding.color_midnight")
+      : colorTheme === "custom"
+        ? t("conversation_sidebar.color_custom")
+        : t("onboarding.color_gray");
+
+  const totalSteps = 3;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="onboarding-title"
+      className="fixed inset-0 z-[100] flex flex-col bg-background text-foreground"
+    >
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 desk:px-8">
+        <div className="flex items-center gap-1">
+          {step > 0 && step < 3 ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setStep(step - 1)}
+              aria-label={t("onboarding.back")}
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() => void i18n.changeLanguage(isZh ? "en-US" : "zh-CN")}
+          >
+            {isZh ? "EN" : "中文"}
+          </Button>
+          {step < 3 ? (
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onFinish}>
+              {t("onboarding.skip")}
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      <main className="flex flex-1 justify-center overflow-y-auto px-5 pb-8 desk:px-8">
+        <div className="my-auto w-full max-w-md space-y-6 desk:max-w-lg">
+          {step >= 1 ? (
+            <div className="flex gap-1.5" aria-hidden="true">
+              {Array.from({ length: totalSteps }, (_, index) => (
+                <span
+                  key={index}
+                  className={
+                    "h-1 flex-1 rounded-full transition-colors " +
+                    (index + 1 <= step ? "bg-foreground" : "bg-muted")
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {step === 0 ? (
+            <div className="flex flex-col items-center gap-6 py-8 text-center">
+              <div className="flex flex-col items-center gap-4">
+                <Logo className="size-14 text-black dark:text-white" />
+                <span className="longwave-wordmark">LONGWAVE</span>
+              </div>
+              <div className="space-y-2">
+                <h1 id="onboarding-title" className="text-2xl font-semibold">
+                  {t("onboarding.welcome_title")}
+                </h1>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {t("onboarding.welcome_desc")}
+                </p>
+              </div>
+              <ul className="w-full space-y-2.5 text-left text-sm text-muted-foreground">
+                {[t("onboarding.welcome_point_color"), t("onboarding.welcome_point_account")].map(
+                  (item) => (
+                    <li key={item} className="flex items-center gap-2.5">
+                      <Check className="size-4 shrink-0 text-foreground" />
+                      <span>{item}</span>
+                    </li>
+                  ),
+                )}
+              </ul>
+              <Button size="lg" className="w-full" onClick={() => setStep(1)}>
+                {t("onboarding.start")}
+                <ArrowRight className="size-4" />
+              </Button>
+            </div>
+          ) : null}
+
+          {step === 1 ? (
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <h1 id="onboarding-title" className="text-xl font-semibold">
+                  {t("onboarding.color_title")}
+                </h1>
+                <p className="text-sm text-muted-foreground">{t("onboarding.color_desc")}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {COLOR_OPTIONS.map((option) => {
+                  const selected = colorTheme === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => selectColor(option.value)}
+                      className={
+                        "rounded-xl border p-2.5 text-left transition-colors " +
+                        (selected
+                          ? "border-primary ring-2 ring-ring/40"
+                          : "border-border hover:bg-accent/50")
+                      }
+                    >
+                      <ColorPreview preview={COLOR_PREVIEWS[option.value]} />
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium">
+                          {t(`onboarding.${option.labelKey}`)}
+                        </span>
+                        <Check
+                          className={
+                            selected ? "size-4 shrink-0 text-primary" : "size-4 shrink-0 opacity-0"
+                          }
+                        />
+                      </div>
+                      <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        {t(`onboarding.${option.descKey}`)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-3 px-1">
+                <span className="text-sm">{t("onboarding.color_mode_label")}</span>
+                <div className="flex gap-1">
+                  {COLOR_MODES.map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={
+                        "rounded-md px-3 py-1.5 text-xs transition-colors " +
+                        (theme === mode
+                          ? "bg-accent text-foreground"
+                          : "text-muted-foreground hover:bg-accent/50")
+                      }
+                      onClick={() => selectMode(mode)}
+                    >
+                      {t(`settings_page.color_mode_${mode}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Button size="lg" className="w-full" onClick={() => setStep(2)}>
+                {t("onboarding.next")}
+                <ArrowRight className="size-4" />
+              </Button>
+            </div>
+          ) : null}
+
+          {step === 2 ? (
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <h1 id="onboarding-title" className="text-xl font-semibold">
+                  {t("onboarding.account_title")}
+                </h1>
+                <p className="text-sm text-muted-foreground">{t("onboarding.account_desc")}</p>
+              </div>
+              <div className="space-y-3">
+                <label className="block">
+                  <span className="mb-1 block text-sm">{t("settings_page.account_base_url")}</span>
+                  <Input
+                    value={baseUrl}
+                    onChange={(event) => {
+                      setBaseUrl(event.target.value);
+                      setTestResult(null);
+                      setSaveError(null);
+                    }}
+                    placeholder={t("onboarding.account_url_placeholder")}
+                    inputMode="url"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    disabled={saving}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-sm">{t("settings_page.account_token")}</span>
+                  <Input
+                    type="password"
+                    value={token}
+                    onChange={(event) => {
+                      setToken(event.target.value);
+                      setTestResult(null);
+                      setSaveError(null);
+                    }}
+                    placeholder={t("onboarding.account_token_placeholder")}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    disabled={saving}
+                  />
+                </label>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("onboarding.account_hint")}
+                </p>
+              </div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void testConnection()}
+                    disabled={testing || saving || !baseUrl.trim() || !token.trim()}
+                  >
+                    {testing ? t("settings_page.account_testing") : t("settings_page.account_test")}
+                  </Button>
+                  {testResult ? (
+                    <span
+                      className={
+                        "text-xs leading-relaxed break-words " +
+                        (testResult.ok
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-destructive")
+                      }
+                    >
+                      {testResult.text}
+                    </span>
+                  ) : null}
+                </div>
+                {saveError ? (
+                  <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs break-words text-destructive">
+                    {saveError}
+                  </div>
+                ) : null}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <Button variant="ghost" onClick={skipAccount} disabled={saving}>
+                  {t("onboarding.account_skip")}
+                </Button>
+                <Button
+                  onClick={() => void saveAccount()}
+                  disabled={saving || testing || !baseUrl.trim() || !token.trim()}
+                >
+                  {saving ? t("onboarding.saving") : t("onboarding.account_save_continue")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {step === 3 ? (
+            <div className="flex flex-col items-center gap-5 py-6 text-center">
+              <div className="flex size-14 items-center justify-center rounded-full bg-muted">
+                <CircleCheck className="size-7" />
+              </div>
+              <div className="space-y-1.5">
+                <h1 id="onboarding-title" className="text-xl font-semibold">
+                  {t("onboarding.done_title")}
+                </h1>
+                <p className="text-sm text-muted-foreground">{t("onboarding.done_desc")}</p>
+              </div>
+              <div className="w-full space-y-2.5 rounded-xl bg-muted/50 p-4 text-left text-sm">
+                <SummaryRow label={t("onboarding.summary_color")} value={colorLabel} />
+                <SummaryRow
+                  label={t("onboarding.summary_mode")}
+                  value={t(`settings_page.color_mode_${theme}`)}
+                />
+                <SummaryRow
+                  label={t("onboarding.summary_account")}
+                  value={
+                    accountSaved
+                      ? t("onboarding.summary_account_connected")
+                      : t("onboarding.summary_account_skipped")
+                  }
+                />
+              </div>
+              {accountSaved ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("settings_page.account_saved_restart")}
+                </p>
+              ) : null}
+              <Button size="lg" className="w-full" onClick={onFinish}>
+                {t("onboarding.finish")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function ColorPreview({ preview }: { preview: (typeof COLOR_PREVIEWS)[ColorOption] }) {
+  return (
+    <div
+      className="overflow-hidden rounded-lg p-2"
+      style={{ background: preview.background }}
+      aria-hidden="true"
+    >
+      <div className="flex h-16 gap-2">
+        <div className="w-1/3 rounded-sm" style={{ background: preview.sidebar }} />
+        <div className="flex flex-1 flex-col justify-center gap-1.5">
+          <div className="h-1.5 w-3/4 rounded-full" style={{ background: preview.line }} />
+          <div className="h-1.5 w-1/2 rounded-full" style={{ background: preview.dim }} />
+          <div className="mt-1 h-1.5 w-5/6 rounded-full" style={{ background: preview.dim }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium">{value}</span>
+    </div>
+  );
+}
