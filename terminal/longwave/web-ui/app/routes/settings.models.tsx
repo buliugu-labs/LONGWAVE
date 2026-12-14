@@ -280,7 +280,7 @@ function PromptCard({
       </div>
       <div className="px-4 pb-3 pt-2">
         <textarea
-          className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
+          className="w-full rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
           rows={6}
           defaultValue={value}
           key={`${slot.key}-${isDefault}`}

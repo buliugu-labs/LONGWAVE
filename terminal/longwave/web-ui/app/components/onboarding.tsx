@@ -16,28 +16,30 @@ const ONBOARDING_STORAGE_KEY = "lw-onboarding-v1";
 
 const COLOR_MODES: ThemeMode[] = ["system", "light", "dark"];
 
-type ColorOption = "default" | "midnight";
+type ThemeChoice = "black" | "minimal";
 
-const COLOR_OPTIONS: Array<{ value: ColorOption; labelKey: string; descKey: string }> = [
-  { value: "default", labelKey: "color_gray", descKey: "color_gray_desc" },
-  { value: "midnight", labelKey: "color_midnight", descKey: "color_midnight_desc" },
+const THEME_OPTIONS: Array<{ value: ThemeChoice; labelKey: string; descKey: string }> = [
+  { value: "black", labelKey: "theme_black", descKey: "theme_black_desc" },
+  { value: "minimal", labelKey: "theme_minimal", descKey: "theme_minimal_desc" },
 ];
 
-const COLOR_PREVIEWS: Record<
-  ColorOption,
-  { background: string; sidebar: string; line: string; dim: string }
+const THEME_PREVIEWS: Record<
+  ThemeChoice,
+  { background: string; sidebar: string; accent: string; line: string; dim: string }
 > = {
-  default: {
-    background: "oklch(0.145 0 0)",
-    sidebar: "oklch(0.205 0 0)",
-    line: "oklch(0.985 0 0)",
-    dim: "oklch(0.5 0 0)",
+  black: {
+    background: "#0A0A0A",
+    sidebar: "#070707",
+    accent: "#FFFFFF",
+    line: "#FAFAFA",
+    dim: "#5C5C5C",
   },
-  midnight: {
-    background: "oklch(0 0 0)",
-    sidebar: "oklch(0.12 0 0)",
-    line: "oklch(0.985 0 0)",
-    dim: "oklch(0.45 0 0)",
+  minimal: {
+    background: "#0F1012",
+    sidebar: "#151619",
+    accent: "#8CB0FF",
+    line: "#E6E7EA",
+    dim: "#5C6068",
   },
 };
 
@@ -71,11 +73,12 @@ export function OnboardingGate() {
 
 function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
   const { t, i18n } = useTranslation();
-  const { theme, setTheme, colorTheme, setColorTheme } = useTheme();
+  const { theme, setTheme, setColorTheme } = useTheme();
   const settings = useSettingsStore((state) => state.settings);
 
   const [step, setStep] = React.useState(0);
 
+  const [themeChoice, setThemeChoice] = React.useState<ThemeChoice | null>(null);
   const [baseUrl, setBaseUrl] = React.useState("");
   const [token, setToken] = React.useState("");
   const [testing, setTesting] = React.useState(false);
@@ -96,13 +99,13 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
   }, [settings]);
 
   const isZh = i18n.language.toLowerCase().startsWith("zh");
+  const selectedTheme: ThemeChoice =
+    themeChoice ?? (settings?.themeId === "minimal" ? "minimal" : "black");
 
-  const selectColor = (value: ColorOption) => {
-    setColorTheme(value);
-    // 中性黑白双主题：把设置里遗留的彩色预设统一到 black（自定义 CSS 主题不受影响）
-    if (settings && settings.themeId !== "black") {
-      void patchSettings({ themeId: "black" }).catch(() => null);
-    }
+  const selectTheme = (value: ThemeChoice) => {
+    setThemeChoice(value);
+    setColorTheme("default");
+    void patchSettings({ themeId: value }).catch(() => null);
   };
 
   const selectMode = (mode: ThemeMode) => {
@@ -157,11 +160,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
   };
 
   const colorLabel =
-    colorTheme === "midnight"
-      ? t("onboarding.color_midnight")
-      : colorTheme === "custom"
-        ? t("conversation_sidebar.color_custom")
-        : t("onboarding.color_gray");
+    selectedTheme === "minimal" ? t("onboarding.theme_minimal") : t("onboarding.theme_black");
 
   const totalSteps = 3;
 
@@ -258,14 +257,14 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                 <p className="text-sm text-muted-foreground">{t("onboarding.color_desc")}</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {COLOR_OPTIONS.map((option) => {
-                  const selected = colorTheme === option.value;
+                {THEME_OPTIONS.map((option) => {
+                  const selected = selectedTheme === option.value;
                   return (
                     <button
                       key={option.value}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => selectColor(option.value)}
+                      onClick={() => selectTheme(option.value)}
                       className={
                         "rounded-xl border p-2.5 text-left transition-colors " +
                         (selected
@@ -273,7 +272,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                           : "border-border hover:bg-accent/50")
                       }
                     >
-                      <ColorPreview preview={COLOR_PREVIEWS[option.value]} />
+                      <ThemePreview preview={THEME_PREVIEWS[option.value]} />
                       <div className="mt-2.5 flex items-center justify-between gap-2">
                         <span className="text-sm font-medium">
                           {t(`onboarding.${option.labelKey}`)}
@@ -450,7 +449,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
   );
 }
 
-function ColorPreview({ preview }: { preview: (typeof COLOR_PREVIEWS)[ColorOption] }) {
+function ThemePreview({ preview }: { preview: (typeof THEME_PREVIEWS)[ThemeChoice] }) {
   return (
     <div
       className="overflow-hidden rounded-lg p-2"
@@ -460,9 +459,9 @@ function ColorPreview({ preview }: { preview: (typeof COLOR_PREVIEWS)[ColorOptio
       <div className="flex h-16 gap-2">
         <div className="w-1/3 rounded-sm" style={{ background: preview.sidebar }} />
         <div className="flex flex-1 flex-col justify-center gap-1.5">
+          <div className="h-2 w-1/2 rounded-full" style={{ background: preview.accent }} />
           <div className="h-1.5 w-3/4 rounded-full" style={{ background: preview.line }} />
           <div className="h-1.5 w-1/2 rounded-full" style={{ background: preview.dim }} />
-          <div className="mt-1 h-1.5 w-5/6 rounded-full" style={{ background: preview.dim }} />
         </div>
       </div>
     </div>

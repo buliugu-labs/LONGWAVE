@@ -83,7 +83,7 @@
 }
 
 .dark .longwave-sidebar-panel [data-sidebar="sidebar"] {
-  background: rgba(0, 0, 0, 0.26);
+  background: var(--lw-sidebar-overlay, rgba(0, 0, 0, 0.26));
 }
 
 /* 顶部标题条：无分割线，内容从条下方滚过，底色自上而下渐隐到全透（手机设置那种渐隐遮罩） */
@@ -197,6 +197,7 @@ input[type="number"]::-webkit-outer-spin-button {
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
+  --lw-input-line: color-mix(in oklab, var(--input) 50%, transparent);
   --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.81 0.1 252);
   --chart-2: oklch(0.62 0.19 260);
@@ -293,39 +294,6 @@ input[type="number"]::-webkit-outer-spin-button {
   --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
   --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
   --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-}
-
-/* 深色「纯黑」配色：官网/电台的纯黑底，界面表面全部压到近黑，
-   只留极浅的层次差（卡片/弹层比背景亮一档）。仅深色模式生效。 */
-:root.dark[data-theme="midnight"] {
-  color-scheme: dark;
-  --background: oklch(0 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.16 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.2 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.2 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.26 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.24 0 0);
-  --input: oklch(0.28 0 0);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.12 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.2 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.24 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
 }
 
 @theme inline {
@@ -463,4 +431,3 @@ input[type="number"]::-webkit-outer-spin-button {
     min-height: 2.5rem;
   }
 }
-

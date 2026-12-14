@@ -72,7 +72,7 @@ function OptionalFloatRow({
               min={0}
               max={max}
               step={0.1}
-              className="h-9 w-24 rounded-none border-b border-input/50 bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
+              className="h-9 w-24 rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
               defaultValue={String(value)}
               key={String(value)}
               onBlur={(event) => {
@@ -123,7 +123,7 @@ export function AssistantBasicSection({ editor }: { editor: AssistantEditorApi }
           className="size-24 rounded-3xl"
         />
         <input
-          className="h-9 w-40 rounded-none border-b border-input/50 bg-transparent px-3 text-center text-sm outline-none hover:border-input focus-visible:border-primary"
+          className="h-9 w-40 rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 text-center text-sm outline-none hover:border-input focus-visible:border-primary"
           placeholder={t("assistant_page.avatar_emoji_placeholder")}
           defaultValue={avatarToEmojiInput(assistant.avatar)}
           key={avatarToEmojiInput(assistant.avatar)}

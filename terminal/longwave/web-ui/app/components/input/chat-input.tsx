@@ -612,7 +612,7 @@ function ChatInputInner({
             </div>
           ) : null}
 
-          <div className="relative border-b border-input/50 transition-colors focus-within:border-primary">
+          <div className="relative border-b border-[color:var(--lw-input-line)] transition-colors focus-within:border-primary">
             <Textarea
               ref={textareaRef}
               value={value}

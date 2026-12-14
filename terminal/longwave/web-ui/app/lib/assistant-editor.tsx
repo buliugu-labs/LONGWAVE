@@ -184,7 +184,7 @@ export function TextFieldRow({
     <div className="px-4 py-3">
       <span className="mb-1.5 block text-sm">{label}</span>
       <input
-        className="h-9 w-full rounded-none border-b border-input/50 bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
+        className="h-9 w-full rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
         value={value}
         placeholder={placeholder}
         onChange={(event) => onDraftChange(event.target.value)}
@@ -213,7 +213,7 @@ export function TextAreaRow({
     <div className="px-4 py-3">
       <span className="mb-1.5 block text-sm">{label}</span>
       <textarea
-        className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
+        className="w-full rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 py-2 text-sm outline-none hover:border-input focus-visible:border-primary"
         rows={rows}
         value={value}
         placeholder={placeholder}
@@ -273,7 +273,7 @@ export function NumberFieldRow({
       <input
         type="number"
         min={min}
-        className="h-9 w-28 rounded-none border-b border-input/50 bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
+        className="h-9 w-28 rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 text-sm outline-none hover:border-input focus-visible:border-primary"
         value={local}
         placeholder={placeholder}
         onChange={(event) => {

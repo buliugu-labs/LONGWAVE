@@ -111,7 +111,7 @@ export default function SettingsThemePage() {
         <h2 className="px-1 text-sm font-medium text-muted-foreground">
           {t("settings_page.preset_themes")}
         </h2>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2">
           {PRESET_THEME_IDS.map((id) => {
             const selected = settings.themeId === id;
             const preview = PRESET_THEMES[id]?.light;

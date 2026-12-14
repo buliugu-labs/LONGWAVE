@@ -412,7 +412,7 @@ function SearchServiceEditDialog({
                       {labelOf(field.key)}
                     </span>
                     <textarea
-                      className="w-full rounded-none border-b border-input/50 bg-transparent px-3 py-2 font-mono text-xs outline-none hover:border-input focus-visible:border-primary"
+                      className="w-full rounded-none border-b border-[color:var(--lw-input-line)] bg-transparent px-3 py-2 font-mono text-xs outline-none hover:border-input focus-visible:border-primary"
                       rows={5}
                       defaultValue={String(current ?? "")}
                       key={`${field.key}-${draft.id}`}
