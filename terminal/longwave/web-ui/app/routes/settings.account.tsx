@@ -2,9 +2,10 @@ import * as React from "react";
 
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { Check, HardDrive, Radio } from "lucide-react";
 
 import { MenuGroup, SettingsPageShell } from "~/components/settings/menu";
-import { SwitchRow, TextFieldRow } from "~/lib/assistant-editor";
+import { TextFieldRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { useSettingsStore } from "~/stores";
 import { Button } from "~/components/ui/button";
@@ -15,6 +16,27 @@ type StationConfigDraft = {
   baseUrl: string;
   token: string;
 };
+
+/** 工作模式二选一：终端（stationConfig.enabled=true）/ ONLY（纯本地）。 */
+const WORK_MODES: Array<{
+  enabled: boolean;
+  icon: React.ComponentType<{ className?: string }>;
+  labelKey: string;
+  descKey: string;
+}> = [
+  {
+    enabled: true,
+    icon: Radio,
+    labelKey: "settings_page.mode_terminal",
+    descKey: "settings_page.mode_terminal_desc",
+  },
+  {
+    enabled: false,
+    icon: HardDrive,
+    labelKey: "settings_page.mode_only",
+    descKey: "settings_page.mode_only_desc",
+  },
+];
 
 function readStationConfig(settings: Record<string, unknown> | null): StationConfigDraft {
   const raw = settings?.stationConfig as
@@ -33,6 +55,14 @@ export default function SettingsAccountPage() {
   const [draft, setDraft] = React.useState<StationConfigDraft>(() =>
     readStationConfig(settings as Record<string, unknown> | null),
   );
+  // 整页直达本路由时挂载瞬间 settings 可能还没从 SSE 到，draft 会拿空值；
+  // 等首次快照到达后再水合一次（用户尚未编辑，直接覆盖安全）
+  const hydratedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (hydratedRef.current || !settings) return;
+    hydratedRef.current = true;
+    setDraft(readStationConfig(settings as Record<string, unknown> | null));
+  }, [settings]);
   const [saving, setSaving] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [testOk, setTestOk] = React.useState<string | null>(null);
@@ -76,12 +106,43 @@ export default function SettingsAccountPage() {
   return (
     <SettingsPageShell title={t("settings_page.account_title")}>
       <MenuGroup>
-        <SwitchRow
-          label={t("settings_page.account_enabled")}
-          description={t("settings_page.account_enabled_desc")}
-          checked={draft.enabled}
-          onCheckedChange={(enabled) => setDraft((prev) => ({ ...prev, enabled }))}
-        />
+        <div className="px-4 pt-3 text-sm font-medium">{t("settings_page.mode_label")}</div>
+        <div className="flex flex-col gap-2 px-4 pt-2">
+          {WORK_MODES.map((option) => {
+            const selected = draft.enabled === option.enabled;
+            const Icon = option.icon;
+            return (
+              <button
+                key={option.labelKey}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setDraft((prev) => ({ ...prev, enabled: option.enabled }))}
+                className={
+                  "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors " +
+                  (selected ? "border-primary bg-accent/60" : "border-border hover:bg-accent/40")
+                }
+              >
+                <Icon className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{t(option.labelKey)}</span>
+                    <Check
+                      className={
+                        selected ? "size-4 shrink-0 text-primary" : "size-4 shrink-0 opacity-0"
+                      }
+                    />
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                    {t(option.descKey)}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="px-4 py-2 text-xs leading-relaxed text-muted-foreground">
+          {t("settings_page.mode_restart_hint")}
+        </div>
       </MenuGroup>
 
       <MenuGroup>

@@ -19,6 +19,7 @@ import {
   DEFAULT_TRANSLATE_PROMPT,
 } from "~/lib/default-prompts";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
+import { useTerminalModeGuard } from "~/lib/terminal-mode";
 import { useSettingsStore } from "~/stores";
 import { motion } from "motion/react";
 
@@ -48,6 +49,8 @@ const PROMPT_SLOTS: PromptSlot[] = [
 ];
 
 export default function SettingsModelsPage() {
+  // 终端模式下模型页暂且停用：直达/残留导航重定向回设置宫格
+  useTerminalModeGuard();
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
   const [tab, setTab] = React.useState<"model" | "prompt">("model");

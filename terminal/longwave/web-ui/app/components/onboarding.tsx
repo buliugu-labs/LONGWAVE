@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { ArrowLeft, ArrowRight, Check, CircleCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleCheck, HardDrive, Radio } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import Logo from "~/components/logo";
@@ -43,6 +43,29 @@ const THEME_PREVIEWS: Record<
   },
 };
 
+/** 工作模式：终端（连电台，stationConfig.enabled=true）/ ONLY（纯本地，不连电台）。 */
+type WorkMode = "terminal" | "only";
+
+const WORK_MODE_OPTIONS: Array<{
+  value: WorkMode;
+  icon: React.ComponentType<{ className?: string }>;
+  labelKey: string;
+  descKey: string;
+}> = [
+  {
+    value: "terminal",
+    icon: Radio,
+    labelKey: "mode_terminal",
+    descKey: "mode_terminal_desc",
+  },
+  {
+    value: "only",
+    icon: HardDrive,
+    labelKey: "mode_only",
+    descKey: "mode_only_desc",
+  },
+];
+
 function isOnboardingDone(): boolean {
   if (typeof window === "undefined") return true;
   try {
@@ -78,6 +101,8 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
 
   const [step, setStep] = React.useState(0);
 
+  // 工作模式默认终端（用户拍板）；选 ONLY 时在「下一步」落盘 enabled=false
+  const [modeChoice, setModeChoice] = React.useState<WorkMode>("terminal");
   const [themeChoice, setThemeChoice] = React.useState<ThemeChoice | null>(null);
   const [baseUrl, setBaseUrl] = React.useState("");
   const [token, setToken] = React.useState("");
@@ -146,7 +171,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
         stationConfig: { enabled: true, baseUrl: url, token: tk },
       });
       setAccountSaved(true);
-      setStep(3);
+      setStep(4);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -156,13 +181,24 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
 
   const skipAccount = () => {
     setAccountSaved(false);
-    setStep(3);
+    setStep(4);
+  };
+
+  // 模式页「下一步」：选 ONLY 就显式关掉终端模式。stationConfig 在后端是顶层浅合并，
+  // 必须带上已预填的地址/令牌一起写，避免把凭据冲掉。
+  const commitModeAndNext = () => {
+    if (modeChoice === "only") {
+      void patchSettings({
+        stationConfig: { enabled: false, baseUrl, token },
+      }).catch(() => null);
+    }
+    setStep(2);
   };
 
   const colorLabel =
     selectedTheme === "minimal" ? t("onboarding.theme_minimal") : t("onboarding.theme_black");
 
-  const totalSteps = 3;
+  const totalSteps = 4;
 
   return (
     <div
@@ -173,7 +209,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
     >
       <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 desk:px-8">
         <div className="flex items-center gap-1">
-          {step > 0 && step < 3 ? (
+          {step > 0 && step < 4 ? (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -194,7 +230,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
           >
             {isZh ? "EN" : "中文"}
           </Button>
-          {step < 3 ? (
+          {step < 4 ? (
             <Button
               variant="ghost"
               size="sm"
@@ -238,14 +274,16 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                 </p>
               </div>
               <ul className="w-full space-y-2.5 text-left text-sm text-muted-foreground">
-                {[t("onboarding.welcome_point_color"), t("onboarding.welcome_point_account")].map(
-                  (item) => (
-                    <li key={item} className="flex items-center gap-2.5">
-                      <Check className="size-4 shrink-0 text-foreground" />
-                      <span>{item}</span>
-                    </li>
-                  ),
-                )}
+                {[
+                  t("onboarding.welcome_point_mode"),
+                  t("onboarding.welcome_point_color"),
+                  t("onboarding.welcome_point_account"),
+                ].map((item) => (
+                  <li key={item} className="flex items-center gap-2.5">
+                    <Check className="size-4 shrink-0 text-foreground" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
               <Button size="lg" className="w-full rounded-[3px]" onClick={() => setStep(1)}>
                 {t("onboarding.start")}
@@ -255,6 +293,60 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
           ) : null}
 
           {step === 1 ? (
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <h1 id="onboarding-title" className="text-xl font-semibold">
+                  {t("onboarding.mode_title")}
+                </h1>
+                <p className="text-sm text-muted-foreground">{t("onboarding.mode_desc")}</p>
+              </div>
+              <div className="space-y-3">
+                {WORK_MODE_OPTIONS.map((option) => {
+                  const selected = modeChoice === option.value;
+                  const Icon = option.icon;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setModeChoice(option.value)}
+                      className={
+                        "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors " +
+                        (selected
+                          ? "border-primary ring-2 ring-ring/40"
+                          : "border-border hover:bg-accent/50")
+                      }
+                    >
+                      <Icon className="mt-0.5 size-5 shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-medium">
+                            {t(`onboarding.${option.labelKey}`)}
+                          </span>
+                          <Check
+                            className={
+                              selected
+                                ? "size-4 shrink-0 text-primary"
+                                : "size-4 shrink-0 opacity-0"
+                            }
+                          />
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                          {t(`onboarding.${option.descKey}`)}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Button size="lg" className="w-full rounded-[3px]" onClick={commitModeAndNext}>
+                {t("onboarding.next")}
+                <ArrowRight className="size-4" />
+              </Button>
+            </div>
+          ) : null}
+
+          {step === 2 ? (
             <div className="space-y-5">
               <div className="space-y-1.5">
                 <h1 id="onboarding-title" className="text-xl font-semibold">
@@ -316,14 +408,18 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                   ))}
                 </div>
               </div>
-              <Button size="lg" className="w-full rounded-[3px]" onClick={() => setStep(2)}>
+              <Button
+                size="lg"
+                className="w-full rounded-[3px]"
+                onClick={() => setStep(modeChoice === "terminal" ? 3 : 4)}
+              >
                 {t("onboarding.next")}
                 <ArrowRight className="size-4" />
               </Button>
             </div>
           ) : null}
 
-          {step === 2 ? (
+          {step === 3 ? (
             <div className="space-y-5">
               <div className="space-y-1.5">
                 <h1 id="onboarding-title" className="text-xl font-semibold">
@@ -420,7 +516,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
             </div>
           ) : null}
 
-          {step === 3 ? (
+          {step === 4 ? (
             <div className="flex flex-col items-center gap-5 py-6 text-center">
               <div className="flex size-14 items-center justify-center rounded-full bg-muted">
                 <CircleCheck className="size-7" />
@@ -438,13 +534,23 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                   value={t(`settings_page.color_mode_${theme}`)}
                 />
                 <SummaryRow
-                  label={t("onboarding.summary_account")}
+                  label={t("onboarding.summary_workmode")}
                   value={
-                    accountSaved
-                      ? t("onboarding.summary_account_connected")
-                      : t("onboarding.summary_account_skipped")
+                    modeChoice === "terminal"
+                      ? t("onboarding.summary_workmode_terminal")
+                      : t("onboarding.summary_workmode_only")
                   }
                 />
+                {modeChoice === "terminal" ? (
+                  <SummaryRow
+                    label={t("onboarding.summary_account")}
+                    value={
+                      accountSaved
+                        ? t("onboarding.summary_account_connected")
+                        : t("onboarding.summary_account_skipped")
+                    }
+                  />
+                ) : null}
               </div>
               {accountSaved ? (
                 <p className="text-xs text-muted-foreground">

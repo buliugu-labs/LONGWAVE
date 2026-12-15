@@ -482,3 +482,11 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **主题收敛（2026-12-14 晚，用户反馈）**：预设主题只保留「黑色」「简约」两套——黑色=纯黑（深色：主界面 `#0A0A0A`、侧边栏 `#070707`、按钮全白 `#FFFFFF`/`#0A0A0A`、输入框白色横线 `--lw-input-line:#FFFFFF`；浅色沿用原 black 浅色）；简约=保持原 minimal（灰底 #0F1012 + 蓝色按钮 #8CB0FF）。移除 midnight colorTheme/CSS 块与侧边栏「纯黑」选项（colorTheme 仅剩 default/custom）；`border-input/50` 全部改为 `border-[color:var(--lw-input-line)]`（默认回退 color-mix(input 50%)，不改简约观感）；引导页配色步骤改为「黑色/简约」双主题预览卡（写 `themeId` + colorTheme=default）；主题设置页两卡 `grid-cols-2`。headless CDP 验证：黑色 bg #0A0A0A / 侧边栏 rgb(7,7,7) / 按钮 rgb(255,255,255) / 输入线 rgb(255,255,255)；简约 bg #0F1012 / 按钮 rgb(140,176,255)；主题页仅两卡。重打 1.2.4-bate APK（30,529,248 B）安装 13P；Windows MSI 重打→卸载旧产品({5F37…})装新（ARP 单条 Longwave 1.2.4 + {C93E…}）、Program Files\Longwave 静态 98 文件无残留、冒烟 OK。
 
 - **按钮圆角（2026-12-14 深夜，用户反馈）**：聊天发送/停止按钮（`renderSendButton`，移动端+桌面端同一实现）与上传加号按钮（+）、快捷消息按钮从圆形 `rounded-full` 改为方形 3px 圆角 `rounded-[3px]`；首次启动引导页所有按钮（返回/语言/跳过/开始/下一步/测试连接/稍后设置/保存并继续/进入 Longwave/明暗模式三钮）统一 `rounded-[3px]`（主题预览卡保持 14px 卡片圆角）。headless CDP 验证：引导页按钮 3px、发送按钮 36×36 / 3px（桌面+手机）。重打 1.2.4-bate APK（30,529,251 B）/ MSI / zip → Windows 本机卸载旧产品装新（PF 98 文件、index.html 哈希 C4060312 与 build 一致、ARP 单条 Longwave 1.2.4 {5019B4D7-…}）；13P 本轮 adb 掉线，APK 待设备重新连接后安装。仓库已推 origin/main。
+
+- **工作模式显性化 + 终端模式隐藏模型页（2026-12-15 晚，已知问题表更名《终端-已知问题》后首批）**：
+  - 引导新增「工作模式」页（welcome → **模式** → 主题 → 账号 → 摘要，共 5 步/4 段进度条）：终端 / ONLY 二选一卡片，默认终端；选 ONLY 时主题页「下一步」直达摘要（跳过账号步），并在下一步落盘 `stationConfig.enabled=false`（顶层浅合并，带预填 baseUrl/token 一起写防冲掉凭据）。摘要页新增「工作模式」行，ONLY 时不显示账号行。
+  - 设置页「终端账号」：原「启用 LW 终端模式」SwitchRow 换成明确的「工作模式」二选一卡片（终端/ONLY，图标+描述+勾选），下附「切换模式后需保存并重启生效」提示；draft 增加 SSE 首帧水合（整页直达时 settings 未到不再误显示 ONLY）。
+  - 设置宫格：账号入口徽标从「已启用/未启用」改为「终端模式/ONLY 模式」；终端模式下隐藏「提供商与模型」「模型设置」两个入口（桌面右栏 + 移动手风琴共用 `visibleEntries` 过滤），联网搜索/语音服务保留；`/settings/models`、`/settings/providers`、`/settings/provider-detail` 加 `useTerminalModeGuard` 直达重定向回宫格。新增 `app/lib/terminal-mode.ts`（useTerminalMode / useTerminalModeGuard）。
+  - 新 locale 键：onboarding.mode_*、welcome_point_mode、summary_workmode*；settings_page.mode_*；entry_account_desc 更新（zh/en 同步）。
+  - headless CDP 全路径验证通过：默认终端、ONLY 路径跳账号步、终端路径到账号步、终端模式宫格隐藏模型入口（桌面+移动）、直达 /settings/models 重定向、账号页水合后选中终端、ONLY 模式入口恢复。
+  - **推迟到明天与大肥鱼一起做**：自动同步间隔——引擎 `spawn_loop` 固定 30s 一拍且完全无视 `syncIntervalMinutes`（死设置，`last_sync_at` 只写不读），要 ① 加 30 秒档（重要）② 让引擎真正按间隔生效。

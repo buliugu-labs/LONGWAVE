@@ -11,6 +11,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
 import { patchErrorMessage } from "~/lib/settings-patch";
+import { useTerminalModeGuard } from "~/lib/terminal-mode";
 import { confirmDialog } from "~/components/dialog-service";
 import api from "~/services/api";
 import { useSettingsStore } from "~/stores";
@@ -35,6 +36,8 @@ const PROVIDER_TEMPLATES: Array<{ type: string; name: string; baseUrl: string }>
 ];
 
 export default function SettingsProvidersPage() {
+  // 终端模式下模型页暂且停用：直达/残留导航重定向回设置宫格
+  useTerminalModeGuard();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const settings = useSettingsStore((state) => state.settings);

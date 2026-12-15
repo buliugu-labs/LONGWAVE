@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 
 import { Button } from "~/components/ui/button";
-import { useSettingsStore } from "~/stores";
+import { useTerminalMode } from "~/lib/terminal-mode";
 import { cn } from "~/lib/utils";
 import {
   openSettingsZoom,
@@ -55,6 +55,12 @@ const CATEGORIES: Array<{ key: CategoryKey; titleKey: string }> = [
 
 /** 每个栏目一种颜色：红 / 青 / 蓝 / 橙 / 品红（沿用品牌三色再补两色） */
 const CATEGORY_COLORS = ["#ff3b3a", "#00cc94", "#3b82f6", "#fe6400", "#cc00c0"];
+
+/** 终端模式下暂且停用的模型页（已知问题 移动端#19 / 桌面#11：模型与算力由电台提供，先隐藏） */
+const TERMINAL_HIDDEN_ENTRIES: ReadonlySet<string> = new Set([
+  "/settings/providers",
+  "/settings/models",
+]);
 
 /**
  * 指标条里藏着的整条彩色带：每个栏目占一段，段内 80% 是纯色、
@@ -172,11 +178,8 @@ function writeCollapsedKeys(keys: CategoryKey[]) {
 export default function SettingsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const settings = useSettingsStore((state) => state.settings);
-  // LW 终端模式判定：settings 顶层 stationConfig.enabled（当前无热切换，UI 只在终端模式下露出「账号」）
-  const terminalMode = Boolean(
-    (settings?.stationConfig as { enabled?: boolean } | undefined)?.enabled,
-  );
+  // LW 终端模式判定：settings 顶层 stationConfig.enabled（重启生效；未启用 = ONLY 模式）
+  const terminalMode = useTerminalMode();
 
   const [activeKey, setActiveKey] = React.useState<CategoryKey>(rememberedActiveKey);
   // 移动端手风琴收起的栏目集合；空集 = 全部展开（默认）；从 localStorage 恢复上次收起状态
@@ -185,7 +188,12 @@ export default function SettingsPage() {
     ? activeKey
     : CATEGORIES[0].key;
   const activeIndex = CATEGORIES.findIndex((category) => category.key === active);
-  const entries = ENTRIES[active] ?? [];
+  // 终端模式下把「提供商与模型」「模型设置」两个入口藏掉（其余条目不受影响）
+  const visibleEntries = (key: CategoryKey) => {
+    const list = ENTRIES[key] ?? [];
+    return terminalMode ? list.filter((entry) => !TERMINAL_HIDDEN_ENTRIES.has(entry.to)) : list;
+  };
+  const entries = visibleEntries(active);
 
   // 右栏切换方向：往下选 = 旧内容向上退、新内容从下方进；往上选反之
   const [direction, setDirection] = React.useState(1);
@@ -361,8 +369,8 @@ export default function SettingsPage() {
                                 }
                               >
                                 {terminalMode
-                                  ? t("settings_page.enabled")
-                                  : t("settings_page.account_not_enabled")}
+                                  ? t("settings_page.mode_terminal")
+                                  : t("settings_page.mode_only")}
                               </span>
                             )}
                           </div>
@@ -420,7 +428,7 @@ export default function SettingsPage() {
                 </button>
                 {!collapsed && (
                   <div className="flex flex-col pb-2">
-                    {(ENTRIES[category.key] ?? []).map((entry) => {
+                    {visibleEntries(category.key).map((entry) => {
                       const Icon = entry.icon;
                       return (
                         <Link
@@ -449,8 +457,8 @@ export default function SettingsPage() {
                                   }
                                 >
                                   {terminalMode
-                                    ? t("settings_page.enabled")
-                                    : t("settings_page.account_not_enabled")}
+                                    ? t("settings_page.mode_terminal")
+                                    : t("settings_page.mode_only")}
                                 </span>
                               )}
                             </div>

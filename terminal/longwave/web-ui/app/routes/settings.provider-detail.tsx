@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { patchErrorMessage } from "~/lib/settings-patch";
+import { useTerminalModeGuard } from "~/lib/terminal-mode";
 import { confirmDialog } from "~/components/dialog-service";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import api from "~/services/api";
@@ -35,6 +36,8 @@ function newId(): string {
 }
 
 export default function SettingsProviderDetailPage() {
+  // 终端模式下模型页暂且停用：直达/残留导航重定向回设置宫格
+  useTerminalModeGuard();
   const { t } = useTranslation();
   const { providerId } = useParams<{ providerId: string }>();
   const settings = useSettingsStore((state) => state.settings);
