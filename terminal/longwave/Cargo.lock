@@ -1153,7 +1153,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lw-ai"
-version = "1.2.4"
+version = "1.6.12"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "lw-android"
-version = "1.2.4"
+version = "1.6.12"
 dependencies = [
  "anyhow",
  "jni",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "lw-core"
-version = "1.2.4"
+version = "1.6.12"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1218,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "lw-server"
-version = "1.2.4"
+version = "1.6.12"
 dependencies = [
  "anyhow",
  "async-trait",
