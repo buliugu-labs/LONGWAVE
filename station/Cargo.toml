@@ -5,7 +5,7 @@ members = ["crates/station-server"]
 exclude = ["vendor/lw-ai", "vendor/lw-core", "vendor/lw-server"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
