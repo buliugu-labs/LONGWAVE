@@ -1253,23 +1253,65 @@ fn file_meta(path: &Path) -> Result<(i64, u64)> {
 // 常驻循环
 // ---------------------------------------------------------------------------
 
+/// 自动同步间隔：`webDavConfig.syncIntervalMinutes`（分钟，可为小数：0.5 = 30 秒）。
+/// - `<= 0` → None（仅手动：不跑定时轮，也不跑设置变更轮）
+/// - 缺失 / 非数字 → 默认 30 秒（兼容旧版固定 30 秒节拍）
+/// - 下限 1 秒（防手改 settings 写出热循环）
+fn auto_sync_interval(tree: &Value) -> Option<std::time::Duration> {
+    const DEFAULT_MINUTES: f64 = 0.5;
+    const MIN_SECONDS: f64 = 1.0;
+    let minutes = tree
+        .get("webDavConfig")
+        .and_then(|w| w.get("syncIntervalMinutes"))
+        .and_then(Value::as_f64)
+        .filter(|m| m.is_finite())
+        .unwrap_or(DEFAULT_MINUTES);
+    if minutes <= 0.0 {
+        return None;
+    }
+    Some(std::time::Duration::from_secs_f64(
+        (minutes * 60.0).max(MIN_SECONDS),
+    ))
+}
+
 impl SyncEngine {
-    /// 常驻循环：定时轮 + 设置变更 debounce 5s 一轮。
-    /// liveSyncEnabled=false（仅手动）时 sync_once(false) 内部自己跳过，循环只剩空转探测，成本为零。
+    /// 常驻循环：按 `syncIntervalMinutes` 定时轮（0 = 仅手动不自动跑）+ 设置变更 debounce 5s 一轮。
+    /// 每轮结束（或设置变更）后重新读取间隔：改档立即按新间隔生效；启动首拍立即跑一轮（沿用旧 ticker 首拍行为）。
+    /// liveSyncEnabled=false 时 sync_once(false) 内部自己跳过，循环只剩空转探测，成本为零。
     pub fn spawn_loop(self: &Arc<Self>) {
         let engine = Arc::clone(self);
         tokio::spawn(async move {
             let mut rx = engine.settings.subscribe();
-            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(30));
+            let mut immediate = true;
             loop {
+                let interval = auto_sync_interval(&engine.settings.snapshot());
+                let auto = interval.is_some();
+                let delay = match interval {
+                    Some(d) if immediate => Some(std::time::Duration::ZERO),
+                    Some(d) => Some(d),
+                    None => None,
+                };
+                immediate = false;
+                // 仅手动：分支永不就绪，只等设置变更唤醒重算
+                let tick = async move {
+                    match delay {
+                        Some(d) => tokio::time::sleep(d).await,
+                        None => std::future::pending::<()>().await,
+                    }
+                };
+                tokio::pin!(tick);
                 tokio::select! {
-                    _ = ticker.tick() => {
+                    _ = &mut tick => {
                         let _ = engine.sync_once(false).await;
                     }
                     r = rx.recv() => {
                         match r {
                             Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                             Err(_) => break,
+                        }
+                        if !auto {
+                            // 仅手动：只重算定时器（比如刚切回自动档），不自动同步
+                            continue;
                         }
                         // debounce：等 5 秒静默窗口，吞掉窗口内的后续事件再跑一轮
                         loop {
@@ -1301,6 +1343,32 @@ mod tests {
         assert!(safe_join(Path::new("/root"), "../evil").is_err());
         assert!(safe_join(Path::new("/root"), "a/../b").is_err());
         assert!(safe_join(Path::new("/root"), "c:\\x").is_err());
+    }
+
+    #[test]
+    fn auto_sync_interval_parses_minutes_and_manual() {
+        let with = |v: Value| {
+            auto_sync_interval(&json!({ "webDavConfig": { "syncIntervalMinutes": v } }))
+        };
+        // 缺失/非法 → 默认 30 秒（旧版固定节拍）
+        assert_eq!(
+            auto_sync_interval(&json!({})),
+            Some(std::time::Duration::from_secs(30))
+        );
+        assert_eq!(
+            auto_sync_interval(&json!({ "webDavConfig": {} })),
+            Some(std::time::Duration::from_secs(30))
+        );
+        assert_eq!(with(json!("abc")), Some(std::time::Duration::from_secs(30)));
+        // 0 / 负数 → 仅手动
+        assert_eq!(with(json!(0)), None);
+        assert_eq!(with(json!(-5)), None);
+        // 30 秒档（0.5 分钟小数）与整分钟档
+        assert_eq!(with(json!(0.5)), Some(std::time::Duration::from_secs(30)));
+        assert_eq!(with(json!(5)), Some(std::time::Duration::from_secs(300)));
+        assert_eq!(with(json!(60)), Some(std::time::Duration::from_secs(3600)));
+        // 下限 1 秒
+        assert_eq!(with(json!(0.001)), Some(std::time::Duration::from_secs(1)));
     }
 
     #[test]
