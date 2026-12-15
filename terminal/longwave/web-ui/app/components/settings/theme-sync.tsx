@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { generateCustomThemeVars } from "~/lib/theme-custom";
+import { pushNativeAppearance } from "~/lib/native-appearance";
 import { PRESET_THEMES, type ThemeVars } from "~/lib/theme-presets";
 import { useSettingsStore } from "~/stores";
 
@@ -43,6 +44,10 @@ export function SettingsThemeSync() {
     style.id = STYLE_ID;
     style.textContent = css;
     if (!existing) document.head.appendChild(style);
+    // 预设切换会改 --background，原生壳底色跟着更新
+    pushNativeAppearance();
+    const raf = window.requestAnimationFrame(() => pushNativeAppearance());
+    return () => window.cancelAnimationFrame(raf);
   }, [settings?.themeId, JSON.stringify(settings?.customThemes ?? [])]);
 
   return null;

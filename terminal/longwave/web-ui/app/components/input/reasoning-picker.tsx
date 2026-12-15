@@ -69,7 +69,7 @@ function ReasoningIcon({ level, className }: { level: ReasoningLevel; className?
   }
 }
 
-function ReasoningSlider({
+export function ReasoningSlider({
   value,
   disabled,
   onValueChange,
@@ -90,13 +90,14 @@ function ReasoningSlider({
       disabled={disabled}
       onValueChange={([index]) => onValueChange(index)}
       onValueCommit={([index]) => onValueCommit(index)}
-      className="relative flex h-7 w-full touch-none items-center select-none data-[disabled]:opacity-50"
+      data-slot="slider"
+      className="group/slider relative flex h-7 w-full touch-none select-none items-center data-[disabled]:opacity-50"
     >
-      <SliderPrimitive.Track className="relative h-7 w-full grow overflow-hidden rounded-full bg-muted">
+      <SliderPrimitive.Track className="relative h-7 w-full grow overflow-hidden rounded-[3px] bg-muted transition-colors duration-200">
         {/* Match the thumb's right edge, including its inset at both ends. */}
         <span
           aria-hidden="true"
-          className="absolute left-0 h-full rounded-r-lg bg-primary/75"
+          className="absolute left-0 h-full rounded-r-[3px] bg-primary/75"
           style={{ width: `calc(${THUMB_SIZE}px + (100% - ${THUMB_SIZE}px) * ${value / max})` }}
         />
         {/* Tick dots inside the track, aligned with thumb travel positions */}
@@ -104,14 +105,14 @@ function ReasoningSlider({
           <span
             key={level}
             className={cn(
-              "pointer-events-none absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+              "pointer-events-none absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-[1px] transition-colors duration-200",
               i <= value ? "bg-primary-foreground/60" : "bg-foreground/25",
             )}
             style={{ left: `calc(${THUMB_SIZE / 2}px + (100% - ${THUMB_SIZE}px) * ${i / max})` }}
           />
         ))}
       </SliderPrimitive.Track>
-      <SliderPrimitive.Thumb className="block size-7 shrink-0 rounded-lg border-2 border-primary bg-background shadow-md ring-ring/50 transition-[box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none" />
+      <SliderPrimitive.Thumb className="block size-7 shrink-0 rounded-[3px] border-2 border-primary bg-background shadow-md transition-[transform,box-shadow,background-color] duration-200 ease-out hover:scale-105 hover:ring-4 hover:ring-primary/20 focus-visible:scale-105 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-hidden active:scale-95 active:bg-primary disabled:pointer-events-none" />
     </SliderPrimitive.Root>
   );
 }

@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
-import { SettingsSelect } from "~/components/settings/controls";
+import { SettingsSelect, SettingsSliderRow } from "~/components/settings/controls";
+import { Slider } from "~/components/ui/slider";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { NumberFieldRow, SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
@@ -234,29 +235,24 @@ function UiSection({
             onChange={(value) => void patchDisplay("backgroundEffectType", value)}
           />
         </div>
-        <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <span className="text-sm">{t("settings_page.font_size_ratio")}</span>
-          <div className="flex items-center gap-2">
-            <input
-              type="range"
-              min={0.8}
-              max={1.4}
-              step={0.05}
-              defaultValue={Number(display.fontSizeRatio ?? 1.0)}
-              key={String(display.fontSizeRatio ?? 1.0)}
-              className="w-36 accent-primary"
-              onMouseUp={(event) =>
-                void patchDisplay("fontSizeRatio", Number((event.target as HTMLInputElement).value))
-              }
-              onTouchEnd={(event) =>
-                void patchDisplay("fontSizeRatio", Number((event.target as HTMLInputElement).value))
-              }
-            />
-            <span className="w-10 text-right text-xs text-muted-foreground">
-              {String(display.fontSizeRatio ?? 1.0)}x
-            </span>
-          </div>
-        </div>
+        <PrefSliderRow
+          label={t("settings_page.font_size_ratio")}
+          value={Number(display.fontSizeRatio ?? 1)}
+          min={0.8}
+          max={1.4}
+          step={0.05}
+          format={(value) => `${Number(value.toFixed(2))}x`}
+          onCommit={(value) => void patchDisplay("fontSizeRatio", value)}
+        />
+        <PrefSliderRow
+          label={t("settings_page.font_weight")}
+          value={Number(display.fontWeight ?? 400)}
+          min={300}
+          max={600}
+          step={100}
+          format={(value) => t(`settings_page.font_weight_${fontWeightKey(value)}`)}
+          onCommit={(value) => void patchDisplay("fontWeight", value)}
+        />
         <NumberFieldRow
           label={t("settings_page.paste_long_text_threshold")}
           min={100}
@@ -265,6 +261,50 @@ function UiSection({
         />
       </div>
     </>
+  );
+}
+
+function fontWeightKey(value: number): "light" | "normal" | "medium" | "bold" {
+  if (value <= 350) return "light";
+  if (value <= 450) return "normal";
+  if (value <= 550) return "medium";
+  return "bold";
+}
+
+function PrefSliderRow({
+  label,
+  value,
+  min,
+  max,
+  step,
+  format,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  onCommit: (value: number) => void;
+}) {
+  const [local, setLocal] = React.useState(value);
+  React.useEffect(() => {
+    setLocal(value);
+  }, [value]);
+  return (
+    <SettingsSliderRow label={label} valueLabel={format(local)}>
+      <Slider
+        min={min}
+        max={max}
+        step={step}
+        value={[local]}
+        onValueChange={([next]) => setLocal(next)}
+        onValueCommit={([next]) => {
+          if (next !== value) onCommit(next);
+        }}
+      />
+    </SettingsSliderRow>
   );
 }
 

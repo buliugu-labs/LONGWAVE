@@ -20,7 +20,42 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { Slider } from "~/components/ui/slider";
 import { motion } from "motion/react";
+
+function formatSpeed(value: number): string {
+  return `${Number(value.toFixed(2))}x`;
+}
+
+function TtsSpeedRow({ value, onCommit }: { value: number; onCommit: (value: number) => void }) {
+  const { t } = useTranslation();
+  const [local, setLocal] = React.useState(value);
+  React.useEffect(() => {
+    setLocal(value);
+  }, [value]);
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 text-sm">{t("settings_page.tts_playback_speed")}</div>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {formatSpeed(local)}
+        </span>
+      </div>
+      <div className="mt-3 pb-1">
+        <Slider
+          min={0.5}
+          max={2}
+          step={0.05}
+          value={[local]}
+          onValueChange={([next]) => setLocal(next)}
+          onValueCommit={([next]) => {
+            if (next !== value) onCommit(next);
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 
 function newId(): string {
   return crypto.randomUUID();
@@ -309,38 +344,10 @@ export default function SettingsSpeechPage() {
             <div className="space-y-4" key={kind}>
               {kind === "tts" && (
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-4 px-4 py-3">
-                    <div className="min-w-0 text-sm">{t("settings_page.tts_playback_speed")}</div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={2}
-                        step={0.05}
-                        defaultValue={String(settings.defaultTTSPlaybackSpeed ?? 1.0)}
-                        key={String(settings.defaultTTSPlaybackSpeed ?? 1.0)}
-                        className="w-36 accent-primary"
-                        onChangeCapture={() => undefined}
-                        onMouseUp={(event) =>
-                          void patch({
-                            defaultTTSPlaybackSpeed: Number(
-                              (event.target as HTMLInputElement).value,
-                            ),
-                          })
-                        }
-                        onTouchEnd={(event) =>
-                          void patch({
-                            defaultTTSPlaybackSpeed: Number(
-                              (event.target as HTMLInputElement).value,
-                            ),
-                          })
-                        }
-                      />
-                      <span className="w-10 text-right text-xs text-muted-foreground">
-                        {String(settings.defaultTTSPlaybackSpeed ?? 1.0)}x
-                      </span>
-                    </div>
-                  </div>
+                  <TtsSpeedRow
+                    value={Number(settings.defaultTTSPlaybackSpeed ?? 1.0)}
+                    onCommit={(value) => void patch({ defaultTTSPlaybackSpeed: value })}
+                  />
                 </div>
               )}
 

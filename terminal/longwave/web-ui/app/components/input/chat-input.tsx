@@ -504,7 +504,8 @@ function ChatInputInner({
   return (
     <div
       className={cn(
-        "bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60",
+        // 纯实底：此前 /60 半透明 + 毛玻璃在浅色主题下会透出/混出与主页不同的底色
+        "bg-background",
         className,
       )}
     >

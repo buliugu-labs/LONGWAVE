@@ -17,6 +17,8 @@ export interface DisplaySetting {
   sendOnEnter: boolean;
   enableAutoScroll: boolean;
   fontSizeRatio: number;
+  /** 全局基准字重（300 细 / 400 标准 / 500 中等 / 600 粗），缺省 400 */
+  fontWeight?: number;
   pasteLongTextAsFile: boolean;
   pasteLongTextThreshold: number;
   [key: string]: unknown;

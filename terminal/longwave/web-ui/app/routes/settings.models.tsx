@@ -6,8 +6,9 @@ import { toast } from "sonner";
 
 import {
   REASONING_LEVELS,
+  ReasoningLevelSliderRow,
+  SettingsDiscreteSliderRow,
   SettingsModelSelect,
-  SettingsSelectRow,
 } from "~/components/settings/controls";
 import { SettingsPageShell } from "~/components/settings/menu";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
@@ -118,10 +119,9 @@ export default function SettingsModelsPage() {
                 onPatch={(modelId) => patch({ fastModelId: modelId })}
               />
             </ModelRow>
-            <SettingsSelectRow
+            <ReasoningLevelSliderRow
               label={t("settings_page.fast_model_thinking")}
               value={String(settings.fastModelReasoningLevel ?? "auto")}
-              options={REASONING_LEVELS.map((level) => ({ value: level, label: level }))}
               onChange={(value) => void patch({ fastModelReasoningLevel: value })}
             />
             <ModelRow
@@ -136,10 +136,9 @@ export default function SettingsModelsPage() {
                 onPatch={(modelId) => patch({ memoryModelId: modelId })}
               />
             </ModelRow>
-            <SettingsSelectRow
+            <ReasoningLevelSliderRow
               label={t("settings_page.memory_model_thinking")}
               value={String(settings.memoryModelReasoningLevel ?? "auto")}
-              options={REASONING_LEVELS.map((level) => ({ value: level, label: level }))}
               onChange={(value) => void patch({ memoryModelReasoningLevel: value })}
             />
             <ModelRow
@@ -198,7 +197,7 @@ export default function SettingsModelsPage() {
             ))}
           </div>
           <div>
-            <SettingsSelectRow
+            <SettingsDiscreteSliderRow
               label={t("settings_page.translate_thinking_budget")}
               value={String(settings.translateThinkingBudget ?? 0)}
               options={[

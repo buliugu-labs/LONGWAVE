@@ -498,3 +498,23 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   - **站端待大肥鱼**：`station/vendor/lw-core/src/sync.rs` 与终端原文件逐字节相同（SHA1 DE4559A8…），需同步本版；站端默认（无该字段）行为不变仍 30 秒。
 
 - **版本号 1.6.12（2026-12-15 深夜，用户定：按本次修改累计计数）**：全端统一 Cargo workspace `1.6.12`、Tauri `1.6.12`、Android `versionName=1.6.12` / `versionCode=4`、关于页 `about_version=V1.6.12`（zh/en）、WiX ProductVersion `1.6.12`。重打产物：`release/Longwave-1.6.12-android-arm64-debug.apk`（30,094,475 B，122 条目；替换 `Longwave-debug-latest.apk`）、`Longwave-1.6.12-windows-x64.msi/.zip/.wixpdb`（含今晚两批：工作模式引导/隐藏模型页 + 同步间隔生效/30 秒档；`release/Longwave` payload 同步新 exe/static）。旧 1.2.4 产物归档到 `release/1.2.4/`（同 1.0.0 归档口径）。安装：13P `adb install -r` 成功（versionName=1.6.12 / versionCode=4）；本机 MSI MajorUpgrade 成功（ARP 单条 Longwave 1.6.12、PF 静态 101 文件 index 哈希 87475918、server/shell exe 哈希与 release 一致）。顺带：sync interval 后那次 APK 48,456,184 B 是 gradle 增量打包多拼一份 ZIP（2 个 EOCD）的畸形包，本次 30.09 MB 为正常单 APK。已同步大肥鱼。
+
+### 2026-12-16 00:20 收工存档（已知问题表本轮：代码已落库，部分待真机/联调复验）
+- **本轮已实现（终端侧，整批未打包等用户发话）**：
+  - 显示偏好：`DisplayPrefsSync` 接 `displaySetting.fontSizeRatio`（0.8–1.4）/`fontWeight`（300–600）；`app.css` 根字号缩放、粗指针基准 18px（13P font_scale 0.9 下实测 16.2px）、字重类整体平移、全局 `user-select:text`（滑块豁免）；`settings.prefs` 字号/粗细改为统一 `Slider` + 新增字重文案（zh/en）。
+  - 滑条体系：`ui/slider.tsx` 方形 track/thumb（`rounded-[2px]`）+ hover/active scale/ring 过渡；`reasoning-picker` 同步方形化并加 `data-slot="slider"`；`settings/controls.tsx` 新增 `SettingsSliderRow`/`SettingsDiscreteSliderRow`/`ReasoningLevelSliderRow`，替换 `settings.models`（fast/memory 思考档、翻译思考预算）、`assistant-settings/basic` 思考预算、`settings.speech` TTS 速度、`settings.prefs` 两滑条。
+  - 引导动画：`onboarding.tsx` 用 motion/react 做步骤方向转场（AnimatePresence）、进度段 spring 动画。
+  - 浅色底色：`chat-input.tsx` 外层由半透明毛玻璃改纯 `bg-background`，浅色主页/输入框底色统一。
+  - 登录电台后立即同步：`lw-server/run.rs` 订阅 settings，`stationConfig` 从不可用变可用（或换地址/换令牌）时直接 `sync_once(true)` 强制跑一轮；账号页/引导首次配置时自动置 `webDavConfig.liveSyncEnabled=true`；`lw-core/sync.rs` 兼容旧 `DATABASE` items 展开为 `SETTINGS+CONVERSATIONS`（含单测）；`settings.backup.tsx` 同口径兼容。
+  - 桌面退出确认：`src-tauri/main.rs` 增加 `shell_close_bridge_ready`/`shell_close_decision` 命令，ASK 分支优先 `eval(window.__lwShellRequestClose)` 调 web 自绘 Dialog（`desktop-close-bridge.tsx`：留在后台/退出/取消），桥未就绪回退原生框；root 挂载。
+- **Android 17 顶部通知栏复验通过（13P，Android 17/SDK37）**：
+  - 实测定位两个根因并修复：① WebView 开启算法取色导致系统深色+应用浅色时整页被强行压暗成 `#121212`、与已推白的原生状态栏错色——改为 `setAlgorithmicDarkeningAllowed(false)`（应用自带 class + `__lwNative` 桥驱动明暗，不依赖 `prefers-color-scheme`）；② 跟随系统切色时 `onSystemThemeChange` 只切根 class 未再 `pushNativeAppearance()`，状态栏/窗口底色停在旧主题——已补推；另 `MainActivity.setAppearance`/`applyNightBackground`/`applySystemBarAppearance`（清 contrastEnforced、聚焦重设）已在位。
+  - 验证：应用浅色+系统深色 → 整页白/状态栏白底深字；系统深浅切换 → 根 class/body bg/状态栏像素同步切换（黑 `(10,10,10)` ↔ 白 `(255,255,255)`）。
+- **已完成检查**：web-ui `tsc --noEmit` 0、oxlint 仅存量告警、`pnpm run build:android` 成功、Android `gradlew assembleDebug` 成功并装 13P；`cargo check -p lw-server`、`cargo check`（src-tauri）、`cargo test -p lw-core legacy_database_items_expand` + `sync_interval` 通过。
+- **待下一会话复验/收尾**：
+  1. 引导动画真机/桌面实际观感、字号/字重滑条改值后即时生效与持久化；`settings.models`/`speech`/`assistant basic` 滑条真机截图复验。
+  2. 桌面退出确认自绘弹窗：需 `cargo build` 桌面壳 + 新静态并实测 ASK 模式两条路径（留在后台/退出/取消）及桥未就绪原生回退。
+  3. 登录后立即同步端到端联调（需电台）；通知大肥鱼同步 `station/vendor/lw-core/src/sync.rs` 的 `DATABASE` 兼容改动。
+  4. 浅色主页/输入框真机对比截图已初验全白；文字长按复制（含按钮）待真机手测。
+  5. xlsx 待复验后标记；`station/vendor/lw-core/Cargo.lock` 为未跟踪生成物未提交。
+  6. 本轮改动已提交推送；1.6.12 安装包未重打（等用户发话）。

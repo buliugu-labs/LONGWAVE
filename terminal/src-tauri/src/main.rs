@@ -34,6 +34,29 @@ struct Sidecar(Mutex<Option<Child>>);
 
 static PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
 
+/// web 侧退出确认桥是否已挂载（挂载后壳才把关闭请求交给自绘 Dialog）
+static WEB_CLOSE_BRIDGE_READY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn shell_close_bridge_ready() {
+    WEB_CLOSE_BRIDGE_READY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// web 自绘退出确认框的选择回传：quit = 完全退出，tray = 留在后台（系统托盘）
+#[tauri::command]
+fn shell_close_decision(app: AppHandle, action: String) {
+    match action.as_str() {
+        "quit" => app.exit(0),
+        "tray" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+        }
+        _ => {}
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -41,6 +64,10 @@ fn main() {
             show_main(app);
         }))
         .manage(Sidecar(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![
+            shell_close_bridge_ready,
+            shell_close_decision
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             let (child, port) = start_sidecar()?;
@@ -332,8 +359,20 @@ fn handle_close(app: AppHandle) {
                 let _ = w.hide();
             }
         }
-        // ASK（含未知值兜底）：原生确认框，确定 = 完全退出
+        // ASK（含未知值兜底）：优先让 web 用应用自己的 Dialog 弹退出确认；
+        // web 桥未就绪（页面还没加载完/JS 挂了）才退回原生确认框兜底。
         _ => {
+            if WEB_CLOSE_BRIDGE_READY.load(std::sync::atomic::Ordering::Relaxed) {
+                if let Some(w) = app.get_webview_window("main") {
+                    if w.eval(
+                        "window.__lwShellRequestClose && window.__lwShellRequestClose()",
+                    )
+                    .is_ok()
+                    {
+                        return;
+                    }
+                }
+            }
             let app2 = app.clone();
             app.dialog()
                 .message("退出 Longwave，还是留在后台（系统托盘）？")

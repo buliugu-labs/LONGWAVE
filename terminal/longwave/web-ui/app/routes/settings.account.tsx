@@ -88,13 +88,22 @@ export default function SettingsAccountPage() {
   const save = async () => {
     setSaving(true);
     try {
-      await patchSettings({
-        stationConfig: {
-          enabled: draft.enabled,
-          baseUrl: draft.baseUrl.trim().replace(/\/+$/, ""),
-          token: draft.token.trim(),
-        },
-      });
+      const next = {
+        enabled: draft.enabled,
+        baseUrl: draft.baseUrl.trim().replace(/\/+$/, ""),
+        token: draft.token.trim(),
+      };
+      const previous = readStationConfig(settings as Record<string, unknown> | null);
+      const wasConfigured =
+        previous.enabled && Boolean(previous.baseUrl.trim()) && Boolean(previous.token.trim());
+      const newlyConfigured =
+        next.enabled && Boolean(next.baseUrl) && Boolean(next.token) && !wasConfigured;
+      const fields: Record<string, unknown> = { stationConfig: next };
+      if (newlyConfigured) {
+        // 第一次登录电台账号：自动启用 Longwave Sync，后端检测配置变化立即同步
+        fields.webDavConfig = { ...settings?.webDavConfig, liveSyncEnabled: true };
+      }
+      await patchSettings(fields);
       toast.success(t("settings_page.account_saved_restart"));
     } catch (error) {
       toast.error(patchErrorMessage(error, t("settings_page.save_failed")));

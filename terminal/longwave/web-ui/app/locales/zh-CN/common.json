@@ -359,6 +359,11 @@
     "background_effect_blur": "模糊",
     "background_effect_glass": "玻璃",
     "font_size_ratio": "聊天字号",
+    "font_weight": "字体粗细",
+    "font_weight_light": "细",
+    "font_weight_normal": "标准",
+    "font_weight_medium": "中等",
+    "font_weight_bold": "粗",
     "paste_long_text_threshold": "长文本粘贴为文件阈值",
     "proxy_url": "代理地址",
     "proxy_username": "代理用户名",
@@ -550,5 +555,14 @@
     "confirm": "确定",
     "cancel": "取消",
     "default_title": "确认操作"
+  },
+  "quit_dialog": {
+    "title": "退出 Longwave？",
+    "desc": "选择留在后台继续同步，或完全退出应用。",
+    "tray": "留在后台",
+    "tray_desc": "保持同步与提醒，窗口收起到系统托盘",
+    "quit": "退出 Longwave",
+    "quit_desc": "停止所有同步并完全关闭应用",
+    "cancel": "取消"
   }
 }

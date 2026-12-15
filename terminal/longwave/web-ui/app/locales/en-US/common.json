@@ -359,6 +359,11 @@
     "background_effect_blur": "Blur",
     "background_effect_glass": "Glass",
     "font_size_ratio": "Chat Font Size",
+    "font_weight": "Font Weight",
+    "font_weight_light": "Light",
+    "font_weight_normal": "Regular",
+    "font_weight_medium": "Medium",
+    "font_weight_bold": "Bold",
     "paste_long_text_threshold": "Paste Long Text as File Threshold",
     "proxy_url": "Proxy URL",
     "proxy_username": "Proxy Username",
@@ -550,5 +555,14 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "default_title": "Confirm"
+  },
+  "quit_dialog": {
+    "title": "Quit Longwave?",
+    "desc": "Stay in the background to keep syncing, or quit the app completely.",
+    "tray": "Stay in background",
+    "tray_desc": "Keep syncing and notifications; minimize to the system tray",
+    "quit": "Quit Longwave",
+    "quit_desc": "Stop syncing and close the app completely",
+    "cancel": "Cancel"
   }
 }

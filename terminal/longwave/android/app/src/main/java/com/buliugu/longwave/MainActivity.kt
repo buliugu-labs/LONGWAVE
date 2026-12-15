@@ -33,6 +33,10 @@ class MainActivity : Activity() {
     /** 返回桥问答代际：连按返回时旧问答作废，防双导航 */
     private var backToken = 0
 
+    /** web 推过来的应用主题（明暗 + 底色）；null = 尚未收到，沿用系统深浅色 */
+    private var webDark: Boolean? = null
+    private var webBackground: Int? = null
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +116,22 @@ class MainActivity : Activity() {
                 fun isNight(): Boolean =
                     (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                         Configuration.UI_MODE_NIGHT_YES
+
+                // web 侧真实主题（明暗 + 底色）：应用内主题可能和系统深浅色相反，
+                // 状态栏/导航栏要与 web 应用主题一致，而不是只跟系统 uiMode 走。
+                @JavascriptInterface
+                fun setAppearance(dark: Boolean, backgroundHex: String) {
+                    runOnUiThread {
+                        val parsed = try {
+                            Color.parseColor(backgroundHex)
+                        } catch (_: Throwable) {
+                            if (dark) Color.BLACK else Color.WHITE
+                        }
+                        webDark = dark
+                        webBackground = parsed
+                        applyAppearance(dark, parsed)
+                    }
+                }
             },
             "__lwNative",
         )
@@ -123,12 +143,12 @@ class MainActivity : Activity() {
             // 壳只服务回环内容，禁文件访问收安全面
             allowFileAccess = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            // 深浅色「跟随系统」的总开关：不显式允许算法取色，WebView 的
-            // prefers-color-scheme 恒报 light，web-ui 的跟随系统就是摆设
-            // （小米13Pro/Android16 实测：系统深色 + 跟随系统 → matchMedia 仍 false）。
-            // API 33 起为公共 API；更老的系统保持现状（恒浅色，优雅降级）。
+            // 明暗由应用自己按 web 主题（class + __lwNative 桥）切换，不交给 WebView
+            // 算法取色：算法取色在「系统深色 + 应用浅色」时会把浅色页面强行压暗成
+            // #121212，而原生状态栏已被推成白底，造成整页发黑/顶栏错色。
+            // 跟随系统的真值走 __lwNative.isNight 桥，不依赖 prefers-color-scheme。
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                setAlgorithmicDarkeningAllowed(true)
+                setAlgorithmicDarkeningAllowed(false)
             }
         }
         applyNightBackground()
@@ -234,6 +254,10 @@ class MainActivity : Activity() {
         }
 
         setContentView(root)
+        // 装饰视图装好后再套一次：setContentView 之前 window.insetsController 可能为
+        // null，Android 17 上会导致状态栏图标明暗设置直接丢失（顶部通知栏适配无效）。
+        applyNightBackground()
+        window.decorView.post { applyNightBackground() }
 
         // Android 16（API 36）起 ACCESS_LOCAL_NETWORK 是运行时权限：未授予时系统会
         // 对本应用发往局域网的包**静默丢包**（表现为 TCP 连接超时 os error 110，
@@ -278,12 +302,24 @@ class MainActivity : Activity() {
     }
 
     private fun applyNightBackground() {
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        val systemNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val color = if (night) Color.BLACK else Color.WHITE
+        // web 推过主题后以 web 应用主题为准（应用内可手动切明暗，与系统相反）
+        val dark = webDark ?: systemNight
+        val color = webBackground ?: if (dark) Color.BLACK else Color.WHITE
+        applyAppearance(dark, color)
+    }
+
+    private fun applyAppearance(dark: Boolean, color: Int) {
         web.setBackgroundColor(color)
         window.setBackgroundDrawable(ColorDrawable(color))
-        applySystemBarAppearance(night)
+        applySystemBarAppearance(dark)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 系统弹窗/通知栏下拉回来后，个别 ROM 会重置状态栏图标明暗；重新聚焦时重申一次
+        if (hasFocus) applyNightBackground()
     }
 
     /**
@@ -291,19 +327,28 @@ class MainActivity : Activity() {
      * 白底白图标——时钟/电量/信号全看不见（顶部通知栏未适配）。edge-to-edge 下
      * 系统栏背景由窗口底色透出，这里只控制图标颜色。
      */
-    private fun applySystemBarAppearance(night: Boolean) {
+    private fun applySystemBarAppearance(dark: Boolean) {
+        // 浅色底上不要系统自动加的对比度遮罩（Android 15+ edge-to-edge 默认开启，
+        // 会在状态栏/导航栏区域压一层灰，与页面底色不一致）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
+            window.isStatusBarContrastEnforced = false
+            @Suppress("DEPRECATION")
+            window.isNavigationBarContrastEnforced = false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val lightMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(
-                if (night) 0 else lightMask,
+            val controller = window.insetsController ?: window.decorView.windowInsetsController
+            controller?.setSystemBarsAppearance(
+                if (dark) 0 else lightMask,
                 lightMask,
             )
         } else {
             @Suppress("DEPRECATION")
             var flags = window.decorView.systemUiVisibility
             @Suppress("DEPRECATION")
-            flags = if (night) {
+            flags = if (dark) {
                 flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and
                     View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
             } else {

@@ -14,8 +14,102 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Slider } from "~/components/ui/slider";
 
 export const REASONING_LEVELS = ["off", "auto", "low", "medium", "high", "xhigh", "max"] as const;
+
+/** 设置页里的滑条行（标题 + 当前值 + 滑条），替代旧的原生 range / 下拉 */
+export function SettingsSliderRow({
+  label,
+  description,
+  valueLabel,
+  children,
+}: {
+  label: string;
+  description?: string;
+  valueLabel?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-sm">{label}</div>
+          {description && <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>}
+        </div>
+        {valueLabel != null && (
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{valueLabel}</span>
+        )}
+      </div>
+      <div className="mt-3 pb-1">{children}</div>
+    </div>
+  );
+}
+
+/** 任意离散选项滑条（拖动只改本地值，松手才提交，避免拖动时刷接口） */
+export function SettingsDiscreteSliderRow({
+  label,
+  description,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  const index = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
+  const [local, setLocal] = React.useState(index);
+
+  React.useEffect(() => {
+    setLocal(index);
+  }, [index]);
+
+  const current = options[local] ?? options[0];
+  return (
+    <SettingsSliderRow label={label} description={description} valueLabel={current?.label}>
+      <Slider
+        min={0}
+        max={Math.max(0, options.length - 1)}
+        step={1}
+        value={[local]}
+        onValueChange={([next]) => setLocal(next)}
+        onValueCommit={([next]) => {
+          const nextValue = options[next]?.value;
+          if (nextValue !== undefined && nextValue !== value) onChange(nextValue);
+        }}
+      />
+    </SettingsSliderRow>
+  );
+}
+
+/** 思考档位滑条（off / auto / low / medium / high / xhigh / max） */
+export function ReasoningLevelSliderRow({
+  label,
+  description,
+  value,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <SettingsDiscreteSliderRow
+      label={label}
+      description={description}
+      value={value}
+      options={REASONING_LEVELS.map((level) => ({ value: level, label: level }))}
+      onChange={onChange}
+    />
+  );
+}
 
 export interface ModelOption {
   id: string;

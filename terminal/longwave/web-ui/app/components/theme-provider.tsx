@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { pushNativeAppearance } from "~/lib/native-appearance";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type Theme = ThemeMode;
@@ -154,13 +155,19 @@ export function ThemeProvider({
     };
 
     applyMode(theme);
+    // 主题一变就把明暗与底色推给安卓壳（顶栏/导航栏图标与底色跟随应用主题）
+    pushNativeAppearance();
+    const raf = window.requestAnimationFrame(() => pushNativeAppearance());
 
     if (theme !== "system") {
-      return;
+      return () => window.cancelAnimationFrame(raf);
     }
 
     const onSystemThemeChange = () => {
       applyMode("system");
+      // 系统深浅色切换后应用主题可能跟着变，必须重新把明暗/底色推给壳，
+      // 否则状态栏图标与窗口底色还停在旧主题（Android 17 顶部通知栏错色）
+      pushNativeAppearance();
     };
 
     mediaQuery.addEventListener("change", onSystemThemeChange);
@@ -172,6 +179,7 @@ export function ThemeProvider({
     }
 
     return () => {
+      window.cancelAnimationFrame(raf);
       mediaQuery.removeEventListener("change", onSystemThemeChange);
       if (native) {
         w.__lwSystemThemeChange = null;

@@ -3,7 +3,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { SettingGroup } from "~/components/assistant-settings/shell";
-import { SettingsSelect } from "~/components/settings/controls";
+import { ReasoningLevelSliderRow, SettingsSelect } from "~/components/settings/controls";
 import { Switch } from "~/components/ui/switch";
 import { UIAvatar } from "~/components/ui/ui-avatar";
 import {
@@ -16,8 +16,6 @@ import {
 } from "~/lib/assistant-editor";
 import { useSettingsStore } from "~/stores";
 import type { AssistantProfile } from "~/types";
-
-const REASONING_LEVELS = ["off", "auto", "low", "medium", "high", "xhigh", "max"] as const;
 
 function SelectRow({
   label,
@@ -188,11 +186,12 @@ export function AssistantBasicSection({ editor }: { editor: AssistantEditorApi }
           options={chatModels}
           onChange={(value) => update({ chatModelId: value === "__default__" ? null : value })}
         />
-        <SelectRow
+        <ReasoningLevelSliderRow
           label={t("assistant_page.thinking_budget")}
           value={String(assistant.reasoningLevel ?? "auto")}
-          options={REASONING_LEVELS.map((level) => ({ value: level, label: level }))}
-          onChange={(value) => update({ reasoningLevel: value })}
+          onChange={(value) =>
+            update({ reasoningLevel: value as AssistantProfile["reasoningLevel"] })
+          }
         />
         <SwitchRow
           label={t("assistant_page.stream_output")}

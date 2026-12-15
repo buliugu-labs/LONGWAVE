@@ -263,8 +263,10 @@ const SYNC_INTERVALS = [0, 0.5, 5, 15, 30, 60] as const; // 分钟，0 = 仅手�
 
 function normalizeSyncItems(items: unknown): string[] {
   const list = Array.isArray(items) ? items.map((item) => String(item)) : null;
-  // 兼容旧 WebDAV 表单的 DATABASE/FILES 口径
-  const mapped = (list ?? [...SYNC_ITEMS]).map((item) => (item === "DATABASE" ? "SETTINGS" : item));
+  // 兼容旧 WebDAV 表单的 DATABASE/FILES 口径：DATABASE 覆盖 settings + conversations
+  const mapped = (list ?? [...SYNC_ITEMS]).flatMap((item) =>
+    item === "DATABASE" ? ["SETTINGS", "CONVERSATIONS"] : [item],
+  );
   const valid = mapped.filter((item) => (SYNC_ITEMS as readonly string[]).includes(item));
   return valid.length > 0 ? Array.from(new Set(valid)) : [...SYNC_ITEMS];
 }

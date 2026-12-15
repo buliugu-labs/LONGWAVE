@@ -49,6 +49,26 @@ impl ServerHandle {
     }
 }
 
+/// stationConfig 从「未配置/禁用」变成「已启用且地址+令牌齐全」时返回其指纹，
+/// 供同步循环识别「刚登录电台账号」并立即跑一轮同步。
+fn station_login_key(tree: &serde_json::Value) -> Option<(String, String)> {
+    let st = tree.get("stationConfig")?;
+    if !st.get("enabled")?.as_bool()? {
+        return None;
+    }
+    let base = st
+        .get("baseUrl")?
+        .as_str()?
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let token = st.get("token")?.as_str()?.trim().to_string();
+    if base.is_empty() || token.is_empty() {
+        return None;
+    }
+    Some((base, token))
+}
+
 /// 老 DataStore pb → Longwave settings seed 树（字段名迁移表在 lw-core::import）
 fn settings_seed_from_pb(pb_path: &Path) -> anyhow::Result<serde_json::Value> {
     let bytes = std::fs::read(pb_path)
@@ -160,6 +180,34 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
         settings_path.parent().unwrap_or(Path::new(".")).join("livesync"),
     ));
     sync_engine.clone().spawn_loop();
+    // 登录电台账号后立即启动同步：stationConfig 变为可用（或换号/换地址）时不等
+    // 定时轮/5 秒 debounce，直接强制跑一轮（liveSyncEnabled 关闭时也同步这一次，
+    // 对应「刚登录就该把数据对齐」；后续自动同步仍由 liveSyncEnabled 控制）。
+    {
+        let engine = Arc::clone(&sync_engine);
+        let settings = state.settings.clone();
+        let mut last = station_login_key(&settings.snapshot());
+        let mut rx = state.settings.subscribe();
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        let next = station_login_key(&settings.snapshot());
+                        if next.is_some() && next != last {
+                            let engine = Arc::clone(&engine);
+                            tokio::spawn(async move {
+                                if let Err(e) = engine.sync_once(true).await {
+                                    tracing::warn!("login-triggered sync failed: {e:#}");
+                                }
+                            });
+                        }
+                        last = next;
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+    }
     // /api 命名空间独立子 trie（未匹配 → 404 壳）；其余路径静态文件 → index.html（SPA）。
     // /api/* 绝不落进 SPA 壳，对齐 Kotlin StatusPages。
     let app = Router::new()

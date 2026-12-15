@@ -19,11 +19,13 @@ import "./i18n";
 import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./components/theme-provider";
 import { SettingsThemeSync } from "./components/settings/theme-sync";
+import { DisplayPrefsSync } from "./components/display-prefs-sync";
 import { SettingsZoomHost, closeSettingsZoomIfRecorded } from "./lib/settings-zoom";
 import { installNativeBackBridge, registerNativeBackHandler } from "./lib/native-back";
 import { WebAuthGate } from "./components/web-auth-gate";
 import { AppDialogHost } from "./components/dialog-service";
 import { OnboardingGate } from "./components/onboarding";
+import { DesktopCloseBridge } from "./components/desktop-close-bridge";
 
 const queryClient = new QueryClient();
 
@@ -70,6 +72,7 @@ function AppContent() {
   return (
     <ThemeProvider defaultTheme="system">
       <SettingsThemeSync />
+      <DisplayPrefsSync />
       <NativeBackBridge />
       <KeyboardFocusGuard />
       <Outlet />
@@ -77,6 +80,7 @@ function AppContent() {
       <WebAuthGate />
       <SettingsZoomHost />
       <AppDialogHost />
+      <DesktopCloseBridge />
       <Toaster position="top-center" />
     </ThemeProvider>
   );

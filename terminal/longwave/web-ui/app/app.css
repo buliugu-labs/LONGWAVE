@@ -363,6 +363,63 @@ input[type="number"]::-webkit-outer-spin-button {
   }
 }
 
+/* ---- 全局字号 / 字重 / 文字可复制 / 高分辨率屏幕适配 ----
+   根字号由 displaySetting.fontSizeRatio 驱动（DisplayPrefsSync 写 --lw-font-scale），
+   Tailwind 的 rem 尺寸随之等比放大，手机触屏（pointer: coarse）默认再抬一档
+   基准 17px，解决高分辨率设备文字/图标偏小的问题。字重类按基准字重
+   （displaySetting.fontWeight，默认 400 = 标准）整体平移。 */
+html {
+  font-size: calc(16px * var(--lw-font-scale, 1));
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (pointer: coarse) {
+  html {
+    font-size: calc(18px * var(--lw-font-scale, 1));
+  }
+}
+
+body {
+  font-weight: var(--lw-fw-normal, 400);
+}
+
+/* 放开整页文字选择（含按钮/菜单/下拉项）；滑块保留拖动手势不选中文字 */
+* {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+[data-slot="slider"],
+[data-slot="slider"] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+[class~="font-light"] {
+  font-weight: var(--lw-fw-light, 300);
+}
+
+[class~="font-normal"] {
+  font-weight: var(--lw-fw-normal, 400);
+}
+
+[class~="font-medium"] {
+  font-weight: var(--lw-fw-medium, 500);
+}
+
+[class~="font-semibold"] {
+  font-weight: var(--lw-fw-semibold, 600);
+}
+
+[class~="font-bold"] {
+  font-weight: var(--lw-fw-bold, 700);
+}
+
+strong,
+b {
+  font-weight: var(--lw-fw-semibold, 600);
+}
+
 /* Global scrollbar style, matching ScrollArea (radix) appearance */
 @layer base {
   * {
