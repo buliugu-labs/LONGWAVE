@@ -490,3 +490,9 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   - 新 locale 键：onboarding.mode_*、welcome_point_mode、summary_workmode*；settings_page.mode_*；entry_account_desc 更新（zh/en 同步）。
   - headless CDP 全路径验证通过：默认终端、ONLY 路径跳账号步、终端路径到账号步、终端模式宫格隐藏模型入口（桌面+移动）、直达 /settings/models 重定向、账号页水合后选中终端、ONLY 模式入口恢复。
   - **推迟到明天与大肥鱼一起做**：自动同步间隔——引擎 `spawn_loop` 固定 30s 一拍且完全无视 `syncIntervalMinutes`（死设置，`last_sync_at` 只写不读），要 ① 加 30 秒档（重要）② 让引擎真正按间隔生效。
+
+- **同步间隔真正生效 + 30 秒档（2026-12-15 深夜，与大肥鱼联做；终端侧代码完成）**：
+  - 引擎 `crates/lw-core/src/sync.rs`：新增 `auto_sync_interval(tree)` 解析 `webDavConfig.syncIntervalMinutes`（分钟，可小数）：`<=0` = 仅手动（不跑定时轮，也不跑设置变更 debounce 轮）；缺失/非法 → 默认 30 秒（兼容旧版固定 30 秒节拍）；下限 1 秒防热循环。`spawn_loop` 改为每轮结束/设置变更唤醒后重读设置重算 sleep，启动首拍仍立即跑一轮（不再固定 30s ticker）。
+  - UI `settings.backup.tsx`：同步间隔下拉新增「30 秒」档（存 0.5 分钟），六档 = 仅手动 / 30 秒 / 5 / 15 / 30 / 60 分钟；字段缺失默认显示 30 秒（与引擎默认一致，不再误显示仅手动）。新 locale 键 `backup_sync_seconds_one/other`（zh/en）；`backup_live_sync_enabled_desc` 去掉写死的「每 30 秒」描述。
+  - 测试：`crates/lw-core/tests/sync_interval.rs`（短间隔连续出轮 ≥3 次 vs 旧版 30s 只 1 次；interval=0 连首拍都不跑）+ sync.rs 单测 `auto_sync_interval_parses_minutes_and_manual`；`cargo test -p lw-core` 全绿。headless CDP：默认 30 秒、下拉六档、选仅手动存 0、选 30 秒存 0.5、刷新保持。
+  - **站端待大肥鱼**：`station/vendor/lw-core/src/sync.rs` 与终端原文件逐字节相同（SHA1 DE4559A8…），需同步本版；站端默认（无该字段）行为不变仍 30 秒。

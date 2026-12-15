@@ -259,7 +259,7 @@ function LocalBackupCard() {
  *  路径仅限 station（地址取账户页的 baseUrl，不给手输），账号体系自带认证（无账密项），
  *  只留「备份内容」与「同步间隔」两组选项。后端在 M6 落地，此处先把 UI 定下来。 */
 const SYNC_ITEMS = ["SETTINGS", "CONVERSATIONS", "FILES"] as const;
-const SYNC_INTERVALS = [0, 5, 15, 30, 60] as const; // 分钟，0 = 仅手动
+const SYNC_INTERVALS = [0, 0.5, 5, 15, 30, 60] as const; // 分钟，0 = 仅手动，0.5 = 30 秒
 
 function normalizeSyncItems(items: unknown): string[] {
   const list = Array.isArray(items) ? items.map((item) => String(item)) : null;
@@ -280,7 +280,8 @@ function LongwaveSyncPanel({
 }) {
   const { t } = useTranslation();
   const items = normalizeSyncItems(config.items);
-  const interval = Number(config.syncIntervalMinutes ?? 0);
+  // 未设置时与引擎默认一致：30 秒（0.5 分钟）
+  const interval = Number(config.syncIntervalMinutes ?? 0.5);
   const ready = stationBaseUrl.length > 0;
 
   return (
@@ -343,7 +344,9 @@ function LongwaveSyncPanel({
             label:
               minutes === 0
                 ? t("settings_page.backup_sync_interval_manual")
-                : t("settings_page.backup_sync_minutes", { count: minutes }),
+                : minutes < 1
+                  ? t("settings_page.backup_sync_seconds", { count: Math.round(minutes * 60) })
+                  : t("settings_page.backup_sync_minutes", { count: minutes }),
           }))}
           onChange={(value) => onPatch({ syncIntervalMinutes: Number(value) })}
         />
