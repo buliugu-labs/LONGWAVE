@@ -1,0 +1,1 @@
+import{u as s,r as n}from"./index-B-MSoLwq.js";import{a}from"./button-DCIVE9Lz.js";import"./api-DnCHUnYo.js";function o(){return!!a(t=>t.settings)?.stationConfig?.enabled}function c(){const e=o(),t=s();n.useEffect(()=>{e&&t("/settings",{replace:!0})},[e,t])}export{o as a,c as u};
