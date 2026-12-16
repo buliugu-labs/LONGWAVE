@@ -260,3 +260,45 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
         shutdown_tx: Some(shutdown_tx),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::station_login_key;
+    use serde_json::json;
+
+    #[test]
+    fn station_login_key_requires_enabled_base_and_token() {
+        assert_eq!(station_login_key(&json!({})), None);
+        // 未启用电台模式：不触发
+        assert_eq!(
+            station_login_key(&json!({
+                "stationConfig": { "enabled": false, "baseUrl": "http://x", "token": "t" }
+            })),
+            None
+        );
+        // 地址或令牌为空/空白：不触发
+        assert_eq!(
+            station_login_key(&json!({
+                "stationConfig": { "enabled": true, "baseUrl": "", "token": "t" }
+            })),
+            None
+        );
+        assert_eq!(
+            station_login_key(&json!({
+                "stationConfig": { "enabled": true, "baseUrl": "http://x", "token": "   " }
+            })),
+            None
+        );
+        // 指纹 = (去尾斜杠的地址, 去空白令牌)；换号/换地址会得到不同的 key
+        assert_eq!(
+            station_login_key(&json!({
+                "stationConfig": {
+                    "enabled": true,
+                    "baseUrl": " http://x:19080/// ",
+                    "token": " lw_1 "
+                }
+            })),
+            Some(("http://x:19080".to_string(), "lw_1".to_string()))
+        );
+    }
+}

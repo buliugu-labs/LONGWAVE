@@ -518,3 +518,17 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   4. 浅色主页/输入框真机对比截图已初验全白；文字长按复制（含按钮）待真机手测。
   5. xlsx 已按 2026-12-16 上午状态更新（备份 `终端-已知问题.backup-20261216-104622.xlsx`）：移动 #7/#11/#13/#15/#16/#17/#18、桌面 #2/#6/#7/#8/#9 标已解决；保留未解决：移动 #14/#20/#21、桌面 #10/#12/#13；待定：移动 #5/#6。`station/vendor/lw-core/Cargo.lock` 为未跟踪生成物未提交。
   6. 本轮改动已提交推送；1.6.12 安装包未重打（等用户发话）。
+
+### 2026-12-16 11:12 移动 #20 关单：登录后立即同步 + 两个同步健壮性修复
+
+- **修复 1（换站/换号卡死）**：`lw-core/sync.rs` 的 `Baseline` 增加 `identity`（电台地址 + 令牌的 SHA-256，不落明文）；每轮开始比对，目标变了就丢弃旧对象表。否则新站首轮 manifest 404 会撞上「远端 manifest 丢失」的破坏性合并守卫，同步永远报错。旧版 baseline（无 identity）按换目标处理；同一目标下 404 + 非空基线仍按原守卫中止（#8 防线不变）。
+- **修复 2（本机自动同步开关被静默关掉）**：远端 `settings.json` 落本地改走 `merge_remote_settings`：`stationConfig` 永远用本地；`webDavConfig.liveSyncEnabled` 在远端缺字段时保留本机值（远端显式 false 仍尊重）。避免首次登录/升级后拉回老站设置把刚打开的开关覆盖成关闭。
+- **验证（13P + 本机 LongwaveStation 1.1.1，临时数据目录）**：
+  - 登录补丁（stationConfig 启用 + 地址/令牌 + liveSyncEnabled=true，同步间隔设 0 = 仅手动）→ 327ms 内 `lastSyncAt` 更新、推送 3 个对象；无 5 秒 debounce、无 30 秒 ticker，只能来自登录触发器。旧 `DATABASE` items 正常展开为 SETTINGS+CONVERSATIONS。
+  - 站端 `e2e/live/settings.json` 不含 `stationConfig`/令牌；manifest revision=1。
+  - 换账号（同站第二个用户/令牌，远端 404）→ identity 变化后旧基线重置，3 个对象全部推到新用户目录，状态 idle、无破坏性合并报错。
+  - 远端 settings.json 删掉 `liveSyncEnabled` 并更新 manifest → 手动同步拉回后本机仍为 true；远端显式 false 时本机变 false。
+  - 测试后设备 settings 已全量恢复（`Temp/opencode/device_settings_backup.json`，patch 时跳过保留键 providers/assistants）；站端进程与 adb reverse/forward 已清理。
+- **测试**：`cargo test -p lw-core`（97 + 集成）、`cargo test -p lw-server --lib` 11 全过；新增 `baseline_resets_only_when_sync_target_changes`、`remote_settings_keep_local_credentials_and_live_flag`、`station_login_key_requires_enabled_base_and_token`。
+- **xlsx**：移动 #20 标「已解决」（备份 `终端-已知问题.backup-20261216-111203.xlsx`）；桌面 #12 共用同一套 lw-server 触发逻辑，等桌面壳实测后再关。
+- **待大肥鱼**：sync.rs 本轮改动提交后需重新镜像 vendor（6ea4cc6 只是 eccc0ef 的临时镜像，不定稿）。
