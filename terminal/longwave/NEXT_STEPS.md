@@ -548,3 +548,14 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **测试**：`pnpm typecheck` 0、`pnpm lint` 0 error（4 条既有 warning）、`pnpm fmt:check` 0、`cargo test -p lw-server --lib` 12 通过。
 - **xlsx**：移动 #14 标「已解决」（备份 `终端-已知问题.backup-20261216-114613.xlsx`）。
 - **未动**：`sync.rs` 未改，vendor 无需重新镜像；桌面前端共用同一套 CSS，基准仍是 16px，不需要单独回归。
+
+### 2026-12-16 11:55 选项卡圆角收到 5px（引导 / 模式选择 / 全局选项卡）
+
+- **需求**：引导界面各选项、模式选择卡片、全局选项卡的圆角调小，统一到 5px。
+- **实现**：`app.css` 新增 `@theme { --radius-card: 5px }`（固定 px，不随根字号缩放；触屏基准 20px 时旧 `rounded-xl` 会放大到 16.5px），把「选项卡片 / 设置列表行」的 `rounded-xl`/`rounded-lg` 换成 `rounded-card`：
+  - `onboarding.tsx`：工作模式卡、主题卡、主题预览缩略块；
+  - `settings.account.tsx`：工作模式选择卡；`settings.theme.tsx`：预设/自定义主题卡；
+  - `settings/menu.tsx` 全局设置行，以及 about / assistant / assistants / providers / provider-detail / speech / search / assistant-settings/extensions 的选项行。
+- **没动**：弹窗、输入组、头像、图标方块、侧边栏等其它圆角保持原样（只改「选项卡/选项行」这一族）；`card.tsx` 组件当前无引用，未改。
+- **验证**：`pnpm typecheck` 0、`pnpm lint` 0 error、`pnpm fmt` 已跑、`pnpm build:android` + `assembleDebug` 通过；产物 CSS 含 `.rounded-card{border-radius:var(--radius-card)}`、`--radius-card:5px`。13P 真机重装后截图核对：终端账号工作模式卡、主题设置预设卡、引导第 1/2 步选项卡都是 5px，无横向溢出。
+- **顺带验证了上一条的 no-cache 修复**：这次直接重装 APK（不清 WebView 缓存），页面加载的已是新哈希 `root-CU0bU4tj.css`，不再吃旧缓存。

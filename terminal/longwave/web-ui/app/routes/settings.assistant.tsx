@@ -145,7 +145,7 @@ function SectionLink({
   return (
     <Link
       to={assistantSectionPath(assistantId, section)}
-      className="flex items-center gap-3 rounded-xl px-4 py-3.5 transition-colors hover:bg-accent/50"
+      className="flex items-center gap-3 rounded-card px-4 py-3.5 transition-colors hover:bg-accent/50"
     >
       <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
         <Icon className="size-4" />

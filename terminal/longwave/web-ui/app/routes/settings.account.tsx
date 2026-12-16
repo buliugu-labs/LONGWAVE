@@ -127,7 +127,7 @@ export default function SettingsAccountPage() {
                 aria-pressed={selected}
                 onClick={() => setDraft((prev) => ({ ...prev, enabled: option.enabled }))}
                 className={
-                  "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors " +
+                  "flex w-full items-start gap-3 rounded-card border p-3 text-left transition-colors " +
                   (selected ? "border-primary bg-accent/60" : "border-border hover:bg-accent/40")
                 }
               >

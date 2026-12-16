@@ -68,7 +68,7 @@ export default function SettingsAssistantsPage() {
         {settings.assistants.map((assistant) => (
           <div
             key={assistant.id}
-            className="flex cursor-pointer items-center gap-3 rounded-xl p-3 transition-colors hover:bg-accent/50"
+            className="flex cursor-pointer items-center gap-3 rounded-card p-3 transition-colors hover:bg-accent/50"
             onClick={() => openDetail(assistant.id)}
           >
             <AIIcon name={assistant.name || "A"} size={32} />

@@ -215,7 +215,7 @@ export default function SettingsSearchPage() {
             <div
               key={service.id}
               className={
-                "flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50 " +
+                "flex items-center gap-3 rounded-card px-4 py-3 transition-colors hover:bg-accent/50 " +
                 (isSelected ? "bg-primary/5" : "")
               }
             >
@@ -490,7 +490,7 @@ function AddServiceDialog({
             <button
               key={def.serialName}
               type="button"
-              className="rounded-xl px-3 py-2.5 text-left text-sm hover:bg-accent/50"
+              className="rounded-card px-3 py-2.5 text-left text-sm hover:bg-accent/50"
               onClick={() => onPick(def)}
             >
               {def.label}

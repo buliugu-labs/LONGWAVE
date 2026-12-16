@@ -296,6 +296,12 @@ input[type="number"]::-webkit-outer-spin-button {
   --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
 }
 
+/* 选项卡（模式/主题等选项卡片、设置列表行）统一圆角：固定 5px，
+   不随根字号缩放，避免触屏基准 20px 时圆角被放大成一坨。 */
+@theme {
+  --radius-card: 5px;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

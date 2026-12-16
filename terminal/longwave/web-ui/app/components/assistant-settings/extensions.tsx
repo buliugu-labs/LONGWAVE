@@ -52,7 +52,7 @@ function ToggleList({
         return (
           <label
             key={id}
-            className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-accent/50"
+            className="flex cursor-pointer items-center gap-3 rounded-card px-4 py-3 transition-colors hover:bg-accent/50"
           >
             <Checkbox checked={checked} onCheckedChange={(value) => onToggle(id, value === true)} />
             <div className="min-w-0 flex-1">

@@ -83,7 +83,7 @@ export default function SettingsProvidersPage() {
         {settings.providers.map((provider) => (
           <div
             key={provider.id}
-            className="flex cursor-pointer items-center gap-3 rounded-xl p-3 transition-colors hover:bg-accent/50"
+            className="flex cursor-pointer items-center gap-3 rounded-card p-3 transition-colors hover:bg-accent/50"
             onClick={() => navigate(`/settings/providers/${provider.id}`)}
           >
             <AIIcon name={provider.name} size={32} />
@@ -188,7 +188,7 @@ function AddProviderDialog({
               <button
                 key={template.name}
                 type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent/50"
+                className="flex w-full items-center gap-3 rounded-card px-3 py-2.5 text-left hover:bg-accent/50"
                 onClick={() => void handlePick(template)}
               >
                 <AIIcon name={template.name} size={28} />

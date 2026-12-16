@@ -120,7 +120,7 @@ export default function SettingsThemePage() {
                 key={id}
                 type="button"
                 className={
-                  "relative rounded-xl border p-3 text-left transition-colors " +
+                  "relative rounded-card border p-3 text-left transition-colors " +
                   (selected
                     ? "border-primary ring-2 ring-ring/40"
                     : "border-border hover:bg-accent/50")
@@ -166,7 +166,7 @@ export default function SettingsThemePage() {
               <div
                 key={custom.id}
                 className={
-                  "relative rounded-xl border p-3 " +
+                  "relative rounded-card border p-3 " +
                   (selected ? "border-primary ring-2 ring-ring/40" : "border-border")
                 }
               >

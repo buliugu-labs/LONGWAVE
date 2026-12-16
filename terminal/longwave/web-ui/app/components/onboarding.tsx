@@ -366,7 +366,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                           aria-pressed={selected}
                           onClick={() => setModeChoice(option.value)}
                           className={
-                            "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors " +
+                            "flex w-full items-start gap-3 rounded-card border p-4 text-left transition-colors " +
                             (selected
                               ? "border-primary ring-2 ring-ring/40"
                               : "border-border hover:bg-accent/50")
@@ -419,7 +419,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
                           aria-pressed={selected}
                           onClick={() => selectTheme(option.value)}
                           className={
-                            "rounded-xl border p-2.5 text-left transition-colors " +
+                            "rounded-card border p-2.5 text-left transition-colors " +
                             (selected
                               ? "border-primary ring-2 ring-ring/40"
                               : "border-border hover:bg-accent/50")
@@ -634,7 +634,7 @@ function OnboardingWizard({ onFinish }: { onFinish: () => void }) {
 function ThemePreview({ preview }: { preview: (typeof THEME_PREVIEWS)[ThemeChoice] }) {
   return (
     <div
-      className="overflow-hidden rounded-lg p-2"
+      className="overflow-hidden rounded-card p-2"
       style={{ background: preview.background }}
       aria-hidden="true"
     >

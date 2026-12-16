@@ -303,7 +303,7 @@ export default function SettingsProviderDetailPage() {
             {models.map((model, index) => (
               <div
                 key={model.id}
-                className="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 hover:bg-accent/50"
+                className="flex cursor-pointer items-center gap-3 rounded-card px-4 py-2.5 hover:bg-accent/50"
                 onClick={() => setEditingModel({ index, model })}
               >
                 <div className="min-w-0 flex-1">
@@ -404,7 +404,7 @@ function StationMirrorView(props: { name: string; baseUrl: string; models: Provi
       </div>
       <div className="space-y-1">
         {props.models.map((model) => (
-          <div key={model.id} className="flex items-center gap-3 rounded-xl px-4 py-2.5">
+          <div key={model.id} className="flex items-center gap-3 rounded-card px-4 py-2.5">
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm">{model.displayName || model.modelId}</div>
               <div className="truncate text-xs text-muted-foreground">{model.modelId}</div>
