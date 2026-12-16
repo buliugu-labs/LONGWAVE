@@ -151,7 +151,12 @@ class MainActivity : Activity() {
                 setAlgorithmicDarkeningAllowed(false)
             }
         }
-        applyNightBackground()
+        // 这里不能调 applyNightBackground()：它经 applySystemBarAppearance 触到
+        // window.insetsController，而此刻 setContentView 还没执行、decor 未安装，
+        // Android 11-16 的 PhoneWindow.getInsetsController() 对 null decor 无空保护，
+        // 直接 NPE 启动必崩（工单 #24；22755b2 引入，eccc0ef 只加了后置重应用没删
+        // 前置调用，故重装新包照崩）。初始外观由 theme 提供，setContentView 之后
+        // 会完整重应用（见下方「装饰视图装好后再套一次」）。
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                 Log.d(WEB_TAG, "${msg.message()} (-- ${msg.sourceId()}:${msg.lineNumber()})")
