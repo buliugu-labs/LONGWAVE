@@ -559,3 +559,12 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **没动**：弹窗、输入组、头像、图标方块、侧边栏等其它圆角保持原样（只改「选项卡/选项行」这一族）；`card.tsx` 组件当前无引用，未改。
 - **验证**：`pnpm typecheck` 0、`pnpm lint` 0 error、`pnpm fmt` 已跑、`pnpm build:android` + `assembleDebug` 通过；产物 CSS 含 `.rounded-card{border-radius:var(--radius-card)}`、`--radius-card:5px`。13P 真机重装后截图核对：终端账号工作模式卡、主题设置预设卡、引导第 1/2 步选项卡都是 5px，无横向溢出。
 - **顺带验证了上一条的 no-cache 修复**：这次直接重装 APK（不清 WebView 缓存），页面加载的已是新哈希 `root-CU0bU4tj.css`，不再吃旧缓存。
+
+### 2026-12-16 12:50 桌面壳实测：关 桌面 #10（退出确认框 UI）+ 桌面 #12（登录后立即同步，= 移动 #20）
+
+- **构建**：`cargo build -p lw-server --bin longwave-server`（12:47 新产物，含 no-cache 中间件）+ `src-tauri cargo build`；用隔离数据目录 `Temp\opencode\lw-desktop-e2e` 起壳，WebView2 开 9223 调试口，电台用 `Temp\opencode\lw-e2e-station` 全新数据目录（e2e / e2e2 两个账号）。
+- **桌面 #12 端到端**：`POST /api/settings/patch` 写入 stationConfig（e2e 令牌 + liveSyncEnabled）后 **321ms** 触发首次同步（pushedObjects=3）；换 e2e2 账号再 patch，**590ms** 内触发新一轮（baseline identity 换号重置生效）。与安卓侧行为一致，共用 `lw-server/run.rs` 触发器，本轮未再改 Rust 代码。
+- **桌面 #10**：`main.rs` CloseRequested → `window.__lwShellRequestClose()` → web 自绘 Dialog（留在后台 / 退出 / 取消），桥挂载确认（`typeof window.__lwShellRequestClose === 'function'`）。原生弹窗分支仅在桥未就绪时兜底。
+- **桌面壳 UI 抽查（1920×1080，pointer: fine，根字号 16px 未被触屏改动影响）**：设置主页、终端账号（模式卡 5px 圆角）、助手扩展页（快捷消息/世界书选项行）、模型选择弹层（无模型空态）截图均正常，无横向溢出、无布局回归。
+- **xlsx**：桌面 #10、#12 标「已解决」（备份见 `终端-已知问题.backup-*.xlsx`）。桌面 #13 = 移动 #21（旧 DATABASE 兼容）仍按挂账处理，等 Buliugu 定口径。
+- 收尾：lw-shell / longwave-server / LongwaveStation 均已停，临时数据目录保留在 Temp\opencode 下备查。
