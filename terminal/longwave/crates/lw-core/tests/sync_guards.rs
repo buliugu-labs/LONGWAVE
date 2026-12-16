@@ -16,6 +16,9 @@
 //!    items 缩圈不得 DELETE 传播（#8 相关洞）
 //! 6. legitimate_local_delete_still_propagates —— (a) 回归：范围内真实本地删除仍正常传播，
 //!    守卫不误伤
+//! 7. old_database_spec_expands_to_settings_and_conversations —— #22 回归：老 WebDAV 表单
+//!    DATABASE 口径展开为 SETTINGS+CONVERSATIONS，老设备设置/对话不漏同步；
+//!    老口径本就带 FILES，files.json + files/<rel> 一并断言（大肥鱼建议补全）
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -26,7 +29,7 @@ use axum::extract::State;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use lw_core::db::{ConversationFull, ConversationRow, Db, NodeRow};
+use lw_core::db::{ConversationFull, ConversationRow, Db, ManagedFileRow, NodeRow};
 use lw_core::sync::{load_or_create_device_id, SyncEngine, REMOTE_DELETE_QUARANTINE_THRESHOLD};
 use lw_core::SettingsStore;
 use serde_json::{json, Value};
@@ -574,5 +577,75 @@ async fn legitimate_local_delete_still_propagates() -> Result<()> {
     );
 
     cleanup(vec![&a, &b]);
+    Ok(())
+}
+
+// -----------------------------------------------------
+// 7. #22 回归：老 WebDAV 表单 DATABASE 口径 → 展开为 SETTINGS+CONVERSATIONS
+//    （老设备 settings 里 items 仍是 ["DATABASE","FILES"]，设置/对话不得漏同步）
+// -----------------------------------------------------
+
+#[tokio::test]
+async fn old_database_spec_expands_to_settings_and_conversations() -> Result<()> {
+    let (base_url, store) = start_fake_dav().await;
+
+    // 老设备形态：items 还是老口径 DATABASE + FILES
+    // （default_settings.json 种子已改新口径，本测试守的是存量老配置的映射）
+    let dev = new_device_items(&base_url, "cs-db-spec", &["DATABASE", "FILES"]).await?;
+    let db = dev.engine.db.clone();
+    put_conv(&db, "c-old", "老设备会话", 100);
+    // FILES 断言的素材：managed_files 一行（files.json 来源）+ 磁盘真字节（files/<rel> 来源）
+    db.upsert_managed_file(&ManagedFileRow {
+        id: 1,
+        folder: "upload".into(),
+        relative_path: "upload/hi.txt".into(),
+        display_name: "hi.txt".into(),
+        mime_type: "text/plain".into(),
+        size_bytes: 2,
+        created_at: 1,
+        updated_at: 2,
+    })
+    .unwrap();
+    std::fs::create_dir_all(dev.dir.join("files").join("upload")).unwrap();
+    std::fs::write(dev.dir.join("files").join("upload").join("hi.txt"), b"hi").unwrap();
+    dev.engine.sync_once(true).await?.unwrap();
+
+    let objs = manifest_objects(&store);
+    assert!(
+        objs.contains(&"settings.json".to_string()),
+        "DATABASE 口径必须展开出 SETTINGS（设置进同步范围）: {objs:?}"
+    );
+    assert!(
+        objs.iter().any(|k| k.starts_with("conversations/")),
+        "DATABASE 口径必须展开出 CONVERSATIONS（会话进同步范围）: {objs:?}"
+    );
+    assert!(
+        get_obj(&store, "live/settings.json").is_some(),
+        "settings.json 正文必须上电台"
+    );
+    assert!(
+        get_obj(&store, "live/conversations/c-old.json").is_some(),
+        "会话正文必须上电台"
+    );
+    // FILES 原样透传：老口径带 FILES，files.json 与 files/<rel> 都不得丢
+    assert!(
+        objs.contains(&"files.json".to_string()),
+        "FILES 口径必须同步附件元数据 files.json: {objs:?}"
+    );
+    assert!(
+        objs.contains(&"files/upload/hi.txt".to_string()),
+        "FILES 口径必须同步附件字节 files/<rel>: {objs:?}"
+    );
+    assert!(
+        get_obj(&store, "live/files.json").is_some(),
+        "files.json 正文必须上电台"
+    );
+    assert_eq!(
+        get_obj(&store, "live/files/upload/hi.txt").as_deref(),
+        Some(&b"hi"[..]),
+        "附件字节必须原样上电台"
+    );
+
+    cleanup(vec![&dev]);
     Ok(())
 }

@@ -88,7 +88,8 @@
     "region": "auto",
     "pathStyle": true,
     "items": [
-      "DATABASE",
+      "SETTINGS",
+      "CONVERSATIONS",
       "FILES"
     ]
   },
@@ -100,7 +101,8 @@
     "region": "auto",
     "pathStyle": true,
     "items": [
-      "DATABASE",
+      "SETTINGS",
+      "CONVERSATIONS",
       "FILES"
     ]
   },
@@ -110,7 +112,8 @@
     "username": "",
     "password": "",
     "items": [
-      "DATABASE",
+      "SETTINGS",
+      "CONVERSATIONS",
       "FILES"
     ],
     "liveSyncEnabled": false
