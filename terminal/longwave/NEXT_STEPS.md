@@ -568,3 +568,11 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **桌面壳 UI 抽查（1920×1080，pointer: fine，根字号 16px 未被触屏改动影响）**：设置主页、终端账号（模式卡 5px 圆角）、助手扩展页（快捷消息/世界书选项行）、模型选择弹层（无模型空态）截图均正常，无横向溢出、无布局回归。
 - **xlsx**：桌面 #10、#12 标「已解决」（备份见 `终端-已知问题.backup-*.xlsx`）。桌面 #13 = 移动 #21（旧 DATABASE 兼容）仍按挂账处理，等 Buliugu 定口径。
 - 收尾：lw-shell / longwave-server / LongwaveStation 均已停，临时数据目录保留在 Temp\opencode 下备查。
+
+### 2026-12-16 17:55 修 #24/#15：会话级网页搜索开关不生效（search_web 不注册）
+
+- **症状**（Buliugu 真机实测，电台模式）：会话里打开搜索开关，模型不搜索、自称「没找到搜索 skill」。
+- **根因**：读写不对称——前端开关写 `conversations/{id}/config` 的 `enableWebSearch`（服务端落库正常），但工具注册链 `create_turn` 读 `get_assistant_view` 的 `assistant.enable_web_search`，而后者合并会话 config 时只取 `chat_model_id`/`reasoning_level`，漏了 `enable_web_search`。会话级开关写了等于白写，`search_web` 永不注册。与电台、搜索服务配置无关；任何模式下「助手全局关 + 会话开」都复现。
+- **修复**：`ConversationConfigView.enable_web_search` 改 `Option<bool>`（缺省=未设置过，`bind_config` 快照本就不写该字段）；`get_assistant_view` 显式设置时才覆盖助手全局值；`search-picker.tsx` 前端同语义（`config?.enableWebSearch ?? assistant 全局`）。
+- **测试**：新增 `conversation_enable_web_search_overrides_assistant`（显式开→注册、显式关→不注册、缺省→继承）；`cargo test -p lw-core --lib` 98 全绿；web-ui typecheck/lint/fmt 0 error。
+- **工单**：移动 #24 / 桌面 #15（xlsx 已落，版本列 1.6.13——中等 bug 按协议 Z 升）。验证留到 1.6.13/1.7.x 出包后真机回归。

@@ -112,9 +112,8 @@ export function SearchPickerButton({
   const builtInSearchEnabled = config
     ? config.builtInSearch === true
     : hasBuiltInSearch(currentModel?.tools);
-  const searchEnabled = config
-    ? config.enableWebSearch === true
-    : (currentAssistant?.enableWebSearch ?? false);
+  // 会话显式设置过才以会话为准，缺省继承助手全局（与后端 get_assistant_view 同语义）
+  const searchEnabled = config?.enableWebSearch ?? currentAssistant?.enableWebSearch ?? false;
   const currentService = settings?.searchServices?.[settings.searchServiceSelected] ?? null;
   const checked = searchEnabled || builtInSearchEnabled;
 

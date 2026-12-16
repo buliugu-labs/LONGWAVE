@@ -332,8 +332,10 @@ pub struct ConversationConfigView {
     pub chat_model_id: Option<String>,
     #[serde(default)]
     pub reasoning_level: ReasoningLevel,
+    /// 会话级网页搜索开关。None = 会话没显式设置过，继承助手全局值
+    /// （bind_config 快照不写这个字段，只在用户动过开关时由 config patch 写入）
     #[serde(default)]
-    pub enable_web_search: bool,
+    pub enable_web_search: Option<bool>,
     #[serde(default)]
     pub built_in_search: bool,
     #[serde(default)]
@@ -357,6 +359,11 @@ pub fn get_assistant_view(settings: &Value, conversation: &Conversation) -> Assi
     if let Some(config) = conversation_config(conversation) {
         assistant.chat_model_id = config.chat_model_id;
         assistant.reasoning_level = config.reasoning_level;
+        // 会话级开关显式设置过才覆盖助手全局值（修 #24/#15：此前漏合并，
+        // 会话里开搜索开关写进 config 但 search_web 永远不注册）
+        if let Some(v) = config.enable_web_search {
+            assistant.enable_web_search = v;
+        }
     }
     if !conversation.mode_injection_ids.is_empty() {
         assistant.mode_injection_ids = conversation.mode_injection_ids.clone();
@@ -1350,6 +1357,29 @@ mod tests {
         // 绑定快照 false + 当前模型也没标 → 注入
         conv_bound.config = Some(json!({ "chatModelId": "m1", "builtInSearch": false }));
         assert!(create_turn(&s2, &conv_bound).unwrap().external_web_search);
+    }
+
+    // #24/#15 fix: conversation-level enableWebSearch overrides assistant global when set
+    #[test]
+    fn conversation_enable_web_search_overrides_assistant() {
+        let settings = settings_with_model(); // assistant global enableWebSearch=false
+
+        // Conversation explicitly on -> register search_web (previously unmerged, never registered)
+        let mut conv_on = Conversation::new("c1", "a1");
+        conv_on.config = Some(json!({ "chatModelId": "m1", "enableWebSearch": true }));
+        assert!(create_turn(&settings, &conv_on).unwrap().external_web_search);
+
+        // Conversation explicitly off -> no registration even with assistant global on
+        let mut s2 = settings.clone();
+        s2["assistants"][0]["enableWebSearch"] = json!(true);
+        let mut conv_off = Conversation::new("c2", "a1");
+        conv_off.config = Some(json!({ "chatModelId": "m1", "enableWebSearch": false }));
+        assert!(!create_turn(&s2, &conv_off).unwrap().external_web_search);
+
+        // Conversation never set (bind_config snapshot lacks the field) -> inherit assistant
+        let mut conv_none = Conversation::new("c3", "a1");
+        conv_none.config = Some(json!({ "chatModelId": "m1", "builtInSearch": false }));
+        assert!(create_turn(&s2, &conv_none).unwrap().external_web_search);
     }
 
     #[test]
