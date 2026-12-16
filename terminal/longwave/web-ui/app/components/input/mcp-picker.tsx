@@ -200,7 +200,7 @@ export function McpPickerButton({
             <Terminal className="size-3.5" />
           )}
           {selectedEnabledCount > 0 ? (
-            <span className="rounded-full bg-primary/10 px-1 py-0.5 text-[9px] text-primary">
+            <span className="rounded-full bg-primary/10 px-1 py-0.5 text-[0.625rem] text-primary">
               {selectedEnabledCount}
             </span>
           ) : null}

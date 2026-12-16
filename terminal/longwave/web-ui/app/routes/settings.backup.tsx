@@ -87,7 +87,7 @@ export default function SettingsBackupPage() {
                   (settings.stationConfig as { baseUrl?: string } | undefined)?.baseUrl ?? ""
                 ).trim()}
                 onPatch={(fields) =>
-                  void patch({ webDavConfig: { ...(settings.webDavConfig ?? {}), ...fields } })
+                  void patch({ webDavConfig: { ...settings.webDavConfig, ...fields } })
                 }
               />
             );
@@ -102,7 +102,7 @@ export default function SettingsBackupPage() {
                 onCheckedChange={(checked) =>
                   void patch({
                     backupReminderConfig: {
-                      ...(settings.backupReminderConfig ?? {}),
+                      ...settings.backupReminderConfig,
                       enabled: checked,
                     },
                   })
@@ -119,7 +119,7 @@ export default function SettingsBackupPage() {
                   onChange={(value) =>
                     void patch({
                       backupReminderConfig: {
-                        ...(settings.backupReminderConfig ?? {}),
+                        ...settings.backupReminderConfig,
                         intervalDays: Number(value),
                       },
                     })

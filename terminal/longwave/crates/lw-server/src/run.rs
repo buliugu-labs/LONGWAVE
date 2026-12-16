@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
+use axum::http::{header, HeaderValue};
+use axum::middleware::map_response;
+use axum::response::Response;
 use axum::Router;
 use lw_core::{Db, SettingsStore};
 use serde_json::json;
@@ -78,6 +81,21 @@ fn settings_seed_from_pb(pb_path: &Path) -> anyhow::Result<serde_json::Value> {
 
 /// 组装全部状态、绑定 127.0.0.1、spawn axum serve，立即返回。
 /// 不在内部初始化 tracing subscriber / 不打印握手行（调用方职责）。
+/// SPA 入口和前端路由回退都是 HTML：显式 no-cache，强制浏览器回源拿新的资源哈希。
+/// 带哈希的 /assets/* 不动，仍按默认缓存规则走。
+async fn html_no_cache(mut res: Response) -> Response {
+    let is_html = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"));
+    if is_html {
+        res.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
+    res
+}
+
 pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
     let settings_path = cfg.settings;
     let db_path = cfg.db;
@@ -238,7 +256,11 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
         )
         .fallback_service(
             ServeDir::new(&static_root).fallback(ServeFile::new(static_root.join("index.html"))),
-        );
+        )
+        // index.html 必须每次回源：它引用带内容哈希的 /assets/*，APK/安装包升级后
+        // 静态目录已换新，但 WebView/WebView2 的启发式缓存仍可能拿旧 HTML 和旧
+        // 哈希资源，导致前端修复要等缓存过期才生效（实测重装后仍跑旧字号）。
+        .layer(map_response(html_no_cache));
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", cfg.port)).await?;
     // port=0 = 系统挑端口，系统壳用这个拿随机口；实际口从 bind 结果取
@@ -263,7 +285,8 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
 
 #[cfg(test)]
 mod tests {
-    use super::station_login_key;
+    use super::{html_no_cache, station_login_key};
+    use axum::response::Response;
     use serde_json::json;
 
     #[test]
@@ -300,5 +323,27 @@ mod tests {
             })),
             Some(("http://x:19080".to_string(), "lw_1".to_string()))
         );
+    }
+
+    #[tokio::test]
+    async fn html_no_cache_only_touches_html() {
+        use axum::body::Body;
+        use axum::http::{header, StatusCode};
+
+        let html = Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "text/html")
+            .body(Body::empty())
+            .unwrap();
+        let html = html_no_cache(html).await;
+        assert_eq!(html.headers()[header::CACHE_CONTROL], "no-cache");
+
+        let css = Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "text/css")
+            .body(Body::empty())
+            .unwrap();
+        let css = html_no_cache(css).await;
+        assert!(css.headers().get(header::CACHE_CONTROL).is_none());
     }
 }

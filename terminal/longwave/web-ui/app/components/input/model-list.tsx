@@ -87,9 +87,7 @@ function ModelOptionRow({
         <div className="truncate text-sm font-medium leading-tight">
           {getModelDisplayName(model.displayName, model.modelId)}
         </div>
-        <div className="text-muted-foreground truncate text-[11px] leading-tight">
-          {model.modelId}
-        </div>
+        <div className="text-muted-foreground truncate text-xs leading-tight">{model.modelId}</div>
       </div>
 
       {updating ? (
@@ -371,7 +369,7 @@ export function ModelList({
           </div>
 
           {error ? (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
               {error}
             </div>
           ) : null}

@@ -532,3 +532,19 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **测试**：`cargo test -p lw-core`（97 + 集成）、`cargo test -p lw-server --lib` 11 全过；新增 `baseline_resets_only_when_sync_target_changes`、`remote_settings_keep_local_credentials_and_live_flag`、`station_login_key_requires_enabled_base_and_token`。
 - **xlsx**：移动 #20 标「已解决」（备份 `终端-已知问题.backup-20261216-111203.xlsx`）；桌面 #12 共用同一套 lw-server 触发逻辑，等桌面壳实测后再关。
 - **待大肥鱼**：sync.rs 本轮改动提交后需重新镜像 vendor（6ea4cc6 只是 eccc0ef 的临时镜像，不定稿）。
+
+### 2026-12-16 11:35 移动 #14 关单：触屏基准字号 20px + 小字改 rem + 静态入口 no-cache
+
+- **根因**：`app.css` 里触屏（`pointer: coarse`）基准只有 18px，且 Android WebView 还会叠加系统字体缩放（13P 系统 `font_scale=0.9` 时实测根字号只有 16.2px）；另有 9 处 `text-[9/10/11px]` 写死像素，完全不吃用户字号设置。
+- **修复**：
+  - `app.css` 触屏基准 18px → 20px（桌面 `pointer: fine` 仍 16px，不受影响）。所有 rem 档位（文字、lucide 图标、行高、可点区域）等比放大，系统字体缩放继续叠加。
+  - `text-[11px]` → `text-xs`，`text-[10px]` → `text-[0.6875rem]`，`text-[9px]` → `text-[0.625rem]`：桌面尺寸基本不变（个别元信息 +1px），手机上随基准与用户字号一起缩放。
+  - `lw-server/run.rs` 给所有 `text/html` 响应加 `Cache-Control: no-cache`（带哈希的 assets 不动）。实测重装 APK 后 WebView 仍拿磁盘缓存里的旧 `index.html` + 旧哈希 CSS，字号修复要等缓存过期才生效；桌面 WebView2 同理。
+- **验证（13P，1440×3200 / density 560 / 411dp 宽）**：
+  - 系统 `font_scale=1.0` 时根字号 20px；`font_scale=0.9` 时 18px（改动前分别是 18px / 16.2px）。
+  - 截图核对：设置首页、其他设置（开关/下拉）、主页输入区、模型选择弹层、引导 4 步（欢迎/模式/主题/账号）、深色模式，均无横向溢出；`document` 级扫描无元素超出视口。
+  - 用户字号拉到最大（1.4x → 28px）设置页仍不横向溢出；拉到最小（0.8x → 16px）可正常使用。
+  - 缓存修复：`curl -I /` 已返回 `cache-control: no-cache`；清缓存重载后样式表从旧 `root-D2bCMeOp.css` 切到新 `root-Dmx0myD3.css`，根字号随之变 20px。新增单测 `html_no_cache_only_touches_html`。
+- **测试**：`pnpm typecheck` 0、`pnpm lint` 0 error（4 条既有 warning）、`pnpm fmt:check` 0、`cargo test -p lw-server --lib` 12 通过。
+- **xlsx**：移动 #14 标「已解决」（备份 `终端-已知问题.backup-20261216-114613.xlsx`）。
+- **未动**：`sync.rs` 未改，vendor 无需重新镜像；桌面前端共用同一套 CSS，基准仍是 16px，不需要单独回归。

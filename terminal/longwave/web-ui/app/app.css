@@ -365,9 +365,10 @@ input[type="number"]::-webkit-outer-spin-button {
 
 /* ---- 全局字号 / 字重 / 文字可复制 / 高分辨率屏幕适配 ----
    根字号由 displaySetting.fontSizeRatio 驱动（DisplayPrefsSync 写 --lw-font-scale），
-   Tailwind 的 rem 尺寸随之等比放大，手机触屏（pointer: coarse）默认再抬一档
-   基准 17px，解决高分辨率设备文字/图标偏小的问题。字重类按基准字重
-   （displaySetting.fontWeight，默认 400 = 标准）整体平移。 */
+   Tailwind 的 rem 尺寸（文字、图标、行高、间距）随之等比放大。
+   手机触屏（pointer: coarse）默认抬到 20px 基准：高分辨率机型上 16~18px 的
+   rem 档位换算成物理尺寸偏小，抬一档后正文、图标、按钮同步变大；
+   Android WebView 还会叠加系统字体缩放（font_scale），系统调大时这里再乘一次。 */
 html {
   font-size: calc(16px * var(--lw-font-scale, 1));
   -webkit-text-size-adjust: 100%;
@@ -375,7 +376,7 @@ html {
 
 @media (pointer: coarse) {
   html {
-    font-size: calc(18px * var(--lw-font-scale, 1));
+    font-size: calc(20px * var(--lw-font-scale, 1));
   }
 }
 
