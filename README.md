@@ -6,6 +6,14 @@
 
 > 官网：<https://longwave.buliugu.asia>（IPv6 备用站：<https://longwave.buliugu.cloud:8080>）· 源码：<https://github.com/buliugu-labs/LONGWAVE>
 
+## 版本号约定
+
+版本号遵循 `X.Y.Z`：
+
+- **X 升**：协议更改
+- **Y 升**：新增大功能、严重 bug
+- **Z 升**：新增小功能、轻到中度 bug
+
 ## 两条主线
 
 | 主线 | 是什么 | 目录 |
