@@ -74,6 +74,7 @@
     "description": "切换当前助手使用的聊天模型",
     "search_placeholder": "搜索模型",
     "empty": "没有可用模型",
+    "empty_station_no_ai": "电台账号尚未配置 AI 账号",
     "favorites": "收藏"
   },
   "search": {

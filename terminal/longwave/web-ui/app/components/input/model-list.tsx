@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useCurrentAssistant } from "~/hooks/use-current-assistant";
 import { useCurrentModel } from "~/hooks/use-current-model";
 import { getModelDisplayName } from "~/lib/display";
+import { useTerminalMode } from "~/lib/terminal-mode";
 import { cn } from "~/lib/utils";
 import api from "~/services/api";
 import type { ConversationDto, ProviderModel } from "~/types";
@@ -119,12 +120,16 @@ export function ModelList({
   const { t } = useTranslation("input");
   const { settings, currentAssistant } = useCurrentAssistant();
   const { currentModelId } = useCurrentModel(conversation);
+  const terminalMode = useTerminalMode();
 
   const [open, setOpen] = React.useState(false);
   const [searchKeywords, setSearchKeywords] = React.useState("");
   const [selectedProviderId, setSelectedProviderId] = React.useState<string | null>(null);
   const [updatingModelId, setUpdatingModelId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  // #23：终端模式下列表为空时探测电台，仅 200+providers=0 才提示「尚未配置」
+  const [emptyStationHint, setEmptyStationHint] = React.useState(false);
+  const stationProbedRef = React.useRef(false);
 
   const favoriteModelIds = settings?.favoriteModels ?? [];
   const favoriteModelIdSet = React.useMemo(() => new Set(favoriteModelIds), [favoriteModelIds]);
@@ -208,8 +213,49 @@ export function ModelList({
     if (!open) {
       setSearchKeywords("");
       setError(null);
+      setEmptyStationHint(false);
+      stationProbedRef.current = false;
     }
   }, [open]);
+
+  // #23：终端模式下模型列表真空（非搜索词过滤）时探测一次电台：
+  // 仅 200 且 providers=0 才显示「电台账号尚未配置 AI 账号」；
+  // 接口报错/未登录（请求异常）保持通用空态——工单要求区分这两种情况。
+  React.useEffect(() => {
+    if (!open || !terminalMode || stationProbedRef.current) {
+      return;
+    }
+    if (sections.length > 0 || favoriteModels.length > 0) {
+      return;
+    }
+    if (normalizeKeyword(searchKeywords).length > 0) {
+      return;
+    }
+    const station = settings?.stationConfig as { baseUrl?: string; token?: string } | undefined;
+    const baseUrl = station?.baseUrl?.trim() ?? "";
+    const token = station?.token?.trim() ?? "";
+    if (!baseUrl || !token) {
+      return;
+    }
+    stationProbedRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await api.post<{ ok: boolean; providers: number }>("station/test", {
+          baseUrl,
+          token,
+        });
+        if (!cancelled && res.ok && res.providers === 0) {
+          setEmptyStationHint(true);
+        }
+      } catch {
+        // 报错/未登录：静默落回通用空态，不误报「尚未配置 AI 账号」
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [favoriteModels.length, open, searchKeywords, sections.length, settings, terminalMode]);
 
   React.useEffect(() => {
     if (!open) {
@@ -377,7 +423,7 @@ export function ModelList({
           <div>
             {sections.length === 0 && favoriteModels.length === 0 ? (
               <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                {t("model_list.empty")}
+                {emptyStationHint ? t("model_list.empty_station_no_ai") : t("model_list.empty")}
               </div>
             ) : (
               <div className="flex min-h-0 flex-col gap-2">

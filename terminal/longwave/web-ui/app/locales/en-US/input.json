@@ -74,6 +74,7 @@
     "description": "Switch the chat model used by this assistant",
     "search_placeholder": "Search models",
     "empty": "No models available",
+    "empty_station_no_ai": "The station account has no AI account configured",
     "favorites": "Favorites"
   },
   "search": {
