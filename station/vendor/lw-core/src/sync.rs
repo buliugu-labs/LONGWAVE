@@ -74,9 +74,75 @@ impl Manifest {
 }
 
 /// 本地基线：path -> 上轮收敛后的对象表。持久化 JSON。
+/// `identity` 标记基线对应的同步目标（电台地址+令牌摘要）：换站/换号后旧基线
+/// 必须失效，否则新站 404 会被「远端 manifest 丢失」的破坏性合并守卫拦住。
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Baseline {
+    #[serde(default)]
+    identity: Option<String>,
     objects: BTreeMap<String, ObjectMeta>,
+}
+
+/// 同步目标身份：电台地址 + 令牌的 SHA-256（不落明文令牌）。
+fn sync_identity(base: &str, token: &str) -> String {
+    sha256_hex(format!("{base}\n{token}").as_bytes())
+}
+
+/// 基线只在同一个同步目标内有效；换站/换号时丢弃旧对象表。
+/// 新站 manifest 404 因此走「合法空」分支，把本地数据整体推上去；
+/// 同一目标下 404 + 非空基线仍按原守卫中止（防 #8 级联网盘被清空后倒删本地）。
+fn reset_baseline_if_target_changed(mut baseline: Baseline, identity: &str) -> Baseline {
+    if baseline.identity.as_deref() != Some(identity) {
+        if !baseline.objects.is_empty() {
+            tracing::info!(
+                "sync target changed, dropped {} baseline objects",
+                baseline.objects.len()
+            );
+        }
+        baseline = Baseline {
+            identity: Some(identity.to_string()),
+            objects: BTreeMap::new(),
+        };
+    }
+    baseline
+}
+
+/// 远端 settings.json 落到本地时的合并规则（整棵树替换 + 两处本地优先）：
+/// - `stationConfig`：凭据面，永不进同步面，永远用本地的；
+/// - `webDavConfig.liveSyncEnabled`：本机自动同步开关；远端没有该字段时保留本机值，
+///   避免登录/升级后第一次拉回老站设置时把刚打开的开关静默关掉。
+fn merge_remote_settings(local: &Value, remote: Value) -> Result<Value> {
+    let mut incoming = remote
+        .as_object()
+        .cloned()
+        .ok_or_else(|| anyhow!("settings root not object"))?;
+    match local.get("stationConfig").cloned() {
+        Some(s) => {
+            incoming.insert("stationConfig".into(), s);
+        }
+        None => {
+            incoming.remove("stationConfig");
+        }
+    }
+    let remote_has_live = incoming
+        .get("webDavConfig")
+        .and_then(|w| w.get("liveSyncEnabled"))
+        .is_some();
+    if !remote_has_live {
+        if let Some(local_live) = local
+            .get("webDavConfig")
+            .and_then(|w| w.get("liveSyncEnabled"))
+            .cloned()
+        {
+            let webdav = incoming
+                .entry("webDavConfig")
+                .or_insert_with(|| Value::Object(Default::default()));
+            if let Some(obj) = webdav.as_object_mut() {
+                obj.insert("liveSyncEnabled".into(), local_live);
+            }
+        }
+    }
+    Ok(Value::Object(incoming))
 }
 
 // ---------------------------------------------------------------------------
@@ -496,22 +562,10 @@ impl SyncEngine {
     async fn apply_remote(&self, path: &str, bytes: &[u8]) -> Result<()> {
         if path == "settings.json" {
             let value: Value = serde_json::from_slice(bytes)?;
-            let mut incoming = value
-                .as_object()
-                .cloned()
-                .ok_or_else(|| anyhow!("settings root not object"))?;
-            // 本地 stationConfig 永远赢（凭据面，不进同步）
-            match self.settings.snapshot().get("stationConfig").cloned() {
-                Some(s) => {
-                    incoming.insert("stationConfig".into(), s);
-                }
-                None => {
-                    incoming.remove("stationConfig");
-                }
-            }
+            let merged = merge_remote_settings(&self.settings.snapshot(), value)?;
             let store = self.settings.clone();
             store
-                .update(|_| Ok::<_, crate::settings::UpdateError>(Value::Object(incoming)))
+                .update(|_| Ok::<_, crate::settings::UpdateError>(merged))
                 .await
                 .map_err(|e| anyhow!("settings apply: {}", e.message))?;
         } else if let Some(rest) = path.strip_prefix("conversations/") {
@@ -654,7 +708,8 @@ impl SyncEngine {
         };
         let manifest_path = format!("{LIVE_DIR}/{MANIFEST_NAME}");
         dav.mkcol(LIVE_DIR).await;
-        let baseline = self.load_baseline();
+        let identity = sync_identity(base, token);
+        let baseline = reset_baseline_if_target_changed(self.load_baseline(), &identity);
         // (c)(e) manifest 读取三原则：404 = 合法空（但基线非空时拒绝破坏性合并）；
         // 解析失败 ≠ 空——立刻中止本轮，绝不把损坏 manifest 当空索引（#8 根因）。
         let remote = match dav.get(&manifest_path).await? {
@@ -953,6 +1008,7 @@ impl SyncEngine {
         // baseline 只在 manifest 写成功之后推进：索引没落盘而基线先走，
         // 下一轮会把「刚推上去的对象」误判成远端删除 → 级联事故（顺序交换）。
         self.save_baseline(&Baseline {
+            identity: Some(identity),
             objects: new_objects,
         })?;
 
@@ -1390,6 +1446,91 @@ mod tests {
         assert_eq!(with(json!(60)), Some(std::time::Duration::from_secs(3600)));
         // 下限 1 秒
         assert_eq!(with(json!(0.001)), Some(std::time::Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn baseline_resets_only_when_sync_target_changes() {
+        let mut objects = BTreeMap::new();
+        objects.insert(
+            "settings.json".to_string(),
+            ObjectMeta {
+                hash: "h".into(),
+                size: 1,
+                updated_at: 1,
+            },
+        );
+        // 同一目标：基线原样保留
+        let same = reset_baseline_if_target_changed(
+            Baseline {
+                identity: Some("same".into()),
+                objects: objects.clone(),
+            },
+            "same",
+        );
+        assert_eq!(same.objects.len(), 1);
+        // 换站/换号：对象表清空，新站 404 不再撞破坏性合并守卫
+        let moved = reset_baseline_if_target_changed(
+            Baseline {
+                identity: Some("old".into()),
+                objects: objects.clone(),
+            },
+            "new",
+        );
+        assert!(moved.objects.is_empty());
+        assert_eq!(moved.identity.as_deref(), Some("new"));
+        // 旧版 baseline（无 identity 字段）也能反序列化，并按「换目标」处理
+        let legacy: Baseline = serde_json::from_str(r#"{"objects":{}}"#).unwrap();
+        assert!(legacy.identity.is_none());
+        assert!(reset_baseline_if_target_changed(legacy, "any")
+            .objects
+            .is_empty());
+        // 身份是地址+令牌的摘要，换令牌或换地址都会变，且不含明文令牌
+        assert_ne!(
+            sync_identity("http://a", "t1"),
+            sync_identity("http://a", "t2")
+        );
+        assert_ne!(
+            sync_identity("http://a", "t"),
+            sync_identity("http://b", "t")
+        );
+        assert!(!sync_identity("http://a", "lw_secret").contains("lw_secret"));
+    }
+
+    #[test]
+    fn remote_settings_keep_local_credentials_and_live_flag() {
+        let local = json!({
+            "stationConfig": { "enabled": true, "baseUrl": "http://s", "token": "lw_local" },
+            "webDavConfig": { "liveSyncEnabled": true, "items": ["SETTINGS"] },
+            "themeId": "black"
+        });
+        // 老站数据：没有 liveSyncEnabled 字段 → 保留本机开关，其余照远端
+        let merged = merge_remote_settings(
+            &local,
+            json!({ "themeId": "minimal", "webDavConfig": { "items": ["CONVERSATIONS"] } }),
+        )
+        .unwrap();
+        assert_eq!(merged["themeId"], "minimal");
+        assert_eq!(merged["webDavConfig"]["liveSyncEnabled"], true);
+        assert_eq!(merged["webDavConfig"]["items"][0], "CONVERSATIONS");
+        // 凭据面永远用本地
+        assert_eq!(merged["stationConfig"]["token"], "lw_local");
+        // 远端显式给出 false → 尊重远端
+        let merged = merge_remote_settings(
+            &local,
+            json!({ "webDavConfig": { "liveSyncEnabled": false } }),
+        )
+        .unwrap();
+        assert_eq!(merged["webDavConfig"]["liveSyncEnabled"], false);
+        // 本地没有 stationConfig 时，远端也不能塞进来
+        let merged = merge_remote_settings(
+            &json!({}),
+            json!({ "stationConfig": { "token": "leak" }, "webDavConfig": {} }),
+        )
+        .unwrap();
+        assert!(merged.get("stationConfig").is_none());
+        // 本地没有开关时，不凭空造字段
+        let merged = merge_remote_settings(&json!({}), json!({ "themeId": "black" })).unwrap();
+        assert!(merged.get("webDavConfig").is_none());
     }
 
     #[test]
