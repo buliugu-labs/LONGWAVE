@@ -305,21 +305,22 @@ impl SyncEngine {
             return None;
         }
         let webdav = tree.get("webDavConfig");
-        let items: Vec<String> = webdav
+        let raw_items: Option<Vec<String>> = webdav
             .and_then(|w| w.get("items"))
             .and_then(|v| v.as_array())
             .map(|arr| {
                 arr.iter()
                     .filter_map(|v| v.as_str().map(String::from))
                     .collect()
-            })
-            .unwrap_or_else(|| {
-                vec![
-                    ITEM_SETTINGS.into(),
-                    ITEM_CONVERSATIONS.into(),
-                    ITEM_FILES.into(),
-                ]
             });
+        let items: Vec<String> = match raw_items {
+            Some(raw) => normalize_sync_items(raw),
+            None => vec![
+                ITEM_SETTINGS.into(),
+                ITEM_CONVERSATIONS.into(),
+                ITEM_FILES.into(),
+            ],
+        };
         let live = webdav
             .and_then(|w| w.get("liveSyncEnabled"))
             .and_then(|v| v.as_bool())
@@ -1208,6 +1209,26 @@ fn safe_join(root: &Path, rel: &str) -> Result<PathBuf> {
     Ok(p)
 }
 
+/// 老 WebDAV 表单的 DATABASE 口径展开为 SETTINGS + CONVERSATIONS，
+/// 并去掉重复项；其他值按原样保留。
+fn normalize_sync_items(raw: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |item: &str| {
+        if !out.iter().any(|existing| existing == item) {
+            out.push(item.to_string());
+        }
+    };
+    for item in raw {
+        if item == "DATABASE" {
+            push(ITEM_SETTINGS);
+            push(ITEM_CONVERSATIONS);
+        } else {
+            push(&item);
+        }
+    }
+    out
+}
+
 /// (g) 路径属于哪个同步范围功能项；未知路径保守返回 true（保持旧行为不误伤）。
 /// 用于「本地缺席是否代表删除意图」判定：缺席发生在同步范围之外（items 缩圈、
 /// 功能未启用）≠ 删除意图，不得向远端传播 DELETE。
@@ -1398,6 +1419,18 @@ mod tests {
         assert!(f2.base.is_pinned);
         assert_eq!(n2[0].messages, nodes[0].messages);
         assert_eq!(f2.config, r#"{"enableWebSearch":true}"#);
+    }
+
+    #[test]
+    fn legacy_database_items_expand() {
+        assert_eq!(
+            normalize_sync_items(["DATABASE".to_string(), "FILES".to_string()]),
+            vec!["SETTINGS", "CONVERSATIONS", "FILES"]
+        );
+        assert_eq!(
+            normalize_sync_items(["SETTINGS", "DATABASE", "FILES"].map(String::from)),
+            vec!["SETTINGS", "CONVERSATIONS", "FILES"]
+        );
     }
 
     #[test]
