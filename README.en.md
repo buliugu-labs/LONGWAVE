@@ -6,6 +6,14 @@
 
 > Website: <https://longwave.buliugu.asia> (IPv6 backup: <https://longwave.buliugu.cloud:8080>) · Source: <https://github.com/buliugu-labs/LONGWAVE>
 
+## Versioning
+
+Version numbers follow `X.Y.Z`:
+
+- **X**: protocol changes
+- **Y**: major features, critical fixes
+- **Z**: minor features, minor-to-moderate bug fixes
+
 ## Two Lines
 
 | Line | What it is | Directory |
