@@ -14,6 +14,8 @@ Version numbers follow `X.Y.Z`:
 - **Y**: major features, critical fixes
 - **Z**: minor features, minor-to-moderate bug fixes
 
+Digits only ever go up and accumulate: when X or Y is bumped, the lower digits are kept as-is rather than reset to zero (e.g., after 1.6.13, the next Y bump is 1.7.13, not 1.7.0).
+
 ## Two Lines
 
 | Line | What it is | Directory |
