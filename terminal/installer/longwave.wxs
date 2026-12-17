@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Longwave 终端（Windows）MSI 定义（WiX v3 语法）。
+  构建：terminal\scripts\package-msi.ps1（heat 收割 static + candle + light，
+        传 -d Version / -d SrcDir / -d IconFile）。
+  布局：Program Files\Longwave —— Longwave.exe（Tauri 壳，在同目录寻找
+        longwave-server.exe 拉起 sidecar，WebView 指向其回环端口）
+        + static\（web-ui 构建产物，由 server 提供静态服务）。
+  升级链：UpgradeCode 沿用历史正式包（dark 从 1.6.12 正式包反编恢复）；
+        ProductCode 每次构建自动生成（Id="*"）+ MajorUpgrade
+        (afterInstallFinalize) 实现旧版静默换新。
+  static\ 文件多且带内容哈希文件名（每次构建变化），故由 heat 在打包时
+        收割为 ComponentGroup StaticFiles，不在本文件里逐一枚举。
+  快捷方式 Advertise 未显式设置（WiX v3 默认 yes，与历史正式包 dark 反编一致）；
+        组件带注册表 KeyPath，卸载随 RemoveFolder 清理快捷方式目录。
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="Longwave"
+           Language="1033"
+           Version="$(var.Version)"
+           Manufacturer="Buliugu-labs"
+           UpgradeCode="7D9C2F4A-8B1E-4C6D-9A3F-5E7B2C1D4A8E">
+
+    <Package InstallerVersion="200" Compressed="yes" Platform="x64"
+             Description="Longwave"
+             Comments="This installer database contains the logic and data required to install Longwave." />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Longwave is already installed." Schedule="afterInstallFinalize" />
+
+    <Media Id="1" Cabinet="longwave.cab" EmbedCab="yes" />
+
+    <!-- per-machine 安装（与历史包一致）；ARP 隐藏修复入口、图标用 AppIcon -->
+    <Property Id="ALLUSERS" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.IconFile)" />
+
+    <UI>
+      <UIRef Id="WixUI_InstallDir" />
+      <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    </UI>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Longwave" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="Longwave" />
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="Longwave" Level="1" ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentRef Id="MainFiles" />
+      <ComponentRef Id="Shortcut" />
+      <ComponentGroupRef Id="StaticFiles" />
+    </Feature>
+
+    <!-- 主程序（与免安装包 zip 内容一致） -->
+    <Component Id="MainFiles" Directory="INSTALLFOLDER" Guid="{E5D78FDF-F2D4-4082-987F-B61148DF6137}">
+      <File Id="ShellExe" Name="Longwave.exe" Source="$(var.SrcDir)\Longwave.exe" KeyPath="yes" />
+      <File Id="ServerExe" Name="longwave-server.exe" Source="$(var.SrcDir)\longwave-server.exe" />
+    </Component>
+
+    <!-- 开始菜单快捷方式 -->
+    <Component Id="Shortcut" Directory="ApplicationProgramsFolder" Guid="{6B2D185E-2C87-4072-908A-36AA51813B93}">
+      <Shortcut Id="StartMenuShortcut"
+                Name="Longwave"
+                Description="Longwave Terminal"
+                Target="[INSTALLFOLDER]Longwave.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon" />
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\Buliugu-labs\Longwave" Name="ShortcutInstalled" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Product>
+</Wix>
