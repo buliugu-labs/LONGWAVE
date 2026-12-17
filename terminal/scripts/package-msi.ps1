@@ -19,7 +19,8 @@
 param(
     [string]$OutDir = "",
     [string]$WixDir = "",
-    [string]$PayloadDir = ""
+    [string]$PayloadDir = "",
+    [string]$Label = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,7 +33,11 @@ $versionLine = Get-Content (Join-Path $terminal "longwave\Cargo.toml") |
 if (-not $versionLine) { throw "cannot read version from longwave\Cargo.toml" }
 $version = $versionLine.Matches[0].Groups[1].Value
 
-if (-not $OutDir) { $OutDir = Join-Path $repo "release\$version" }
+# 文件名/输出目录后缀（beta 包用，如 -Label "-beta" -> Longwave-1.8.14-beta-windows-x64.*；
+# MSI 内部 Version 仍为纯数字 $version，WiX 不接受非数字段）
+$fileTag = "$version$Label"
+
+if (-not $OutDir) { $OutDir = Join-Path $repo "release\$fileTag" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 # --- WiX 工具链（缓存 + 自动下载，同 station 脚本逻辑） ---
@@ -102,8 +107,8 @@ if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force $stage; throw "candle (st
 
 # --- light（链接 .wixobj -> .msi；-pdbout 显式钉住 .wixpdb 输出——light 默认
 #     就会在 msi 旁产同名 .wixpdb，历史正式包的 .wixpdb 即此产物，非手工打造） ---
-$msi = Join-Path $OutDir "Longwave-$version-windows-x64.msi"
-$pdb = Join-Path $OutDir "Longwave-$version-windows-x64.wixpdb"
+$msi = Join-Path $OutDir "Longwave-$fileTag-windows-x64.msi"
+$pdb = Join-Path $OutDir "Longwave-$fileTag-windows-x64.wixpdb"
 if (Test-Path $msi) { Remove-Item -Force $msi }
 if (Test-Path $pdb) { Remove-Item -Force $pdb }
 Write-Host "light ..." -ForegroundColor Cyan
@@ -112,7 +117,7 @@ if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force $stage; throw "light fail
 
 # --- 免安装包 zip（与 MSI 载荷一致；用 bsdtar：条目名以 / 分隔，与历史包一致。
 #     PS 5.1 自带 Compress-Archive 条目名用 \ 分隔，不可用） ---
-$zip = Join-Path $OutDir "Longwave-$version-windows-x64.zip"
+$zip = Join-Path $OutDir "Longwave-$fileTag-windows-x64.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 $tar = Join-Path $env:SystemRoot "System32\tar.exe"
 if (-not (Test-Path $tar)) { throw "tar.exe (bsdtar, Win10+ 自带) not found" }
