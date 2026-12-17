@@ -16,6 +16,8 @@ Version numbers follow `X.Y.Z`:
 
 Digits only ever go up and accumulate: when X or Y is bumped, the lower digits are kept as-is rather than reset to zero (e.g., after 1.6.13, the next Y bump is 1.7.13, not 1.7.0).
 
+Increments can accumulate across releases: version bumps from multiple changes may be rolled into the next release, and intermediate versions need not each be shipped (skip-release precedent: 1.0.0→1.2.4→1.6.12→1.8.14).
+
 ## Two Lines
 
 | Line | What it is | Directory |
