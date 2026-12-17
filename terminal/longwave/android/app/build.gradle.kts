@@ -14,8 +14,8 @@ android {
         applicationId = "com.buliugu.longwave"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.6.12"
+        versionCode = 6
+        versionName = "1.8.14"
         // 目前只交叉编译 arm64-v8a（cargo-ndk -t arm64-v8a）
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -25,6 +25,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // 正式包仍用 debug key 签名：仓库暂无 release keystore，换签名密钥会让
+            // 所有存量安装无法覆盖升级（须卸载重装+重登录）。待有正式 keystore
+            // （含异地备份方案）再切换并公告一次性迁移。
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
