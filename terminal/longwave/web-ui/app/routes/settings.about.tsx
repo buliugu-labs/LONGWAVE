@@ -10,7 +10,7 @@ const BRAND_GRADIENT =
   "linear-gradient(90deg, #cc00c0 0%, #cc00c0 20%, #fe6400 56%, #fe6400 68%, #00cc94 100%)";
 
 const REPOSITORY_URL = "https://github.com/buliugu-labs/LONGWAVE";
-const WEBSITE_URL = "https://longwave.buliugu.cloud";
+const WEBSITE_URL = "https://longwave.buliugu.asia";
 
 /** 外链行：与菜单行同款几何，右侧换成「打开外部链接」图标 */
 function AboutLink({
@@ -79,7 +79,7 @@ export default function SettingsAboutPage() {
           href={WEBSITE_URL}
           icon={Globe}
           title={t("settings_page.about_website")}
-          description="longwave.buliugu.cloud"
+          description="longwave.buliugu.asia"
         />
       </div>
     </SettingsPageShell>
