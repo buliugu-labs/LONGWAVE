@@ -129,6 +129,15 @@ pub fn build_chat_completion_request(
             })
             .collect();
         body.insert("tools".into(), Value::Array(tools));
+    } else if !params.tools.is_empty() {
+        // #4 兜底日志（vendor 自终端 lw-ai，保持同步）：电台模式下终端已前置报错，
+        // 这里覆盖非终端客户端直连 /v1/chat/stream 的场景，剥 tools 留痕。
+        let names: Vec<&str> = params.tools.iter().map(|t| t.name.as_str()).collect();
+        tracing::warn!(
+            model = %params.model.model_id,
+            tools = %names.join(","),
+            "request: tools dropped — model lacks Tool ability"
+        );
     }
 
     merge_custom_body(Value::Object(body), &params.custom_body)

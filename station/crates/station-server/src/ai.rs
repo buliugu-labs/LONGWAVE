@@ -139,7 +139,7 @@ impl V1Service {
 
         match (method.as_str(), rel.as_str()) {
             ("POST", "chat/stream") => self.chat_stream(req, &user).await,
-            ("GET", "providers") => self.list_providers(&user),
+            ("GET", "providers") => self.list_providers(&user).await,
             ("POST", "providers") => self.create_provider(req, &user).await,
             ("POST", "search") => self.search(req, &user).await,
             ("GET" | "PUT" | "DELETE", id) if id.starts_with("providers/") => {
@@ -179,14 +179,33 @@ impl V1Service {
     // providers CRUD
     // -----------------------------------------------------------------------
 
-    fn list_providers(&self, user: &str) -> Resp {
+    async fn list_providers(&self, user: &str) -> Resp {
         let providers: Vec<ProviderDto> = self
             .providers
             .list_for(user)
             .into_iter()
             .map(|entry| self.provider_dto(entry))
             .collect();
-        json_response(StatusCode::OK, &ProvidersDto { providers })
+        // 快速模型下发（工单 #27）：把账号已选快速模型（电台 model id）随
+        // /v1/providers 带出，终端据此映射自己的镜像模型 UUID。引擎未启用或
+        // 读取失败 → 省略字段（终端保留本地值，绝不清空）。
+        let fast_model_id = match self.engine.get() {
+            Some(hub) => hub
+                .engine_for(user)
+                .await
+                .ok()
+                .and_then(|engine| {
+                    engine
+                        .settings
+                        .snapshot()
+                        .get("fastModelId")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                }),
+            None => None,
+        };
+        json_response(StatusCode::OK, &ProvidersDto { providers, fast_model_id })
     }
 
     fn get_provider(&self, user: &str, id: &str) -> Resp {
@@ -622,6 +641,9 @@ pub async fn handle(State(state): State<AppState>, req: Req) -> Resp {
 #[serde(rename_all = "camelCase")]
 struct ProvidersDto {
     providers: Vec<ProviderDto>,
+    /// 账号已选快速模型（电台 model id），供终端镜像映射；未配置时省略
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fast_model_id: Option<String>,
 }
 
 #[derive(Serialize)]

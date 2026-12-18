@@ -1525,10 +1525,24 @@
     const models = aiEditing.models || [];
     $('aiModelCount').textContent = '模型 · ' + models.length;
     const box = $('aiModelList');
-    box.innerHTML = models.map((m, index) => `<div class="ai-model-item">
-      <div class="grow"><div>${esc(m.displayName || m.modelId)}</div><div class="mid">${esc(m.modelId)}</div></div>
-      <button class="btn danger sm" data-ai-rm="${index}">移除</button>
-    </div>`).join('') || '<div class="empty-hint">还没有模型。点「获取模型」或手动添加。</div>';
+    box.innerHTML = models.map((m, index) => {
+      const ab = m.abilities || [];
+      return `<div class="ai-model-item">
+        <div class="grow"><div>${esc(m.displayName || m.modelId)}</div><div class="mid">${esc(m.modelId)}</div></div>
+        <label class="check"><input type="checkbox" data-ai-ab="${index}:TOOL"${ab.includes('TOOL') ? ' checked' : ''}> Tool</label>
+        <label class="check"><input type="checkbox" data-ai-ab="${index}:REASONING"${ab.includes('REASONING') ? ' checked' : ''}> Reasoning</label>
+        <button class="btn danger sm" data-ai-rm="${index}">移除</button>
+      </div>`;
+    }).join('') || '<div class="empty-hint">还没有模型。点「获取模型」或手动添加。</div>';
+    box.querySelectorAll('[data-ai-ab]').forEach(cb => {
+      cb.onchange = () => {
+        const [i, name] = cb.dataset.aiAb.split(':');
+        const model = aiEditing.models[Number(i)];
+        const set = new Set(model.abilities || []);
+        if (cb.checked) set.add(name); else set.delete(name);
+        model.abilities = [...set];
+      };
+    });
     box.querySelectorAll('[data-ai-rm]').forEach(btn => {
       btn.onclick = () => {
         aiEditing.models.splice(Number(btn.dataset.aiRm), 1);
@@ -1568,6 +1582,7 @@
         id: m.id || undefined,
         modelId: m.modelId,
         displayName: m.displayName || m.modelId,
+        abilities: m.abilities || [],
       })),
     };
     const key = $('aiPKey').value;
