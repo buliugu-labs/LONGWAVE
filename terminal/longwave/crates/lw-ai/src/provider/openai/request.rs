@@ -129,6 +129,16 @@ pub fn build_chat_completion_request(
             })
             .collect();
         body.insert("tools".into(), Value::Array(tools));
+    } else if !params.tools.is_empty() {
+        // #4 兜底日志：聊天层（lw-core chat.rs）已对注入工具+无 Tool 能力的组合
+        // 前置报错；这里是直连调用方（generate_title / generate_suggestions 等）
+        // 的最后一道闸，剥 tools 不再无声，留 warn 供排查。
+        let names: Vec<&str> = params.tools.iter().map(|t| t.name.as_str()).collect();
+        tracing::warn!(
+            model = %params.model.model_id,
+            tools = %names.join(","),
+            "request: tools dropped — model lacks Tool ability"
+        );
     }
 
     merge_custom_body(Value::Object(body), &params.custom_body)

@@ -102,6 +102,21 @@ pub fn convert_provider(src: &Value) -> Option<Value> {
     }))
 }
 
+/// 树内模型 id 的归属：Some(true)=电台镜像 provider 的模型，Some(false)=本地
+/// provider 的模型，None=查无此模型（孤儿引用）。
+fn model_owner(tree: &Value, model_id: &str) -> Option<bool> {
+    tree.get("providers")
+        .and_then(Value::as_array)?
+        .iter()
+        .find_map(|p| {
+            let models = p.get("models").and_then(Value::as_array)?;
+            models
+                .iter()
+                .any(|m| m.get("id").and_then(Value::as_str) == Some(model_id))
+                .then(|| p.get("lwStation").and_then(Value::as_bool) == Some(true))
+        })
+}
+
 /// 树内现有镜像条目（lwStation 标记）
 fn mirror_entries(tree: &Value) -> Vec<Value> {
     tree.get("providers")
@@ -161,6 +176,14 @@ impl StationSync {
             .unwrap_or_default();
         let converted: Vec<Value> = list.iter().filter_map(convert_provider).collect();
 
+        // 快速模型对齐（工单 #27）：电台随响应下发账号已选 fastModelId（电台
+        // model id），映射成镜像 UUID 后写本地树。策略只动镜像/孤儿、尊重本地
+        // 手选——见 align_fast_model 注释。放在 churn 短路之前：provider 没变
+        // 也要修孤儿引用（全新安装 normalize 播种的随机 UUID）。
+        if let Some(station_fast) = parsed.get("fastModelId").and_then(Value::as_str) {
+            self.align_fast_model(&list, station_fast).await;
+        }
+
         // 内容真变化才落盘（空转不 churn settings.json mtime / 同步 marker）
         let count = converted.len();
         if mirror_entries(&self.store.snapshot()) == converted {
@@ -177,6 +200,52 @@ impl StationSync {
             .await
             .map_err(|e| format!("update settings: {}", e.message))?;
         Ok(count)
+    }
+
+    /// 电台快速模型（电台 model id）→ 镜像 UUID → 对齐本地 `fastModelId`。
+    /// 策略（best-effort，失败只 warn，绝不阻塞 provider 镜像）：
+    /// - 本地未设置 / 孤儿引用（树里查无此模型，如 normalize 播种的随机 UUID）→ 写入映射值
+    /// - 本地值是镜像模型但与电台选择不一致 → 跟随电台（镜像选择本就源于电台下发）
+    /// - 本地值是本地 provider 模型 → 不动（设备显式手选优先）
+    /// - 电台未配置 / 映射不可解析（如该模型属非 openai provider）→ 不动
+    async fn align_fast_model(&self, station_providers: &[Value], station_model_id: &str) {
+        let mapped = station_providers.iter().find_map(|p| {
+            let pid = p.get("id")?.as_str()?;
+            let hit = p
+                .get("models")
+                .and_then(Value::as_array)?
+                .iter()
+                .any(|m| m.get("id").and_then(Value::as_str) == Some(station_model_id));
+            hit.then(|| mirror_model_uuid(pid, station_model_id))
+        });
+        let Some(mid) = mapped else { return };
+        let snapshot = self.store.snapshot();
+        let current = snapshot
+            .get("fastModelId")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let apply = match current.as_deref() {
+            None => true,
+            Some(c) if c == mid => return,
+            Some(c) => match model_owner(&snapshot, c) {
+                None => true,
+                Some(true) => true,
+                Some(false) => false,
+            },
+        };
+        if !apply {
+            return;
+        }
+        if let Err(e) = self
+            .store
+            .update(move |mut tree| {
+                tree["fastModelId"] = json!(mid);
+                Ok(tree)
+            })
+            .await
+        {
+            tracing::warn!("station fast-model align failed: {}", e.message);
+        }
     }
 
     /// 常驻刷新循环（启动立即一次 + 周期）。失败只 warn 不中断（电台离线时保留旧镜像）。
@@ -280,5 +349,126 @@ mod tests {
         let m = mirror_entries(&tree);
         assert_eq!(m.len(), 1);
         assert_eq!(m[0]["id"], json!("prov_x"));
+    }
+
+    // ---- #27 快速模型对齐（align_fast_model / model_owner）----
+
+    /// 双模型电台 provider：第一个模型 id = model_491f…（station_provider 原样），
+    /// 第二个 model_second —— 用来测「镜像选择跟随电台」路径。
+    fn station_provider_two_models() -> Value {
+        let mut sp = station_provider();
+        sp["models"]
+            .as_array_mut()
+            .expect("models array")
+            .push(json!({
+                "id": "model_second",
+                "modelId": "qwen2-7b",
+                "displayName": "qwen2-7b",
+                "inputModalities": ["TEXT"],
+                "outputModalities": ["TEXT"],
+                "abilities": [],
+                "tools": []
+            }));
+        sp
+    }
+
+    async fn open_test_store(seed: Value) -> SettingsStore {
+        let path = std::env::temp_dir().join(format!("lw-align-{}.json", Uuid::new_v4()));
+        SettingsStore::open(&path, seed).await.expect("open test store")
+    }
+
+    fn sync_with(store: SettingsStore) -> StationSync {
+        StationSync::new(
+            store,
+            &lw_ai::provider::station::StationConfig {
+                base_url: "http://127.0.0.1:1".into(),
+                token: "unused-in-align".into(),
+            },
+        )
+    }
+
+    #[test]
+    fn model_owner_classifies_orphan_mirror_and_local() {
+        let mirror = convert_provider(&station_provider()).expect("converts");
+        let mirror_model = mirror["models"][0]["id"].as_str().expect("model id").to_string();
+        let tree = json!({
+            "providers": [
+                mirror,
+                { "id": "local-p", "models": [{ "id": "11111111-1111-4111-8111-111111111111" }] }
+            ]
+        });
+        assert_eq!(model_owner(&tree, "no-such-model"), None, "孤儿");
+        assert_eq!(model_owner(&tree, &mirror_model), Some(true), "镜像模型");
+        assert_eq!(
+            model_owner(&tree, "11111111-1111-4111-8111-111111111111"),
+            Some(false),
+            "本地模型"
+        );
+    }
+
+    #[tokio::test]
+    async fn align_fast_model_replaces_orphan_seeded_by_normalize() {
+        // 复刻 13P 现场：只有镜像 provider、fastModelId 缺失 → normalize 补随机
+        // 孤儿 UUID → align 应替换为电台选择的镜像映射。
+        let mirror = convert_provider(&station_provider()).expect("converts");
+        let store = open_test_store(json!({ "providers": [mirror] })).await;
+        let seeded = store.snapshot()["fastModelId"]
+            .as_str()
+            .expect("normalize seeds fastModelId")
+            .to_string();
+        sync_with(store.clone())
+            .align_fast_model(&[station_provider()], "model_491f53f1e2cd86e0")
+            .await;
+        let expect = mirror_model_uuid("prov_f56243a24df17833", "model_491f53f1e2cd86e0");
+        assert_ne!(seeded, expect, "前置：normalize 播种的是孤儿");
+        assert_eq!(store.snapshot()["fastModelId"], json!(expect));
+    }
+
+    #[tokio::test]
+    async fn align_fast_model_keeps_local_manual_choice() {
+        // 设备手选了本地 provider 的模型 → 显式手选优先，align 不动。
+        let mirror = convert_provider(&station_provider()).expect("converts");
+        let local_model = "11111111-1111-4111-8111-111111111111";
+        let tree = json!({
+            "providers": [
+                mirror,
+                { "id": "local-p", "models": [{ "id": local_model }] }
+            ],
+            "fastModelId": local_model
+        });
+        let store = open_test_store(tree).await;
+        sync_with(store.clone())
+            .align_fast_model(&[station_provider()], "model_491f53f1e2cd86e0")
+            .await;
+        assert_eq!(store.snapshot()["fastModelId"], json!(local_model));
+    }
+
+    #[tokio::test]
+    async fn align_fast_model_follows_station_for_mirror_choice() {
+        // 本地 fastModelId 是镜像模型（树里真实存在）但电台改选了另一个 → 跟随电台。
+        let sp = station_provider_two_models();
+        let mirror = convert_provider(&sp).expect("converts");
+        let first = mirror_model_uuid("prov_f56243a24df17833", "model_491f53f1e2cd86e0");
+        let tree = json!({ "providers": [mirror], "fastModelId": first });
+        let store = open_test_store(tree).await;
+        sync_with(store.clone())
+            .align_fast_model(&[sp], "model_second")
+            .await;
+        let expect = mirror_model_uuid("prov_f56243a24df17833", "model_second");
+        assert_ne!(first, expect);
+        assert_eq!(store.snapshot()["fastModelId"], json!(expect));
+    }
+
+    #[tokio::test]
+    async fn align_fast_model_unresolvable_keeps_local() {
+        // 电台选择的模型不在下发列表里（如属被过滤的非 openai provider）→ 不动。
+        let mirror = convert_provider(&station_provider()).expect("converts");
+        let current = "22222222-2222-4222-8222-222222222222";
+        let tree = json!({ "providers": [mirror], "fastModelId": current });
+        let store = open_test_store(tree).await;
+        sync_with(store.clone())
+            .align_fast_model(&[station_provider()], "model_not_listed")
+            .await;
+        assert_eq!(store.snapshot()["fastModelId"], json!(current));
     }
 }

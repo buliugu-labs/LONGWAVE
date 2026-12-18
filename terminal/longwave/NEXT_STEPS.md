@@ -595,3 +595,42 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
 - **beta 组包**：web 21:47 / APK 21:50（29,920,467 B，sha256 `16e40bd5…4b4`）/ MSI+zip+wixpdb 21:49（msi 22,159,360 B `61f17bc7…31af` / zip 21,858,372 B `dd9d1675…a301` / wixpdb 617,815 B `ba1d7bda…f0b0`）。`package-msi.ps1` 加 `-Label` 参数（beta 文件名后缀；MSI 内部 Version 仍纯数字）。验证：证书 c03dbea4…887c 一致 / 单 APK 结构 testzip+EOCD 净 / .so 756c3f7c 不变（无 Rust 改动）/ static 三方一致（build/client = android assets = zip 载荷，树哈希 aeb857ab）/ 两 exe 与 cargo 产物同哈希 / dark：ProductCode 新 GUID `{BC76630F…}`、UpgradeCode={7D9C2F4A…4A8E}、Version 1.8.14、File 104。
 - **13P 真机回归（新包）**：覆盖装 + **pm path→pull→哈希比对实证安装**、冷启动 COLD 334ms、5 连启 5/5、crash buffer 干净、深色切换不崩。教训：一次 install 遇 USB 重枚举「no devices」实际未装上而后续命令照跑——**装包后必须哈希实证，别信 install 回显**。
 - **状态**：产物 + 说明.txt → `release/1.8.14-beta/`。三个 commit 等大肥鱼复核后推。待办：两个新问题入 xlsx（编号待定）；15U/Pad 7 Pro/12S Pro #24 复验补记；旧 `release/1.8.14/`（aa42e78 候选包，未外发）处置等 Buliugu。
+
+### 2026-12-17 深夜 搜索/快速模型两根因确诊 + 电台侧即时修复 + 两个 lw-core 补丁（明日正式 1.8.14 范围）
+
+- **推送闭环**：db15dd6/a6b78aa/503e93b 大肥鱼复核全绿放行，已推 origin/main=503e93b（fetch 复核过）；GitHub 1.8.14-beta 已由 Buliugu 发布（pre-release）。
+- **根因①（搜索「模型自称无联网搜索功能」）——模型能力缺 TOOL，非 skill/prompt 问题**：手机电台模式（stationConfig.enabled=true，token lw_4d2ef977…）→ 助手 0950e2dc enableWebSearch=true → 终端注入 search_web ✓ → 终端→电台 tools 无条件透传（station.rs:150 无能力门）✓ → 电台 build_params 透传 ✓ → **电台转发上游 request.rs:116 `has_ability(Tool)` 门：THEANSER（prov_aefc3966195003e3，上游 Strata 192.168.1.30:8080）abilities=[] → tools 被静默丢弃** → Strata 收无工具请求 → 模型凭训练知识作答。取证：手机 settings 经 `adb forward tcp:39321` + SSE settings 快照直读；电台 /v1/providers 用手机 token 直查证实 abilities=[]；Strata 后端实测支持 tool_calls（直发 tools → finish_reason=tool_calls）。Windows 端助手绑的 Strata 直连条目同样 abilities=[]（同闸，直连模式在终端侧丢）。
+- **根因①b（bing_local 验证码误报，次生）**：TOOL 拨开后真机报「Bing rate limited (captcha)」——实测 Bing 200 + 10 条真实结果、`id="b_captcha"` 不存在；误报来自 `action="`+`challenge` 条件：正常 SERP 的 CSP 域名白名单恒含 challenges.cloudflare.com/akchal.bing.com，加表单 action=" 属性 → **每张正常页都被判验证码**，bing_search 在当前 Bing 上不可能成功。DuckDuckGo html 备胎国内直连超时，不可行。
+- **根因②（Fast model not found toast）**：电台管理页勾的快速模型只存电台自己的 settings 树（SETTINGS_KEYS 白名单）；终端只镜像 providers，**顶层 fastModelId 等引用无任何下发/映射代码**（终端 refresh_once 只动 providers[]；电台 engine.rs sync_settings 只修 assistants[].chatModelId）→ 手机 fastModelId=78b60677 为孤儿引用（normalize 对缺失字段补随机 uuid4 的来源）→ generate_title（request.rs:913 旧）严格抛错 → add_error → toast；generate_suggestions（:947）对比是宽松的（None→静默）。
+- **电台管理页「忘了做」清单**：模型编辑弹窗无 abilities 字段（后端 ModelInput.abilities + normalize_abilities + 落盘全齐，纯 UI 缺）；「上下文」字段后端 ModelSpec 不存在（摆设）。
+- **电台管理 API PUT 语义陷阱**：baseUrl 缺省 = 重置为 kind 内置默认（name/kind 缺省才是保持原值；apiKey 缺省=保持）。今晚 API 加 TOOL 时 baseUrl 曾被误重置为 api.openai.com，立即显式回写 Strata 地址并复验。
+- **服务器侧即时修复（已生效，不发版）**：Buliugu 浏览器控制台走 `PUT /admin/api/ai/providers/prov_aefc3966195003e3?user=BULIUGU` 加 `abilities:["TOOL"]`（显式带 baseUrl 防重置；账号是大写 BULIUGU，小写 404）。端到端验证：手机 token 走电台 /v1/chat/stream 带 options.tools → 27 事件含 tool_call_start(search_web)/8×delta/end/finish，**模型主动调用工具** ✓；真机工具卡片出现 ✓。
+- **今晚两补丁（lw-core，cargo test 全绿：lib 98 + 集成 0 failed）**：
+  - **A `search.rs` bing_search**：判定顺序重排——先解析结果、有结果即成功；零结果才查验证码，且删掉必误报的 `action="`+`challenge` 条件（保留 `id="b_captcha"` 元素与标题 captcha/验证 文案）。
+  - **B `request.rs` generate_title**：签名 `Result<String>`→`Result<Option<String>>`；快速模型未配置/孤儿引用 → None → chat.rs 调用方静默跳过（对齐 generate_suggestions）；Err 仅保留 provider 配置真坏（模型在、provider 查无）。toast 根除。
+  - `build.gradle.kts` versionCode 6→7（明日正式 1.8.14 口径，此前已定决策）。
+- **验证**：cargo-ndk release .so（41.5s）+ gradle assembleDebug → APK 30,284,611 B sha256 `fb09c677…66d1`；13P 覆盖装 + **pm path→pull→哈希实证一致**；dumpsys vc=7/vn=1.8.14；冷启动 COLD 439ms、crash buffer 净、39321 API 存活。真机复测（搜索出真实结果 + 新会话无 toast）：待补（Buliugu 进行中）。
+- **明日正式 1.8.14 批次待办（待大肥鱼复核后推）**：本晚两补丁 commit；电台管理页模型编辑补 Tool/Reasoning 开关（+处理假「上下文」字段）；快速模型下发链（电台引擎设置→终端镜像映射）或终端孤儿引用清理；去静默丢弃（注入搜索工具但模型无 Tool 能力时明示而非装死）；web-ui 联动提示。两个新问题 + ①b + PUT 陷阱入 xlsx。
+
+### 2026-12-17 凌晨 工单 #27/#28 代码落地（未提交，待复核）
+
+- **#27 快速模型下发链（电台+终端两端，代码完成）**：
+  - 电台 `ai.rs`：`list_providers` 改 async，`/v1/providers` 响应新增可选 `fastModelId`（账号引擎 settings 树里的电台 model id；未配置/引擎不可用 → 省略字段，绝不下发空值）；`ProvidersDto` 加 `skip_serializing_if` 字段。**复核注意**：`engine_for` 是懒创建——列 provider 会顺带建账号引擎目录（副作用可接受，账号持有效 /v1 token 即站点模式用户）。
+  - 终端 `station_sync.rs`：`refresh_once` 在 churn 短路**之前**调 `align_fast_model`（provider 没变也要修孤儿）；映射复用 `mirror_model_uuid(电台provider id, 电台model id)` 确定性派生。策略：本地未设置/孤儿（`model_owner`=None）→ 写入；本地是镜像模型但与电台选择不一致 → 跟随电台；本地是本地 provider 模型（Some(false)）→ 尊重手选不动；电台未配置/映射不可解析 → 不动。失败只 warn 不阻塞镜像。
+  - 验证：station `cargo check` EXIT=0；终端 `cargo check -p lw-server` EXIT=0 + `cargo test -p lw-server` 全绿（12+1+2+2+19+6，station_sync 4/4）。**未做**：align 策略新单测（model_owner/三态决策）；e2e 需电台重编部署后真机验。
+- **#28 电台管理页能力开关（代码完成，待部署）**：`webui/index.html` 模型列表行加 Tool/Reasoning 复选框（`data-ai-ab` 双向绑定 `m.abilities`）；`saveAiProvider` 模型载荷带上 `abilities`（后端 ModelInput 本就支持）。webui 是 `include_str!` 嵌入 → **需重编 station 二进制并重部署 NAS** 才生效（明天）。假「上下文」字段在 index.html 里没找到（疑在终端 web-ui），未处理。
+- **重要**：#27 终端侧改动在 lw-server（链进 liblw_android.so）→ **明日正式 1.8.14 APK 必须重编**（今晚 fb09c677 包不含此修复，13P 上快速模型是我手动代设的，机制修复随新包生效）。
+- 修复清单剩余未动：#4 去静默丢弃（两侧明示错误）、#5 web-ui 联动提示。
+- 工单状态：#25/#26 已解决已入 xlsx；#27/#28 代码完成但未部署未复核，xlsx 维持「未解决」直到发布。
+### 2026-12-18 正式 1.8.14 批次收口：#4/#5 落地 + 单测 + release 组包 + 电台 1.1.2 deb
+- **#4 去静默丢弃（终端 + 电台两侧）**：`chat.rs` MCP 块后、`turn.tool_prompts` 注入前检查当前模型 Tool 能力，注入工具但模型无 Tool → `fail_turn` 明示错误（不再装死「模型自称无联网搜索功能」）；`lw-ai/provider/openai/request.rs:116` 与 station `vendor/lw-ai` 同闸各加 `tracing::warn!`（被丢工具名单）。**注意**：两份 request.rs 已 diverge（vendor 快照 vs 终端原件），本次仅两侧同步加日志行。踩坑：`AiTool` 是结构体（`pub name`）非 trait 对象，`t.name()` 编译错已修（两侧）。
+- **#5 web-ui 联动提示**：`search-picker.tsx` 联网搜索开着但当前模型无 Tool 能力 → 红色警示条（i18n `search.no_tool_ability` zh/en；`ProviderModel.abilities?: ModelAbility[]` 类型本就在位）。typecheck 0、fmt、build:android 102 文件同步。
+- **#27 单测补齐**：station_sync 新 5 例（`model_owner` 三态 + 孤儿→写入 / 本地手选→保持 / 镜像→跟随电台 / 不可解析→保持），用 `SettingsStore::open` 真实落盘复刻 normalize 孤儿播种场景；9/9 绿。lw-core 114 + lw-ai 82 全绿无回归。**向后兼容核实**：旧电台响应无 `fastModelId` → `if let Some` 不进 align → 行为与旧版全同，1.8.14 终端可独立发。
+- **release 组包（正式 1.8.14 口径）**：
+  - **畸形包插曲（已排）**：首次 `assembleDebug` 出 48,864,316 B——gradle 增量打包遗留 18.6MB 垃圾区（最大 gap 18,015,094 B 在 index.html 与 KaTeX woff2 之间，CD 不引用旧数据），与 12-15 1.6.12 那次 48,456,184 B 畸形包同类；`clean` 重打恢复 30,297,071 B。**教训：APK 体积异常先查 zip gap，正式组包前 clean**。
+  - **正式包 = assembleRelease**（用户 12-17 拍板「正式包可以不用 debug 了」，debug 包只作中间验证）：Release APK **29,934,687 B** sha256 `62049d0a…d6626`；121 条目 CRC 全过 / EOCD 精确；badging vc=7/vn=1.8.14/minSdk26/targetSdk37/arm64、非 debuggable；V2 证书 `c03dbea4…887c` 与 beta3/beta 一致（存量设备覆盖升级链不断）；包内 .so `527e07c3…`（18,571,456 B）与今日 cargo-ndk release 构建（58fd4436）strip 中间产物逐位一致；#5 字符串 `no_tool_ability` 在包内（card-P2sC7aqs.js）。
+  - **13P 安装实证**：pm path→pull→哈希一致 `62049d0a…`；dumpsys vc=7/vn=1.8.14；冷启动 353ms；crash buffer 干净。**13P DNS 当前损坏**（net.dns1/2 空、域名全不可解析、连 IP 字面量 ping 都 unknown host——设备侧网络问题，今早搜索还能用，之后坏的）→ 电台模式 e2e 待用户修网络；功能回归（搜索/toast/标题）已在同 .so 同 static 的构建上于 13P 验证过，release 与 debug 包仅 dex/构建标志差异。
+  - **Windows**：lw-server release + lw-shell release（外壳无 Rust 改动）+ `package-msi.ps1`（正式包不带 -Label）：msi `36d59caf…` / zip `70f3f20d…`；static 三方树哈希 `4916e160…` 一致（build/client = android assets = zip 载荷，各 102 文件）。
+- **电台 1.1.2 deb（伴生，不进终端包）**：版本 1.1.1→**1.1.2**（协议：小功能→patch 位；NAS 现跑 1.0.1——TLS 版当时 Cargo.toml 未 bump 所以 healthz 显示 1.0.1，升级方向单调）。WSL Ubuntu 26.04（glibc 2.43）构建，二进制最高 glibc 符号 **2.34 ≤ 2.36**（Debian 12 NAS）✓；`longwave-station_1.1.2_amd64.deb` 15,903,112 B，包内二进制与构建产物逐位一致（`0b715e6e…781`）。**部署待大肥鱼/Buliugu**（SSH 锁定 12-13 起待解）；#27 下发链与 #28 开关需 NAS 更新后才生效。
+- **旧候选包处置**：`release/1.8.14/`（aa42e78 构建，vc=6，从未外发）已改名 `release/1.8.14-candidate-aa42e78/` 归档；今日正式包（vc=7）在 `release/1.8.14/`。
+- **待办**：commit（终端批 + 电台批）→ 大肥鱼复核（重点：`engine_for` 懒创建副作用、vendor request.rs diverge、版本号 1.1.2 口径）→ push；NAS 部署 deb 后 13P e2e 验证 #27（电台配快速模型→终端自动对齐）；用户发布后 xlsx #27/#28 转已解决；15U/Pad 7 Pro/12S Pro 回归待补记。

@@ -77,6 +77,10 @@ function isGeminiModel(model: ProviderModel | null): boolean {
   return model.modelId.toLowerCase().includes("gemini");
 }
 
+function hasToolAbility(model: ProviderModel | null): boolean {
+  return Boolean(model?.abilities?.includes("TOOL"));
+}
+
 function getServiceType(service: SearchServiceOption): string | null {
   if (typeof service.type !== "string") {
     return null;
@@ -116,6 +120,13 @@ export function SearchPickerButton({
   const searchEnabled = config?.enableWebSearch ?? currentAssistant?.enableWebSearch ?? false;
   const currentService = settings?.searchServices?.[settings.searchServiceSelected] ?? null;
   const checked = searchEnabled || builtInSearchEnabled;
+  // #5 联动提示：联网搜索开着但模型无 Tool 能力时，搜索工具会被下游静默剥掉
+  // （后端 chat.rs 现已显式失败这一轮），气泡里提前警示，别等用户撞墙。
+  const missingToolAbility =
+    searchEnabled &&
+    !builtInSearchEnabled &&
+    Boolean(currentModel) &&
+    !hasToolAbility(currentModel);
 
   React.useEffect(() => {
     if (!canUse) {
@@ -258,6 +269,12 @@ export function SearchPickerButton({
                   }}
                 />
               </div>
+
+              {missingToolAbility ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                  {t("search.no_tool_ability")}
+                </div>
+              ) : null}
 
               <div className="max-h-64 overflow-y-auto">
                 {settings?.searchServices?.length ? (

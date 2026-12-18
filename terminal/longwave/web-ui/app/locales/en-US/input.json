@@ -91,7 +91,8 @@
     "status_disabled": "Disabled",
     "unknown": "Unknown",
     "empty": "No search services available",
-    "builtin_notice": "Built-in model search is enabled. App search service settings won't take effect."
+    "builtin_notice": "Built-in model search is enabled. App search service settings won't take effect.",
+    "no_tool_ability": "This model does not have the Tool ability, so web search tools won't be called. Enable tool calling for this model in provider settings, or pick a tool-capable model."
   },
   "chat": {
     "attachment_image": "Image",

@@ -285,21 +285,9 @@ async fn bing_search(query: &str) -> Result<SearchOutcome> {
             }
             Ok(r) => {
                 let body = r.text().await.unwrap_or_default();
-                let title_tag = regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>")
-                    .unwrap()
-                    .captures(&body)
-                    .map(|c| html_text(&c[1]))
-                    .unwrap_or_default();
-                if body.contains("id=\"b_captcha\"")
-                    || body.contains("action=\"") && body.contains("challenge")
-                    || title_tag.to_lowercase().contains("captcha")
-                    || title_tag.contains("验证")
-                {
-                    had_captcha = true;
-                    last_error = "Bing returned a captcha page (rate limited)".into();
-                    tokio::time::sleep(Duration::from_millis(800 + pseudo_random() % 1200)).await;
-                    continue;
-                }
+                // 先解析结果：有结果即成功。正常 SERP 里永远带着 CSP 域名白名单字样
+                // （challenges.cloudflare.com / akchal.bing.com）和表单 action=" 属性，
+                // 验证码判定放前面会把每张正常页都误杀（2026-12-17 实测教训）。
                 let items = parse_bing_results(&body, host);
                 if !items.is_empty() {
                     return Ok(SearchOutcome {
@@ -308,6 +296,22 @@ async fn bing_search(query: &str) -> Result<SearchOutcome> {
                         images: Vec::new(),
                         supports_scraping: false,
                     });
+                }
+                // 零结果才查验证码；只认具体标记（b_captcha 元素 / 标题文案），
+                // 不再用 action= + challenge 宽 substring（必误报）。
+                let title_tag = regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>")
+                    .unwrap()
+                    .captures(&body)
+                    .map(|c| html_text(&c[1]))
+                    .unwrap_or_default();
+                if body.contains("id=\"b_captcha\"")
+                    || title_tag.to_lowercase().contains("captcha")
+                    || title_tag.contains("验证")
+                {
+                    had_captcha = true;
+                    last_error = "Bing returned a captcha page (rate limited)".into();
+                    tokio::time::sleep(Duration::from_millis(800 + pseudo_random() % 1200)).await;
+                    continue;
                 }
                 last_error = "Search failed: no organic results found".into();
                 tokio::time::sleep(Duration::from_millis(500 + pseudo_random() % 800)).await;

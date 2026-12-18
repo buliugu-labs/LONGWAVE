@@ -91,7 +91,8 @@
     "status_disabled": "已关闭",
     "unknown": "未知",
     "empty": "暂无可用搜索服务",
-    "builtin_notice": "当前已启用模型内置搜索，应用搜索服务设置暂不生效。"
+    "builtin_notice": "当前已启用模型内置搜索，应用搜索服务设置暂不生效。",
+    "no_tool_ability": "当前模型未启用工具能力（Tool），联网搜索工具不会被调用。请在提供商设置中为该模型开启 Tool 能力，或更换支持工具调用的模型。"
   },
   "chat": {
     "attachment_image": "图片",

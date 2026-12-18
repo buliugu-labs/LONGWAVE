@@ -903,14 +903,18 @@ fn resolve_meta_model<'a>(settings: &'a Value) -> Result<Option<MetaModel<'a>>> 
     }))
 }
 
-/// `ConversationMetaGenerator.generateTitle`：失败抛异常（fast model 缺失/提供商不支持）
+/// 标题生成：快速模型未配置（fastModelId 为空或孤儿引用，如电台镜像刷新后失配）
+/// → 返回 None，调用方静默跳过（对齐 `generate_suggestions` 的宽松语义）；
+/// 仅 provider 配置真坏（模型在、provider 查无）才 Err。
+/// 旧行为：None → Err("Fast model not found…") → 前端 toast 误报故障（2026-12-17）。
 pub async fn generate_title(
     settings: &Value,
     provider: &dyn AiProvider,
     conversation: &Conversation,
-) -> Result<String> {
-    let meta = resolve_meta_model(settings)?
-        .ok_or_else(|| anyhow!("Fast model not found. Please select one in settings."))?;
+) -> Result<Option<String>> {
+    let Some(meta) = resolve_meta_model(settings)? else {
+        return Ok(None);
+    };
     let prompt = settings
         .get("titlePrompt")
         .and_then(|v| v.as_str())
@@ -935,7 +939,7 @@ pub async fn generate_title(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    Ok(text.trim().to_string())
+    Ok(Some(text.trim().to_string()))
 }
 
 /// `ConversationMetaGenerator.generateSuggestions`：没配快模型/提供商时返回 None

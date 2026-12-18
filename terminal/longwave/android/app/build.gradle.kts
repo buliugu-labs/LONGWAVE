@@ -14,7 +14,7 @@ android {
         applicationId = "com.buliugu.longwave"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
+        versionCode = 7
         versionName = "1.8.14"
         // 目前只交叉编译 arm64-v8a（cargo-ndk -t arm64-v8a）
         ndk {

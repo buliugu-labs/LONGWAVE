@@ -922,6 +922,22 @@ impl ChatService {
                 agent_tools.push(crate::mcp::McpAgentTool::new(manager.clone(), t));
             }
         }
+        // #4 去静默丢弃：注入了工具但模型无 Tool 能力时，下游请求闸门（终端直连
+        // openai/request.rs、电台转发 vendor 同名闸门）会静默剥掉 tools，模型凭
+        // 记忆作答、用户一头雾水（2026-12-17 搜索事故）。宁可直接失败这一轮并给
+        // 可操作指引（MCP 非法服务器名同款路径），不再装死。
+        if !agent_tools.is_empty() && !turn.model.has_ability(lw_ai::provider::types::ModelAbility::Tool)
+        {
+            let names: Vec<&str> = agent_tools.iter().map(|t| t.name()).collect();
+            return self.fail_turn(
+                session,
+                format!(
+                    "Model '{}' does not support tool calls (missing Tool ability); dropped tools: {}. Enable tool calling for this model in its provider settings, or select a tool-capable model.",
+                    turn.model.display_name,
+                    names.join(", ")
+                ),
+            );
+        }
         turn.tool_prompts = vec![String::new(); agent_tools.len()];
 
         // 中途压缩把检查点插在回复之后；重新生成较早的消息时后面还有别的节点，不压缩
@@ -2162,7 +2178,7 @@ impl ChatService {
             return Ok(());
         }
         match request::generate_title(&settings, self.provider.as_ref(), &conversation).await {
-            Ok(title) => {
+            Ok(Some(title)) => {
                 let db = self.db.clone();
                 session
                     .update_metadata(
@@ -2177,8 +2193,10 @@ impl ChatService {
                     .await
                     .map_err(ServiceError::from_anyhow)?;
             }
+            // 快速模型未配置/孤儿引用：静默跳过标题（不进错误列表、不打扰用户）
+            Ok(None) => {}
             Err(e) => {
-                // 快模型没配好这类失败只进错误列表，不阻断会话
+                // provider 配置真坏这类失败只进错误列表，不阻断会话
                 self.add_error(
                     e.to_string(),
                     Some(strings::ERROR_TITLE_GENERATE_TITLE.to_string()),
