@@ -5,12 +5,12 @@ members = ["crates/station-server"]
 exclude = ["vendor/lw-ai", "vendor/lw-core", "vendor/lw-server"]
 
 [workspace.package]
-version = "1.1.2"
+version = "1.2.2"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/buliugu-labs/LONGWAVE"
-homepage = "https://longwave.buliugu.cloud:8080"
+homepage = "https://longwave.buliugu.asia"
 
 [workspace.dependencies]
 # D8：开发期 path 依赖引擎 crate，发布前改为锁 git tag。
