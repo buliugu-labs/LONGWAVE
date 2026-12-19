@@ -1082,6 +1082,15 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   手测同包能通 = 链路当日健康 → **非 release 缺陷**，网络稳定后复测即可。
   新会话 API 自动创建路径生成未观察到（同 DNS 阻塞大概率；UI 创建路径未测）。
   残留：15U 新会话 a79ff3be + 「Image Test」会话各一条探针消息（Buliugu 可删）。
+- **移动端 UI 双修（12-19 夜，Buliugu 反馈+截图）**：① 竖屏侧边栏占比过大——根因
+  SidebarProvider defaultOpen 使移动抽屉（常挂载+遮罩 18rem）启动即默认展开；
+  修 defaultOpen={!isMobile}（移动默认收起，汉堡/右滑拖拽拉开、遮罩点关；桌面
+  inline 常开不变）= conversations.tsx。② 「+」菜单触控目标——触发钮
+  mob:size-10（32→40px）+ 图标 mob:size-5、六菜单项 mob:min-h-11（44px）+
+  text-base、菜单 mob:min-w-44 = chat-input.tsx。构建链全绿 + bundle 实证
+  （root css 双媒体查询含 mob:min-h-11/size-10/min-w-44；defaultOpen:!isMobile
+  与类名在 bundle）；13P 已装新包；视觉截图待 Buliugu 解锁补验（锁屏 PIN 不猜）。
+  工单 = 移动 #33/#34（xlsx 行 42/43，已解决/1.9.14 预计，审计@44）。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。

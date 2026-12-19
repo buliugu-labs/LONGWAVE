@@ -667,15 +667,19 @@ function ChatInputInner({
                   variant="ghost"
                   size="icon"
                   disabled={!canUpload}
-                  className="size-8 rounded-[3px] text-muted-foreground hover:text-foreground"
+                  className="size-8 rounded-[3px] text-muted-foreground hover:text-foreground mob:size-10"
                 >
                   <Plus
-                    className={cn("size-4 transition-transform", uploadMenuOpen && "rotate-45")}
+                    className={cn(
+                      "size-4 transition-transform mob:size-5",
+                      uploadMenuOpen && "rotate-45",
+                    )}
                   />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="min-w-36" side="top" align="start">
+              <DropdownMenuContent className="min-w-36 mob:min-w-44" side="top" align="start">
                 <DropdownMenuItem
+                  className="mob:min-h-11 mob:text-base"
                   onClick={() => {
                     imageInputRef.current?.click();
                   }}
@@ -684,6 +688,7 @@ function ChatInputInner({
                   {t("chat.upload_image")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                  className="mob:min-h-11 mob:text-base"
                   onClick={() => {
                     fileInputRef.current?.click();
                   }}
@@ -693,6 +698,7 @@ function ChatInputInner({
                 </DropdownMenuItem>
                 {onExportConversation && (
                   <DropdownMenuItem
+                    className="mob:min-h-11 mob:text-base"
                     onClick={() => {
                       onExportConversation(false);
                     }}
@@ -703,6 +709,7 @@ function ChatInputInner({
                 )}
                 {onExportConversation && (
                   <DropdownMenuItem
+                    className="mob:min-h-11 mob:text-base"
                     onClick={() => {
                       onExportConversation(true);
                     }}
@@ -713,6 +720,7 @@ function ChatInputInner({
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
+                  className="mob:min-h-11 mob:text-base"
                   onSelect={(event) => {
                     event.preventDefault();
                     setUploadMenuOpen(false);
@@ -723,6 +731,7 @@ function ChatInputInner({
                   {t("mcp.title")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                  className="mob:min-h-11 mob:text-base"
                   onSelect={() => {
                     setUploadMenuOpen(false);
                     setExtensionMenuOpen(true);

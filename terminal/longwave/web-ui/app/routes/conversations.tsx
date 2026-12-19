@@ -1131,7 +1131,10 @@ function ConversationsPageInner() {
   );
 
   return (
-    <SidebarProvider defaultOpen className="h-svh overflow-hidden">
+    // 移动端（竖屏手机/平板）侧边栏默认收起：常挂载抽屉 + 遮罩跟手拖拽，
+    // 顶栏汉堡或右滑拉开——defaultOpen 会让竖屏一启动就被 18rem 抽屉盖住
+    // 近半屏（Buliugu 12-19 反馈）；桌面端行为不变（inline 常开）
+    <SidebarProvider defaultOpen={!isMobile} className="h-svh overflow-hidden">
       <ConversationSidebar
         conversations={conversations}
         activeId={activeId}
