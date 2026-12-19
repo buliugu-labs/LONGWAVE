@@ -875,10 +875,14 @@ mod tests {
             b["tools"][0]["function"]["parameters"],
             json!({"type": "object", "properties": {}})
         );
-        // 无 tool ability → 不发 tools
-        p.model.abilities = Vec::new();
+        // 显式配置（非空）且缺 Tool → 不发 tools（#4 语义保留）
+        p.model.abilities = vec![ModelAbility::Reasoning];
         let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
         assert!(b.get("tools").is_none());
+        // #30 v2：空 abilities = 未配置 → 照发（上游裁决）
+        p.model.abilities = Vec::new();
+        let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
+        assert!(b.get("tools").is_some());
     }
 
     fn text(s: &str) -> UIMessagePart {

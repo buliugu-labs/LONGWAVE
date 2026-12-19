@@ -19,7 +19,7 @@ export function resolveFileUrl(url: string): string {
   if (url.startsWith("file://")) {
     // Extract path after /files/
     // Format: file:///data/user/0/package.name/files/upload/xxx
-    const match = url.match(/file:\/\/.*?\/files\/(.+)/);
+    const match = url.match(/file:\/\/.*\/files\/(.+)/);
     if (match && match[1]) {
       return appendWebAuthQuery(`/api/files/path/${match[1]}`);
     }

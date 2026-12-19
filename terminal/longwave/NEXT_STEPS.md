@@ -904,6 +904,24 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   tools_dropped_when_explicitly_no_tool；旧测试 tools_only_when_model_has_tool_ability
   后半订正为显式语义。**产品语义边界**：「显式勾全关」与「未配置」同为 abilities=[]
   不可区分——未配置时交上游裁决（已记文档）。
+- **大肥鱼复核反馈（12-19 13:00）与处置**：#30 主体通过；补 1 处 = vendor 旧测
+  镜像（tools_only_when_model_has_tool_ability 改 vec![Reasoning] + 空 abilities
+  照发断言，照 terminal 版）。#31 选择器层通过；**files_dir 层被否决**——
+  Some(data) 把 settings.json/sqlite/static//备份快照全卷进 files_root：
+  ① FILES 同步外泄设置 + 两安卓互拉覆盖活库；② 备份打包活库（非 VACUUM 快照）
+  恢复覆盖活库；③ /api/files/path 可直取 settings.json/sqlite。按他替代解：
+  **files_dir 还原 None**（保持双根、旧上传原位可读）+ **web resolveFileUrl 正则
+  贪婪剥最后一个 /files/**（`file://.*\/files\/(.+)`；单/双 files 都落 upload/x，
+  sync/backup/接口零副作用）。已落：lib.rs 两处还原 + files.ts 正则 + vendor 测
+  镜像；web-ui fmt/typecheck/build:android + .so 重建 + 打包 + 13P 复验待链完成。
+- **版本边界（大肥鱼）**：station 1.2.2 二进制不含本次 vendor 改动 → 电台侧
+  「空 abilities 照发」随**下一版电台**生效；发布描述别写 1.2.2 已含；大肥鱼在
+  电台进度记「station 侧 #30 v2 随下一版落地」。
+- **#28 语义待确认（大肥鱼小提示）**：管理页两能力框全不勾保存成 abilities=[] →
+  v2 语义当「未配置」照发 tools（仅 warn）；是否预期待 Buliugu 确认；是则工单
+  备注一句「明确无 Tool 需用非空 abilities 表达」。
+- **推送前置**：两处修完即推（大肥鱼预批）；推时 `-c http.proxy= -c https.proxy=`
+  （直连超时过一次）。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。

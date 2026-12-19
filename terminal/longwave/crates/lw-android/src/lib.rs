@@ -89,11 +89,12 @@ pub extern "system" fn Java_com_buliugu_longwave_NativeBridge_nativeStart<'local
         static_root: PathBuf::from(&static_dir),
         settings: data.join("settings.json"),
         db: data.join("longwave.sqlite"),
-        // files_dir 显式传 = Kotlin data_dir（filesDir）。缺省回退是 <db 目录>/files，
-        // 而 db 就在 filesDir 里 → 叠成 <filesDir>/files 双根：上传写根与 web
-        // resolveFileUrl 的剥前缀约定（只剥第一个 /files/）错位一层，Android 图片
-        // 读取全 404（工单 #31 续）。单根后新上传与旧双根残留都可读。
-        files_dir: Some(data.clone()),
+        // 保持 None（回退 = <db 目录>/files = filesDir/files 双根）：files_dir=filesDir 会把
+        // settings.json/sqlite/static//备份快照全卷进 files_root——FILES 同步外泄设置、备份
+        // 打包活库、/api/files/path 取 sqlite（大肥鱼复核 12-19 ①②）。双根与 URL 错位改在
+        // web 侧解：resolveFileUrl 贪婪剥最后一个 /files/（web-ui lib/files.ts），单/双 files
+        // 都落 upload/x，旧上传原位可读、sync/backup/接口零副作用。
+        files_dir: None,
         // 自立门户：不导入 RikkaHub 数据（无 legacy 参数）
         import_pb: None,
         import_legacy_db: None,
@@ -115,7 +116,7 @@ pub extern "system" fn Java_com_buliugu_longwave_NativeBridge_nativeStart<'local
                 static_root: PathBuf::from(&static_dir),
                 settings: data.join("settings.json"),
                 db: data.join("longwave.sqlite"),
-                files_dir: Some(data.clone()),
+                files_dir: None,
                 import_pb: None,
                 import_legacy_db: None,
                 port: 0,
