@@ -1,7 +1,9 @@
 //! AI 代理（S3）：`/v1` 协议面向终端，station 侧持有 provider/key 并转发归一化 chunk。
 //!
 //! ```text
-//! POST   /v1/chat/stream           UIMessage[] → SSE（ChunkEvent v1，每事件带 seq）
+//! POST   /v1/chat/stream           UIMessage[] → SSE（首帧 meta + ChunkEvent v1；#29 生成脱管落 job log）
+//! GET    /v1/chat/resume?job_id=&from_seq=   #29 resume：重放 job log + 续流（SSE；format=json 调试快照）
+//! POST   /v1/chat/jobs/{job_id}/cancel       #29 取消脱管生成（幂等，owner 校验）
 //! GET    /v1/providers             账号内 provider 列表（不含 key）
 //! GET    /v1/providers/{id}        单个 provider（终端编辑表单）
 //! POST   /v1/providers             新增（key 只写独立 secrets 文件）
@@ -13,7 +15,9 @@
 //! 认证：`Authorization: Bearer lw_...`（与 `/dav` 同一 token，D9）。
 //! 协议版本：请求可带 `X-LW-Protocol: 1`（缺省按 1）；响应恒带 `X-LW-Protocol: 1`。
 //!
-//! 隐私红线：本模块只处理请求/流，不落盘任何对话内容；日志只记 user/provider/model。
+//! 隐私红线：请求消息/提示词只过内存、不落盘；日志只记 user/provider/model。
+//! #29 起生成事件（模型输出 chunk）脱管落 `<data>/chat-jobs/<job_id>.jsonl`
+//! 供断线 resume，TTL 24h（见 [`crate::jobs`]）。
 //! 归一化在 station 发生（D7）：lw-ai 消费上游 SSE → `StreamChunk` → 本模块加 seq 转发。
 
 use std::convert::Infallible;
@@ -32,13 +36,13 @@ use lw_ai::provider::types::{
     AiTool, CustomBody, CustomHeader, GenerationParams, Modality, ModelAbility, ModelInfo,
     OpenAiConfig, ReasoningLevel,
 };
-use lw_ai::ui::StreamChunk;
 use lw_ai::ui::UIMessage;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::AppState;
+use crate::jobs::{CancelResult, JobManager, JobMeta, JobTail, TailError};
 use crate::providers::{
     HeaderSpec, MAX_HEADERS_PER_PROVIDER, ModelSpec, ProviderEntry, ProviderInput, ProviderStore,
     is_chat_kind, is_search_kind, validate_header,
@@ -64,15 +68,19 @@ pub struct V1Service {
     tokens: Arc<TokenStore>,
     chat: OpenAiChatClient,
     search_http: reqwest::Client,
+    /// #29 脱管生成 job（chunk log + resume + cancel），目录 `<data>/chat-jobs`。
+    jobs: Arc<JobManager>,
     /// LW 终端模式的账号引擎 Hub（`/api/**`）；`None` = 仅代理形态。
     engine: OnceLock<Arc<crate::engine::EngineHub>>,
 }
 
 impl V1Service {
+    /// `jobs_dir` = #29 chunk log 目录（`<data>/chat-jobs`；启动时扫描残留 log）。
     pub fn new(
         providers: Arc<ProviderStore>,
         users: Arc<UserStore>,
         tokens: Arc<TokenStore>,
+        jobs_dir: impl Into<PathBuf>,
     ) -> Self {
         let search_http = reqwest::Client::builder()
             .timeout(Duration::from_secs(25))
@@ -84,6 +92,7 @@ impl V1Service {
             tokens,
             chat: OpenAiChatClient::new(),
             search_http,
+            jobs: Arc::new(JobManager::new(jobs_dir)),
             engine: OnceLock::new(),
         }
     }
@@ -139,6 +148,18 @@ impl V1Service {
 
         match (method.as_str(), rel.as_str()) {
             ("POST", "chat/stream") => self.chat_stream(req, &user).await,
+            ("GET", "chat/resume") => self.chat_resume(req, &user).await,
+            ("POST", path)
+                if path.starts_with("chat/jobs/")
+                    && path.ends_with("/cancel")
+                    && path.len() > "chat/jobs/".len() + "/cancel".len() =>
+            {
+                let job_id = &path["chat/jobs/".len()..path.len() - "/cancel".len()];
+                if job_id.is_empty() || job_id.contains('/') {
+                    return api_error(StatusCode::NOT_FOUND, "not_found", "not found");
+                }
+                self.chat_cancel(&user, job_id).await
+            }
             ("GET", "providers") => self.list_providers(&user).await,
             ("POST", "providers") => self.create_provider(req, &user).await,
             ("POST", "search") => self.search(req, &user).await,
@@ -297,6 +318,15 @@ impl V1Service {
         if let Err(message) = validate_options(&body.options) {
             return api_error(StatusCode::BAD_REQUEST, "invalid_request", message);
         }
+        let conversation_id =
+            match normalize_ref_field(body.conversation_id.as_deref(), "conversationId") {
+                Ok(value) => value,
+                Err(resp) => return resp,
+            };
+        let message_id = match normalize_ref_field(body.message_id.as_deref(), "messageId") {
+            Ok(value) => value,
+            Err(resp) => return resp,
+        };
 
         let provider = match self.providers.get_for(user, body.provider_ref.trim()) {
             Some(p) => p,
@@ -351,7 +381,7 @@ impl V1Service {
                 })
                 .collect(),
         };
-        let params = build_params(&model, &body.options, session_id);
+        let params = build_params(&model, &body.options, session_id.clone());
 
         tracing::info!(
             user,
@@ -381,54 +411,32 @@ impl V1Service {
             }
         };
 
-        let stream = futures_util::stream::unfold(
-            (rx, 0u64, false),
-            |(mut rx, seq, done)| async move {
-                if done {
-                    return None;
-                }
-                match rx.recv().await {
-                    None => None,
-                    Some(Ok(chunk)) => {
-                        let seq = seq + 1;
-                        let payload = ChatEvent {
-                            v: 1,
-                            seq,
-                            event: chunk,
-                        };
-                        let data = serde_json::to_string(&payload).unwrap_or_else(|_| {
-                            format!(
-                                r#"{{"v":1,"seq":{seq},"error":{{"code":"internal","message":"serialize error"}}}}"#
-                            )
-                        });
-                        Some((
-                            Ok::<_, Infallible>(Event::default().data(data)),
-                            (rx, seq, false),
-                        ))
-                    }
-                    Some(Err(err)) => {
-                        let seq = seq + 1;
-                        let payload = StreamErrorEvent {
-                            v: 1,
-                            seq,
-                            error: StreamError {
-                                code: "upstream_error",
-                                message: truncate(&err.to_string(), 2000),
-                            },
-                        };
-                        let data = serde_json::to_string(&payload).unwrap_or_default();
-                        Some((Ok(Event::default().data(data)), (rx, seq, true)))
-                    }
-                }
-            },
-        );
+        // #29：生成脱管——建连成功后交给后台 job 跑完并写 chunk log；
+        // HTTP 响应只是 tail log 的一个读者，连接断开不影响生成。
+        let job_id = random_id(crate::jobs::JOB_PREFIX);
+        let meta = JobMeta {
+            job_id: job_id.clone(),
+            user: user.to_string(),
+            provider_ref: provider.id.clone(),
+            model: model.model_id.clone(),
+            conversation_id,
+            message_id,
+            session_id,
+            created_at: crate::users::now_ms(),
+        };
+        let tail = match self.jobs.start_job(meta, rx).await {
+            Ok(tail) => tail,
+            Err(err) => {
+                tracing::warn!(user, provider = %provider.id, "failed to start chat job: {err}");
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "failed to start chat job",
+                );
+            }
+        };
 
-        let sse = Sse::new(stream).keep_alive(
-            KeepAlive::new()
-                .interval(Duration::from_secs(15))
-                .text("keep-alive"),
-        );
-        let mut resp = sse.into_response();
+        let mut resp = sse_response(tail);
         let headers = resp.headers_mut();
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
@@ -437,7 +445,75 @@ impl V1Service {
             HeaderValue::from_bytes(request_id.as_bytes())
                 .unwrap_or_else(|_| HeaderValue::from_static("invalid")),
         );
+        headers.insert(
+            "x-lw-job-id",
+            HeaderValue::from_bytes(job_id.as_bytes())
+                .unwrap_or_else(|_| HeaderValue::from_static("invalid")),
+        );
         resp
+    }
+
+    // -----------------------------------------------------------------------
+    // #29 chat jobs：resume / cancel
+    // -----------------------------------------------------------------------
+
+    /// `GET /v1/chat/resume?job_id=<id>&from_seq=<N>[&format=json]`
+    ///
+    /// from_seq = 起始 seq（含 N，缺省 1）；SSE 首帧 meta，随后重放 log 里
+    /// `seq >= from_seq` 的 chunk，job 未结束则续 tail 到终态（见 [`crate::jobs`]）。
+    async fn chat_resume(&self, req: Req, user: &str) -> Resp {
+        let query = req.uri().query().unwrap_or("");
+        let job_id = query_param(query, "job_id")
+            .or_else(|| query_param(query, "jobId"))
+            .unwrap_or_default();
+        if job_id.is_empty() {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "job_id is required",
+            );
+        }
+        let from_seq = match query_param(query, "from_seq").or_else(|| query_param(query, "fromSeq"))
+        {
+            None => 1,
+            Some(raw) => match raw.trim().parse::<u64>() {
+                Ok(value) => value.max(1),
+                Err(_) => {
+                    return api_error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_request",
+                        "from_seq must be a non-negative integer",
+                    );
+                }
+            },
+        };
+        let tail = match self.jobs.resume_tail(&job_id, user, from_seq).await {
+            Ok(tail) => tail,
+            Err(TailError::NotFound) => return job_not_found(),
+        };
+        if query_param(query, "format").as_deref() == Some("json") {
+            let (frames, status) = tail.drain_persisted().await;
+            let body = json!({ "jobId": job_id, "status": status, "frames": frames });
+            let mut resp = json_response(StatusCode::OK, &body);
+            insert_optional_header(resp.headers_mut(), "x-lw-job-id", &job_id);
+            return resp;
+        }
+        let mut resp = sse_response(tail);
+        let headers = resp.headers_mut();
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
+        insert_optional_header(headers, "x-lw-job-id", &job_id);
+        resp
+    }
+
+    /// `POST /v1/chat/jobs/{job_id}/cancel`：幂等；owner 校验；已结束返回现状。
+    async fn chat_cancel(&self, user: &str, job_id: &str) -> Resp {
+        match self.jobs.cancel(job_id, user).await {
+            CancelResult::NotFound => job_not_found(),
+            CancelResult::Status(status) => {
+                json_response(StatusCode::OK, &json!({ "jobId": job_id, "status": status }))
+            }
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -674,6 +750,12 @@ struct ChatRequest {
     options: ChatOptions,
     #[serde(default)]
     session_id: Option<String>,
+    /// #29 可选归属（旧终端不传 = null；随 job log 头行记录，不落请求消息正文）
+    #[serde(default)]
+    conversation_id: Option<String>,
+    /// #29 可选归属（同 conversationId）
+    #[serde(default)]
+    message_id: Option<String>,
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -705,26 +787,6 @@ struct ToolSpec {
     description: String,
     #[serde(default)]
     parameters: Option<Value>,
-}
-
-#[derive(Serialize)]
-struct ChatEvent {
-    v: u8,
-    seq: u64,
-    event: StreamChunk,
-}
-
-#[derive(Serialize)]
-struct StreamErrorEvent {
-    v: u8,
-    seq: u64,
-    error: StreamError,
-}
-
-#[derive(Serialize)]
-struct StreamError {
-    code: &'static str,
-    message: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -989,6 +1051,72 @@ fn trim_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
 // ---------------------------------------------------------------------------
 // HTTP 辅助
 // ---------------------------------------------------------------------------
+
+/// 把 [`JobTail`] 包成 SSE 响应（live 与 resume 共用）。
+fn sse_response(tail: JobTail) -> Resp {
+    let stream = futures_util::stream::unfold(tail, |mut tail| async move {
+        let frame = tail.next_frame().await?;
+        Some((Ok::<_, Infallible>(Event::default().data(frame)), tail))
+    });
+    Sse::new(stream)
+        .keep_alive(
+            KeepAlive::new()
+                .interval(Duration::from_secs(15))
+                .text("keep-alive"),
+        )
+        .into_response()
+}
+
+fn insert_optional_header(headers: &mut axum::http::HeaderMap, name: &'static str, value: &str) {
+    if let Ok(value) = HeaderValue::from_bytes(value.as_bytes()) {
+        headers.insert(name, value);
+    }
+}
+
+fn job_not_found() -> Resp {
+    api_error(StatusCode::NOT_FOUND, "job_not_found", "no such job")
+}
+
+/// #29 可选归属字段（conversationId/messageId）：trim 后空 = None；≤200 字符、无控制字符。
+fn normalize_ref_field(value: Option<&str>, name: &str) -> Result<Option<String>, Resp> {
+    let Some(text) = value.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    if text.chars().count() > 200 {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            format!("{name} is too long (max 200 characters)"),
+        ));
+    }
+    if text.chars().any(char::is_control) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            format!("{name} contains control characters"),
+        ));
+    }
+    Ok(Some(text.to_string()))
+}
+
+/// 解析 query 参数（percent-decode；`+` 按空格）。
+fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (raw_key, raw_value) = pair.split_once('=').unwrap_or((pair, ""));
+        let normalized_key = raw_key.replace('+', " ");
+        let decoded_key = percent_encoding::percent_decode_str(&normalized_key).decode_utf8_lossy();
+        if decoded_key == key {
+            let normalized_value = raw_value.replace('+', " ");
+            let decoded_value =
+                percent_encoding::percent_decode_str(&normalized_value).decode_utf8_lossy();
+            return Some(decoded_value.into_owned());
+        }
+    }
+    None
+}
 
 fn protocol_guard(req: &Req) -> Option<Resp> {
     let value = req.headers().get(PROTOCOL_HEADER)?;

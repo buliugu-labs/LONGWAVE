@@ -93,7 +93,13 @@ impl Harness {
         let providers =
             Arc::new(ProviderStore::load(&cfg.providers_file, &cfg.provider_secrets_file).unwrap());
         let ai = Arc::new(
-            V1Service::new(providers, store.clone(), tokens.clone()).with_engine(&cfg.engine_dir),
+            V1Service::new(
+                providers,
+                store.clone(),
+                tokens.clone(),
+                dir.path().join("chat-jobs"),
+            )
+            .with_engine(&cfg.engine_dir),
         );
 
         let dav = Arc::new(DavService::new(

@@ -212,8 +212,11 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
         &cfg.providers_file,
         &cfg.provider_secrets_file,
     )?);
+    // #29 job log 目录：与 providers.json 同级的 `chat-jobs/`（不进 WebDAV）。
+    let chat_jobs_dir = station_server::jobs::dir_beside(&cfg.providers_file);
     let ai = Arc::new(
-        V1Service::new(providers, store.clone(), tokens.clone()).with_engine(&cfg.engine_dir),
+        V1Service::new(providers, store.clone(), tokens.clone(), chat_jobs_dir.clone())
+            .with_engine(&cfg.engine_dir),
     );
     let dav = Arc::new(DavService::new(
         cfg.normalized_mount(),
@@ -232,6 +235,7 @@ fn bootstrap(cfg: &StationConfig, config_path: &str) -> anyhow::Result<AppState>
     tracing::info!("mount     : {}", cfg.normalized_mount());
     tracing::info!("admin     : {}", cfg.normalized_admin_mount());
     tracing::info!("ai        : /v1 (providers: {})", cfg.providers_file);
+    tracing::info!("chat jobs : #29 log dir {}", chat_jobs_dir.display());
     tracing::info!("engine    : /api (data: {})", cfg.engine_dir);
     tracing::info!("users     : {}", describe_users(&store));
     if store.is_empty() {

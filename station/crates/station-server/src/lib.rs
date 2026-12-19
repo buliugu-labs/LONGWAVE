@@ -14,6 +14,7 @@ pub mod ai;
 pub mod config;
 pub mod dav;
 pub mod engine;
+pub mod jobs;
 pub mod providers;
 pub mod storage;
 pub mod tokens;

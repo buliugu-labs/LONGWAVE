@@ -78,7 +78,15 @@ impl Harness {
             log,
             storage,
         ));
-        let ai = Arc::new(V1Service::new(store.clone(), users, tokens).with_engine(&engine_root));
+        let ai = Arc::new(
+            V1Service::new(
+                store.clone(),
+                users,
+                tokens,
+                dir.path().join("chat-jobs"),
+            )
+            .with_engine(&engine_root),
+        );
 
         Self {
             _dir: dir,

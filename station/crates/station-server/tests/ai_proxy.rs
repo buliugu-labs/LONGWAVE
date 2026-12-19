@@ -91,7 +91,12 @@ impl Harness {
             log,
             storage,
         ));
-        let ai = Arc::new(V1Service::new(store.clone(), users, tokens));
+        let ai = Arc::new(V1Service::new(
+            store.clone(),
+            users,
+            tokens,
+            dir.path().join("chat-jobs"),
+        ));
 
         Self {
             _dir: dir,
@@ -545,11 +550,20 @@ async fn chat_stream_proxies_normalized_chunks() {
             .starts_with("lwreq_")
     );
 
+    let job_id = resp.header("x-lw-job-id").unwrap_or_default().to_string();
+    assert!(job_id.starts_with("lwjob_"), "x-lw-job-id = {job_id}");
+
     let events = resp.sse_events();
-    assert!(!events.is_empty());
+    assert!(events.len() >= 2);
+    // #29：首帧 meta（不带 seq）回带 jobId；chunk 仍从 seq=1 起。
+    let meta = &events[0];
+    assert_eq!(meta["v"], json!(1));
+    assert_eq!(meta["event"], json!({ "type": "meta", "jobId": job_id }));
+    assert!(meta.get("seq").is_none());
+
     let mut text = String::new();
     let mut saw_finish = false;
-    for (index, event) in events.iter().enumerate() {
+    for (index, event) in events[1..].iter().enumerate() {
         assert_eq!(event["v"], json!(1));
         assert_eq!(event["seq"], json!(index as u64 + 1));
         assert!(event.get("event").is_some());
