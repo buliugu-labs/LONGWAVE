@@ -325,6 +325,7 @@ mod tests {
             step_count: None,
             translation: None,
             is_context_checkpoint: false,
+            metadata: None,
             is_synthetic: false,
         };
         NodeRow {

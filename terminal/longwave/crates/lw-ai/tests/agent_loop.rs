@@ -556,3 +556,52 @@ async fn non_streaming_path() {
     assert_eq!(msg.usage.as_ref().unwrap().completion_tokens, 4);
     assert_eq!(msg.step_count, Some(1));
 }
+
+// ---------------------------------------------------------------- #29 脱管 job
+
+fn meta_chunk(job_id: &str) -> StreamChunk {
+    StreamChunk::Meta {
+        job_id: job_id.into(),
+    }
+}
+
+#[tokio::test]
+async fn meta_chunk_records_job_metadata_without_leaking_into_parts() {
+    // 电台模式：首帧 meta → jobId + partsFrom(=0) 落 metadata；Meta 不进 parts、不建壳
+    let mut script = vec![meta_chunk("lwjob_a")];
+    script.extend(text_step("hello"));
+    let provider = MockProvider::new(vec![script]);
+    let (tx, rx) = mpsc::unbounded_channel();
+    run_agent(request(provider.clone(), vec![]), Arc::new(NoopHooks), tx)
+        .await
+        .unwrap();
+    let (msg, reason) = finished(&collect(rx).await);
+    assert_eq!(reason, AgentFinishReason::Completed);
+    assert_eq!(msg.parts.len(), 1, "Meta 不得泄漏进 parts");
+    let md = msg.metadata.as_ref().expect("metadata 应记录 jobId");
+    assert_eq!(md.get("jobId").and_then(|v| v.as_str()), Some("lwjob_a"));
+    assert_eq!(md.get("partsFrom").and_then(|v| v.as_u64()), Some(0));
+}
+
+#[tokio::test]
+async fn meta_metadata_last_step_wins_with_step_parts_from() {
+    // 多步工具轮：每步一个新 job，metadata 取最新 jobId；partsFrom = 该步起始 part 数
+    // （step1 产出一个 Tool part → step2 的 partsFrom = 1）
+    let mut step1 = vec![meta_chunk("lwjob_1")];
+    step1.extend(tool_step("c1", "mock_tool", "{}"));
+    let mut step2 = vec![meta_chunk("lwjob_2")];
+    step2.extend(text_step("done"));
+    let provider = MockProvider::new(vec![step1, step2]);
+    let tool = MockTool::auto("mock_tool");
+    let (tx, rx) = mpsc::unbounded_channel();
+    run_agent(request(provider.clone(), vec![tool.clone()]), Arc::new(NoopHooks), tx)
+        .await
+        .unwrap();
+    let (msg, reason) = finished(&collect(rx).await);
+    assert_eq!(reason, AgentFinishReason::Completed);
+    assert_eq!(provider.calls(), 2);
+    assert_eq!(tool.runs.load(Ordering::SeqCst), 1);
+    let md = msg.metadata.as_ref().expect("metadata 应记录最新 jobId");
+    assert_eq!(md.get("jobId").and_then(|v| v.as_str()), Some("lwjob_2"));
+    assert_eq!(md.get("partsFrom").and_then(|v| v.as_u64()), Some(1));
+}

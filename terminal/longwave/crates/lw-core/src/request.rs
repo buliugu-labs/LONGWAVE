@@ -821,6 +821,10 @@ pub fn build_step(
         custom_headers,
         custom_body,
         session_id: Some(turn.conversation_id.clone()),
+        // #29：会话/消息 id 透传给电台脱管 job 头行（messageId 待 S2 chat.rs
+        // 占位消息落库后接上，先 None）
+        conversation_id: Some(turn.conversation_id.clone()),
+        message_id: None,
     };
     Ok(StepRequest {
         messages: request_messages,
@@ -868,6 +872,9 @@ fn background_params(settings: &Value, model: &Value, session_id: &str) -> Gener
         custom_headers: parse_custom_headers(model.get("customHeaders")),
         custom_body: parse_custom_bodies(model.get("customBodies")),
         session_id: Some(session_id.to_string()),
+        // 后台标题/建议生成不带会话语义（#29 job 头行这两字段留空）
+        conversation_id: None,
+        message_id: None,
     }
 }
 

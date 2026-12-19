@@ -349,6 +349,16 @@ impl AgentLoop {
                 while let Some(item) = rx.recv().await {
                     let chunk = item.map_err(AgentError::Provider)?;
                     first_chunk_at.get_or_insert_with(Instant::now);
+                    // #29：电台脱管 job 首帧 → jobId + 本 step 起始 part 数落消息
+                    // metadata（resume 按 partsFrom 保留前序 step parts、本 step 从
+                    // seq=1 全量重放折叠；多步工具轮取最新 jobId）。meta 帧本身
+                    // handler 忽略（不建消息壳、不进 parts）。
+                    if let StreamChunk::Meta { job_id } = &chunk {
+                        attempt.metadata = Some(serde_json::json!({
+                            "jobId": job_id,
+                            "partsFrom": new_parts_from,
+                        }));
+                    }
                     let mut holder = vec![attempt];
                     handler.handle(&mut holder, chunk);
                     attempt = holder.pop().expect("handler keeps the message");

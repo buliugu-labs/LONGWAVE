@@ -5,6 +5,7 @@
 //! usage, generationTimeMs, lastUsage, stepCount, translation, isContextCheckpoint。
 //! `isSynthetic` 在 Kotlin 是 @Transient，不出现。
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::ui::annotation::UIMessageAnnotation;
 use crate::ui::part::UIMessagePart;
@@ -73,6 +74,11 @@ pub struct UIMessage {
     pub translation: Option<String>,
     #[serde(default)]
     pub is_context_checkpoint: bool,
+    /// #29：电台脱管 job 元数据（仅 station 模式写入）：`{"jobId":"lwjob_…","partsFrom":N}`。
+    /// None 不序列化（旧 fixture round-trip 逐字节不变）；resume 按 partsFrom 保留前序
+    /// step parts、本 step 从 seq=1 全量重放折叠。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Value>,
     /// Kotlin `isSynthetic`：@Transient，永不落盘/上线（serde skip）。
     /// 只在内存管线里标记"这条是请求装配阶段现造的"（如 build_step 的系统提示词），
     /// TemplateTransformer 等据此跳过。
@@ -119,6 +125,7 @@ impl UIMessage {
             step_count: None,
             translation: None,
             is_context_checkpoint: false,
+            metadata: None,
             is_synthetic: false,
         }
     }
@@ -214,6 +221,7 @@ pub struct UIMessageBuilder {
     step_count: Option<i32>,
     translation: Option<String>,
     is_context_checkpoint: bool,
+    metadata: Option<Value>,
     is_synthetic: bool,
 }
 
@@ -271,6 +279,11 @@ impl UIMessageBuilder {
         self.step_count = Some(v);
         self
     }
+    /// #29：脱管 job 元数据（station 模式；None 不序列化）
+    pub fn metadata(mut self, v: Option<Value>) -> Self {
+        self.metadata = v;
+        self
+    }
     pub fn is_context_checkpoint(mut self, v: bool) -> Self {
         self.is_context_checkpoint = v;
         self
@@ -296,6 +309,7 @@ impl UIMessageBuilder {
             step_count: self.step_count,
             translation: self.translation,
             is_context_checkpoint: self.is_context_checkpoint,
+            metadata: self.metadata,
             is_synthetic: self.is_synthetic,
         }
     }

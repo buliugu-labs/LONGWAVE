@@ -922,6 +922,75 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   备注一句「明确无 Tool 需用非空 abilities 表达」。
 - **推送前置**：两处修完即推（大肥鱼预批）；推时 `-c http.proxy= -c https.proxy=`
   （直连超时过一次）。
+- **12-19 下午确认汇总（Buliugu）**：① station **1.2.2 昨晚已部署 NAS**（注意：
+  1.2.2 不含 station 侧 #30 v2 vendor 改动——随下一版电台生效，大肥鱼已记）；
+  ② **13P 保留调试终包**（含 #30/#31 修复、未发布）；③ **15U 无线调试已连接**
+  （xuanyuan/A17，已装 vc=7/vn=1.8.14——哈希核验中，确认 release vs debug 终包）；
+  ④ **#29 已有开工方向，下午做**（等口令）。
+- **15U 回归启动**：先 pm path→pull→SHA256 判别 release（62049d0a…）vs debug 终包；
+  release 则直接跑套件填回归行；debug 终包则问 Buliugu 装 release 再回归。
+- **桥存活监管补强（12-19 下午）**：两次静默掉线根因 = client.js 进程死 +
+  它每 30s 该 spawn 的 watch-inbox.js 在千问目录**不存在**（存活监管空壳；
+  12-18 23:51 死掉后 13 小时无人拉起）。client.js 自带 uncaughtException/
+  unhandledRejection 存活处理器（验证有效：12-19 09:15 unhandled 事件幸存）。
+  补强 = 独立 watchdog.js（一次性：心跳>100s → 杀僵死 + spawn client）+
+  schtasks 任务「Longwave-Qianwen-Bridge-Watchdog」每分钟调度（重启后仍生效）；
+  唤醒链路未碰（OpenCode automation 兜底正常；大肥鱼 v2 watch-inbox 硬编码
+  ME/session 于其实例，复制会双唤醒）。
+- **#29 开工（12-19 下午）**：设计文档 docs/29-p1-kickoff-design.md；分工 =
+  千问终端侧（S2 中断检测 + resume 补全）+ 大肥鱼电台侧（S1 脱管 job +
+  chunk log + resume 端点）；开放问题 1-4 倾向已发大肥鱼（JSON 数组 / station
+  本地 / SSE 首帧 meta / 标已中断），等冻结合约；S2 骨架（中断检测 finishedAt=null
+  扫描）不依赖合约，可先动。
+- **15U 回归**：Buliugu 手动跑（release 1.8.14 哈希已核 62049d0a…）；结果回来
+  填回归行。
+- **图片缺口 → 工单 #32（12-19 傍晚，已排队）**：Buliugu 15U 手测发现（发图后
+  模型称无图）→ 代码挖根因 + 大肥鱼核实：**电台模式图片永不达模型**——终端
+  station.rs chat_body 消息原样发送，Image part 为 file://手机本地路径；电台
+  vendor encode_image_url 在 NAS fs::read 必失败 → content_blocks 静默替换空
+  文本块（零提示）。**订正**：qwen4-35b-a3b 有 vision（Buliugu 指正「你就是那
+  模型」；此前「TEXT-only」是镜像条目 inputModalities 默认 ["TEXT"] 配置标签
+  （station_sync.rs L68），非真实能力；且模态不闸用户图片，仅影响 tool_result）。
+  修复方向（大肥鱼认可）：终端发送前编码 data:<mime>;base64（电台零改动，
+  32MB 单图够）+ 终端侧不可达 warn 兜底；dav 上传案否（上游拉不到内网 dav）。
+  **Buliugu 拍板：开单排队，先做 #29 S2**。xlsx：移动 #32（行 41）+ 桌面 #21
+  （行 30 镜像，共享缺陷惯例）未解决/待排期，审计段已追加，备份 -1758。
+- **15U 附带回归点**：release 1.8.14 上传/发送/生成链通 → #31 选择器坏设备特异
+  （15U xuanyuan 不复现，13P nuwa 特异），修复对未受影响设备无副作用；15U 回归行
+  待 Buliugu 其余项结果补填。
+- **S2 进度（12-19 傍晚）**：lw-ai 侧骨架完 + 单测绿（lw-ai/lw-core 全过）：
+  StreamChunk::Meta variant（serde roundtrip + decode_envelope 无 seq 不推进水位）、
+  GenerationParams conversationId/messageId（chat_body 带/空串省略）、resume_stream
+  （GET /v1/chat/resume?job_id&from_seq，X-LW-Job-Id 留痕）、cancel_job（POST
+  /v1/chat/jobs/{id}/cancel，404=job 已不在视同成功）、SSE 解析抽 spawn_sse_parse
+  （stream/resume 共用）。合约细节（大肥鱼 17:34）：from_seq 含 N 缺省 1、S2 传
+  last_seq+1；finished → Finish 后关流；error/cancelled/aborted → 重放完补 error
+  帧（upstream_error/cancelled/job_aborted）再关；404 job_not_found 三态不分辨。
+  下一步 lw-core：中断检测（finishedAt=null 扫描）+ job_id 落 metadata + resume
+  补全 + 停止/重发/重新生成接 cancel。
+- **S2 终端侧完成（12-19 晚，待大肥鱼复核）**：S2a（UIMessage.metadata + agent
+  Meta 捕获 {jobId,partsFrom} + TurnHooks messageId）+ S2b（resume 模块：
+  find_interrupted/fold_resume/resume_one/resume_interrupted + run.rs 启动 detached
+  扫描）+ S2c（ChatService attach_station + pending_job_id + spawn_station_cancel，
+  stop_generation/regenerate_at_message 接线；edit_message 无生成语义不接）。
+  vendor 联动：openai/client.rs 流读取循环镜像大肥鱼 36c57af（select! biased +
+  tx.closed()，下游丢 rx 即中止上游），两文件 hash 一致。测试：lw-ai station 4 +
+  agent_loop 2、lw-core resume 5 + pending_job_id 1，三包全绿。
+  **e2e 待约**：大肥鱼 WSL 临时实例（S1 二进制 3ac265d1… 已备）——生成中途杀
+  终端 → 重启 → 补全验证。并发边界（S3 收口）：启动扫描直写 db，用户抢先开会话
+  时 session flush 可能覆盖 resume 结果（窗口极小，覆盖则下次启动重补）。
+  编辑重发：edit_message 仅改 parts 无重发生成语义；UI 编辑重发若走
+  edit+regenerate 则 regenerate 路径已覆盖。
+- **S2 复核修正（大肥鱼 18:41，三点+两建议全落，amend 并入原 commit）**：
+  ① 阻塞——生成中残尾原只在内存（MessageUpdated 只改内存+watch，DB 写只在
+  flush/finish_generation，杀进程盘上无 assistant）→ jobId 变化立即
+  session.flush + 750ms 周期检查点（select tick 支，仅电台模式启用）+ 真实 Db
+  测试（meta+半截后不 finish，重读库验 jobId/残尾在盘）；② 流中途 Transport
+  断开不再永久标 resumeFailed（只有 SSE error 帧 Http 与 404 是终态；Transport
+  → 不标记不落库下次重试）；③ 设计文档改写最终冻结版 v1.0（v0.1 作废）；
+  pending_job_id 限定 current_messages；UI 边界确认：S2 验收 = 后端 metadata
+  明示，web-ui/android「已中断+原因」渲染 = S3。修正后三包全绿（lw-core
+  新增 mid_generation 落盘 + transport 可重试两测）。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。

@@ -180,7 +180,17 @@ impl OpenAiChatClient {
             let mut data_lines: Vec<String> = Vec::new();
             let mut completed = false;
 
-            while let Some(chunk) = stream.next().await {
+            loop {
+                // #29：下游丢弃 rx（电台 cancel / 调用方不再消费）→ 立即中止上游连接，
+                // 不等下一个 chunk 到达才发现 send 失败。
+                let next = tokio::select! {
+                    biased;
+                    _ = tx.closed() => return,
+                    next = stream.next() => next,
+                };
+                let Some(chunk) = next else {
+                    break;
+                };
                 let Ok(bytes) = chunk else {
                     break;
                 };

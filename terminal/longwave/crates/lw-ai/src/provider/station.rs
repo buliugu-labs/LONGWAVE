@@ -179,6 +179,18 @@ impl StationProxyProvider {
         if let Some(sid) = &params.session_id {
             body.insert("sessionId".into(), json!(sid));
         }
+        // #29 合约（大肥鱼 17:34 冻结）：conversationId/messageId 可选、camelCase、
+        // 空串视同省略（≤200 字符/无控制字符由电台侧校验，终端发 UUID 恒满足）
+        if let Some(cid) = &params.conversation_id {
+            if !cid.is_empty() {
+                body.insert("conversationId".into(), json!(cid));
+            }
+        }
+        if let Some(mid) = &params.message_id {
+            if !mid.is_empty() {
+                body.insert("messageId".into(), json!(mid));
+            }
+        }
         if !options.is_empty() {
             body.insert("options".into(), Value::Object(options));
         }
@@ -210,23 +222,145 @@ impl StationProxyProvider {
         let status = response.status();
         if !status.is_success() {
             // 流开始前：非 SSE 的 {"error":{"code","message"}}
-            let text = response.text().await.unwrap_or_default();
-            let message = serde_json::from_str::<Value>(&text)
-                .ok()
-                .and_then(|v| {
-                    let e = v.get("error")?;
-                    let code = e.get("code").and_then(Value::as_str)?;
-                    let msg = e.get("message").and_then(Value::as_str).unwrap_or("");
-                    Some(format!("{code}: {msg}"))
-                })
-                .unwrap_or_else(|| format!("HTTP {status}: {}", text.trim()));
-            return Err(ProviderError::Http {
-                message,
-                status: Some(status.as_u16()),
-            });
+            return Err(stream_error(response).await);
         }
         Ok(response)
     }
+
+    /// #29 S2：恢复脱管 job——`GET /v1/chat/resume?job_id=&from_seq=`（SSE replay+tail，
+    /// 合约大肥鱼 12-19 17:34 冻结）：from_seq = 起始 seq（**含 N**、缺省 1；调用方传
+    /// last_seq+1 即得后续）。首帧同 stream 也是 meta（jobId），随后重放 log 里
+    /// seq>=from_seq 的 chunk，job 未完则续实时 tail 到结束。404 `job_not_found`
+    /// （不区分过期/非本人/不存在，防探测）→ Err，调用方保持「已中断」终态。
+    pub async fn resume_stream(
+        &self,
+        job_id: &str,
+        from_seq: i64,
+    ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError> {
+        let url = format!("{}/v1/chat/resume", self.endpoint.base_url);
+        let response = self
+            .http
+            .get(&url)
+            .query(&[("job_id", job_id), ("from_seq", &from_seq.to_string())])
+            .header("Authorization", format!("Bearer {}", self.endpoint.token))
+            .header("X-LW-Protocol", "1")
+            .send()
+            .await
+            .map_err(|e| ProviderError::Transport(e.to_string()))?;
+        if !response.status().is_success() {
+            return Err(stream_error(response).await);
+        }
+        if let Some(jid) = response
+            .headers()
+            .get("X-LW-Job-Id")
+            .and_then(|v| v.to_str().ok())
+        {
+            tracing::debug!("station resume job id = {jid}");
+        }
+        Ok(spawn_sse_parse(response))
+    }
+
+    /// #29 S1：取消脱管 job——`POST /v1/chat/jobs/{job_id}/cancel`（幂等：已结束返回
+    /// 现状不篡改；404 job_not_found = job 已不在（跑完/过期）同样视为成功——终端
+    /// 目的是止烧 token，「已不在」即达成）。终端在停止生成/编辑重发/重新生成时调用，
+    /// 防电台在断连后继续把上游跑完。
+    pub async fn cancel_job(&self, job_id: &str) -> Result<(), ProviderError> {
+        let url = format!("{}/v1/chat/jobs/{}/cancel", self.endpoint.base_url, job_id);
+        let response = self
+            .http
+            .post(&url)
+            .header("Authorization", format!("Bearer {}", self.endpoint.token))
+            .header("X-LW-Protocol", "1")
+            .send()
+            .await
+            .map_err(|e| ProviderError::Transport(e.to_string()))?;
+        let status = response.status();
+        if status.is_success() || status.as_u16() == 404 {
+            return Ok(());
+        }
+        Err(stream_error(response).await)
+    }
+}
+
+/// 流开始前非 SSE 错误：`{"error":{"code","message"}}` → ProviderError::Http
+async fn stream_error(response: reqwest::Response) -> ProviderError {
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    let message = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|v| {
+            let e = v.get("error")?;
+            let code = e.get("code").and_then(Value::as_str)?;
+            let msg = e.get("message").and_then(Value::as_str).unwrap_or("");
+            Some(format!("{code}: {msg}"))
+        })
+        .unwrap_or_else(|| format!("HTTP {status}: {}", text.trim()));
+    ProviderError::Http {
+        message,
+        status: Some(status.as_u16()),
+    }
+}
+
+/// SSE 信封解析循环：响应字节流 → mpsc 通道（stream 与 resume 共用）。
+/// meta 帧原样透传（调用方提取 jobId）；Finish = 正常关流；error 帧 = Err 后关；
+/// 流结束未见 Finish = Transport 错误（调用方据此触发 #29 resume——活流断线续传
+/// 与中断恢复同一条路径）。
+fn spawn_sse_parse(
+    response: reqwest::Response,
+) -> mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut pending = String::new();
+        let mut data_lines: Vec<String> = Vec::new();
+        let mut seq: Option<i64> = None;
+        let mut saw_finish = false;
+        let mut stream = response.bytes_stream();
+
+        while let Some(chunk) = stream.next().await {
+            let Ok(bytes) = chunk else {
+                break;
+            };
+            pending.push_str(&String::from_utf8_lossy(&bytes));
+            while let Some(line) = take_line(&mut pending) {
+                if line.is_empty() {
+                    if data_lines.is_empty() {
+                        continue;
+                    }
+                    let data = data_lines.join("\n");
+                    data_lines.clear();
+                    match decode_envelope(&mut seq, &data) {
+                        Envelope::Chunk(chunk) => {
+                            let last = matches!(chunk, StreamChunk::Finish { .. });
+                            if tx.send(Ok(chunk)).is_err() {
+                                return;
+                            }
+                            if last {
+                                saw_finish = true;
+                                break;
+                            }
+                        }
+                        Envelope::Error(message) => {
+                            let _ = tx.send(Err(ProviderError::http(message)));
+                            return;
+                        }
+                        Envelope::Skip => {}
+                    }
+                } else if let Some(rest) = line.strip_prefix("data:") {
+                    data_lines.push(rest.strip_prefix(' ').unwrap_or(rest).to_string());
+                }
+                // `: keep-alive` 注释与其余字段忽略
+            }
+            if saw_finish {
+                return;
+            }
+        }
+        if !saw_finish {
+            let _ = tx.send(Err(ProviderError::Transport(
+                "station stream closed before finish".into(),
+            )));
+        }
+    });
+    rx
 }
 
 fn reasoning_str(level: crate::provider::types::ReasoningLevel) -> &'static str {
@@ -292,6 +426,7 @@ fn decode_envelope(seq: &mut Option<i64>, payload: &str) -> Envelope {
 }
 
 #[allow(clippy::large_enum_variant)]
+#[derive(Debug)]
 enum Envelope {
     Chunk(StreamChunk),
     Error(String),
@@ -314,60 +449,15 @@ impl AiProvider for StationProxyProvider {
         {
             tracing::debug!("station chat request id = {request_id}");
         }
-
-        let (tx, rx) = mpsc::unbounded_channel();
-        let mut stream = response.bytes_stream();
-        tokio::spawn(async move {
-            let mut pending = String::new();
-            let mut data_lines: Vec<String> = Vec::new();
-            let mut seq: Option<i64> = None;
-            let mut saw_finish = false;
-
-            while let Some(chunk) = stream.next().await {
-                let Ok(bytes) = chunk else {
-                    break;
-                };
-                pending.push_str(&String::from_utf8_lossy(&bytes));
-                while let Some(line) = take_line(&mut pending) {
-                    if line.is_empty() {
-                        if data_lines.is_empty() {
-                            continue;
-                        }
-                        let data = data_lines.join("\n");
-                        data_lines.clear();
-                        match decode_envelope(&mut seq, &data) {
-                            Envelope::Chunk(chunk) => {
-                                let last = matches!(chunk, StreamChunk::Finish { .. });
-                                if tx.send(Ok(chunk)).is_err() {
-                                    return;
-                                }
-                                if last {
-                                    saw_finish = true;
-                                    break;
-                                }
-                            }
-                            Envelope::Error(message) => {
-                                let _ = tx.send(Err(ProviderError::http(message)));
-                                return;
-                            }
-                            Envelope::Skip => {}
-                        }
-                    } else if let Some(rest) = line.strip_prefix("data:") {
-                        data_lines.push(rest.strip_prefix(' ').unwrap_or(rest).to_string());
-                    }
-                    // `: keep-alive` 注释与其余字段忽略
-                }
-                if saw_finish {
-                    return;
-                }
-            }
-            if !saw_finish {
-                let _ = tx.send(Err(ProviderError::Transport(
-                    "station stream closed before finish".into(),
-                )));
-            }
-        });
-        Ok(rx)
+        if let Some(job_id) = response
+            .headers()
+            .get("X-LW-Job-Id")
+            .and_then(|v| v.to_str().ok())
+        {
+            // #29：脱管 job id（与 SSE 首帧 meta 同值；响应头供调试/curl）
+            tracing::debug!("station chat job id = {job_id}");
+        }
+        Ok(spawn_sse_parse(response))
     }
 
     /// 电台无流式端点：拉流后用 StreamChunkHandler 折叠成完整消息
@@ -429,5 +519,85 @@ impl AiProvider for StationProxyProvider {
             finish_reason,
             usage,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::provider::types::{ModelInfo, OpenAiConfig};
+
+    fn provider() -> StationProxyProvider {
+        StationProxyProvider::new(StationConfig {
+            base_url: "http://127.0.0.1:19080".into(),
+            token: "lw_test".into(),
+        })
+    }
+
+    fn config() -> OpenAiConfig {
+        OpenAiConfig {
+            id: "prov-1".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn meta_chunk_serde_roundtrip() {
+        // #29 合约：meta 帧 type=meta、jobId camelCase
+        let chunk = StreamChunk::Meta {
+            job_id: "lwjob_x".into(),
+        };
+        let value = serde_json::to_value(&chunk).unwrap();
+        assert_eq!(value, json!({"type": "meta", "jobId": "lwjob_x"}));
+        let back: StreamChunk = serde_json::from_value(value).unwrap();
+        assert_eq!(back, chunk);
+    }
+
+    #[test]
+    fn decode_envelope_meta_without_seq() {
+        // meta 首帧不带 seq → 不推进水位（chunk seq 从 1 起与 log 对齐）
+        let mut seq = Some(0);
+        let env = decode_envelope(
+            &mut seq,
+            r#"{"v":1,"event":{"type":"meta","jobId":"lwjob_abc"}}"#,
+        );
+        match env {
+            Envelope::Chunk(StreamChunk::Meta { job_id }) => assert_eq!(job_id, "lwjob_abc"),
+            other => panic!("expected Meta chunk, got {other:?}"),
+        }
+        assert_eq!(seq, Some(0));
+    }
+
+    #[test]
+    fn chat_body_carries_conversation_and_message_id() {
+        let mut params = GenerationParams::new(ModelInfo {
+            model_id: "m1".into(),
+            ..Default::default()
+        });
+        params.conversation_id = Some("conv-1".into());
+        params.message_id = Some("msg-1".into());
+        let body = provider().chat_body(&config(), &params, &[]);
+        assert_eq!(
+            body.get("conversationId").and_then(Value::as_str),
+            Some("conv-1")
+        );
+        assert_eq!(
+            body.get("messageId").and_then(Value::as_str),
+            Some("msg-1")
+        );
+    }
+
+    #[test]
+    fn chat_body_omits_empty_conversation_and_message_id() {
+        // 合约：空串视同省略
+        let mut params = GenerationParams::new(ModelInfo {
+            model_id: "m1".into(),
+            ..Default::default()
+        });
+        params.conversation_id = Some(String::new());
+        params.message_id = Some(String::new());
+        let body = provider().chat_body(&config(), &params, &[]);
+        assert!(body.get("conversationId").is_none());
+        assert!(body.get("messageId").is_none());
     }
 }

@@ -170,6 +170,10 @@ pub struct ChatService {
     memory: crate::memory::MemoryRepository,
     /// MCP 运行时（M5-5）：lw-server 启动时 attach，测试环境可以永远为空
     mcp: std::sync::OnceLock<Arc<crate::mcp::McpManager>>,
+    /// #29：电台代理实例（lw-server 启动时 attach；直连模式/测试环境无）。
+    /// 只用于取消脱管 job——cancel 是 StationProxyProvider 的具体方法，
+    /// AiProvider trait 对象表达不了
+    station: std::sync::OnceLock<Arc<lw_ai::provider::station::StationProxyProvider>>,
     manager: std::sync::OnceLock<Arc<SessionManager>>,
     errors_tx: watch::Sender<Vec<ChatError>>,
     /// watch 初值保活（receiver_count==0 时 send 不更新值；send_replace 不受影响但照旧保活）
@@ -189,6 +193,7 @@ impl ChatService {
         let this = Arc::new(Self {
             memory: crate::memory::MemoryRepository::new((*db).clone()),
             mcp: Default::default(),
+            station: Default::default(),
             db,
             settings_store,
             provider,
@@ -230,6 +235,45 @@ impl ChatService {
     /// 装配 MCP 运行时（lw-server main 调用；重复调用只认第一个）
     pub fn attach_mcp(&self, manager: Arc<crate::mcp::McpManager>) {
         let _ = self.mcp.set(manager);
+    }
+
+    /// 装配电台代理实例（#29 cancel 用；lw-server main 调用；重复调用只认第一个）
+    pub fn attach_station(&self, station: Arc<lw_ai::provider::station::StationProxyProvider>) {
+        let _ = self.station.set(station);
+    }
+
+    /// #29：会话里最后一条未 finished 助手消息的 jobId（当前正在生成的，或
+    /// 最近的中断残尾）。仅在带 jobId 时取——直连模式中断的消息没有电台 job。
+    /// 限定当前分支路径（current_messages）：生成中/残尾消息必在选中分支，
+    /// 旧分支不参与 stop/regenerate 的取消语义（大肥鱼复核建议）
+    fn pending_job_id(&self, id: &str) -> Option<String> {
+        let session = self.manager().get(id)?;
+        let state = session.state();
+        let msgs = state.current_messages(); // owned Vec：先绑定再借用（E0716）
+        let msg = msgs
+            .iter()
+            .rev()
+            .find(|m| m.role == MessageRole::Assistant && m.finished_at.is_none())?;
+        msg.metadata
+            .as_ref()
+            .and_then(|md| md.get("jobId"))
+            .and_then(Value::as_str)
+            .map(String::from)
+    }
+
+    /// #29：尽力取消电台脱管 job（detached 任务不阻塞调用方；404 = job 已不在
+    /// 视同成功，见 StationProxyProvider::cancel_job；未 attach station
+    /// （直连模式/测试）= 静默 no-op）
+    fn spawn_station_cancel(&self, job_id: String) {
+        let Some(station) = self.station.get() else {
+            return;
+        };
+        let station = station.clone();
+        tokio::spawn(async move {
+            if let Err(e) = station.cancel_job(&job_id).await {
+                tracing::warn!("#29 cancel_job({job_id}) failed: {e}");
+            }
+        });
     }
 
     fn settings(&self) -> Value {
@@ -812,8 +856,16 @@ impl AgentHooks for TurnHooks {
         // 每一步现读设置：会话中途改温度下一请求即生效（对齐 Kotlin buildStep 读实时 settings）
         let settings = self.settings_store.snapshot();
         // 模板语法错等 → 打断本轮生成（对齐 Kotlin Pebble 异常经 transformers 链上抛）
-        let step = request::build_step(&self.turn, &settings, &messages)
+        let mut step = request::build_step(&self.turn, &settings, &messages)
             .map_err(|e| AgentError::Internal(e.to_string()))?;
+        // #29：电台契约 messageId = 本轮助手消息——agent 先现造/pop 尾部 assistant
+        // 再调 prepare_step（step_messages 末位恒为 assistant），此处直接取；
+        // 非电台 provider 忽略该字段（仅 station chat_body 消费）
+        if let Some(last) = messages.last() {
+            if last.role == MessageRole::Assistant {
+                step.params.message_id = Some(last.id.clone());
+            }
+        }
         Ok(lw_ai::agent::StepRequest {
             messages: step.messages,
             params: step.params,
@@ -989,6 +1041,13 @@ impl ChatService {
             // 下面 recv 循环里没有 poll 点，事件永远发不出来 → 死锁
             let run_task = tokio::spawn(lw_ai::agent::run_agent(agent_request, hooks, events_tx));
             let mut finished: Option<AgentFinishReason> = None;
+            // #29：流式落盘检查点——jobId metadata 必须先落盘（杀进程后 resume
+            // 靠它找候选）；断点残尾按周期落盘（job 已死时不丢 UI 已显示的半截）。
+            // 仅电台模式（jobId 到达后）生效，直连模式零行为变化。flush 失败只
+            // warn 不打断生成。
+            let mut resume_flush_job: Option<String> = None;
+            let mut flush_tick = tokio::time::interval(Duration::from_millis(750));
+            flush_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
             loop {
                 // 取消即时唤醒（select 双支），chunk 间隙不再等 tick；
@@ -999,6 +1058,11 @@ impl ChatService {
                 }
                 tokio::select! {
                     _ = job.as_ref().await_cancelled() => continue,
+                    _ = flush_tick.tick(), if resume_flush_job.is_some() => {
+                        if let Err(e) = session.flush().await {
+                            tracing::warn!("#29 流式检查点 flush 失败: {e}");
+                        }
+                    }
                     recv = events_rx.recv() => match recv {
                         Some(event) => match event {
                             AgentEvent::MessageUpdated(message) => {
@@ -1010,6 +1074,20 @@ impl ChatService {
                                     next
                                 });
                                 session.set_reply_message_id(Some(message.id));
+                                // #29：jobId 变化（首次 meta / 多步换 job）立即落盘，
+                                // 保证 assistant {jobId, partsFrom} 杀进程不丢
+                                let job_id = message
+                                    .metadata
+                                    .as_ref()
+                                    .and_then(|md| md.get("jobId"))
+                                    .and_then(Value::as_str)
+                                    .map(String::from);
+                                if job_id.is_some() && job_id != resume_flush_job {
+                                    resume_flush_job = job_id;
+                                    if let Err(e) = session.flush().await {
+                                        tracing::warn!("#29 jobId 落盘 flush 失败: {e}");
+                                    }
+                                }
                             }
                             AgentEvent::Retrying(attempt) => {
                                 tracing::warn!(
@@ -1441,6 +1519,12 @@ impl ChatService {
     /// `regenerateAtMessage`：重生成用户消息 → 截掉它之后的节点再回复；助手消息 → 它节点上新分支
     pub fn regenerate_at_message(self: &Arc<Self>, id: &str, message_id: &str) {
         let session = self.manager().get_or_create(id);
+        // #29：重生成前若有未 finished 的生成（正在生成或中断残尾），先取消其
+        // 电台 job（旧任务本地 job 由 set_job cancelPrevious 收；电台侧要显式
+        // cancel 才停上游）
+        if let Some(job_id) = self.pending_job_id(id) {
+            self.spawn_station_cancel(job_id);
+        }
         let _g = self.dispatch_lock.lock().unwrap();
         let previous = session.current_job();
         let job = session.allocate_job();
@@ -1572,6 +1656,11 @@ impl ChatService {
         };
         if jobs.is_empty() {
             return Ok(());
+        }
+        // #29：电台脱管 job——本地断连 ≠ 上游停，cancel 防电台继续跑上游烧
+        // token（尽力而为；必须在 finish 收口 finished_at 之前取）
+        if let Some(job_id) = self.pending_job_id(id) {
+            self.spawn_station_cancel(job_id);
         }
         session.join_cancelled(&jobs, CANCEL_GRACE).await;
         if session.is_initialized() {
@@ -2520,6 +2609,170 @@ mod tests {
         // 错误列表为空
         assert!(service.errors_snapshot().is_empty());
         assert!(!service.is_generating(id));
+    }
+
+    #[tokio::test]
+    async fn pending_job_id_finds_last_unfinished_assistant_with_job() {
+        let db = Arc::new(Db::in_memory().unwrap());
+        // 种子会话：user + 已 finished 助手（无 job）+ 未 finished 助手（带 jobId）
+        let mut conv = Conversation::new("conv-j", "a1");
+        conv.upsert_message("n1", UIMessage::user("hi"));
+        let mut done = UIMessage::builder(MessageRole::Assistant)
+            .part(UIMessagePart::text("done"))
+            .build();
+        done.finished_at = Some("2026-12-19T10:00:00".into());
+        conv.upsert_message("n2", done);
+        let mut pend = UIMessage::builder(MessageRole::Assistant)
+            .part(UIMessagePart::text("half"))
+            .build();
+        pend.metadata = Some(json!({"jobId": "lwjob_x", "partsFrom": 0}));
+        conv.upsert_message("n3", pend);
+        db.save_conversation(&conv.to_row(), &conv.to_node_rows())
+            .unwrap();
+        // 对照会话：未 finished 但无 jobId（直连模式中断残尾）→ 不取
+        // （节点 id 全局唯一，换前缀防撞）
+        let mut conv2 = Conversation::new("conv-j2", "a1");
+        conv2.upsert_message("j2-n1", UIMessage::user("hi"));
+        conv2.upsert_message(
+            "j2-n2",
+            UIMessage::builder(MessageRole::Assistant)
+                .part(UIMessagePart::text("half"))
+                .build(),
+        );
+        db.save_conversation(&conv2.to_row(), &conv2.to_node_rows())
+            .unwrap();
+
+        let service = ChatService::new(
+            db,
+            SettingsStore::from_value_for_test(test_settings()),
+            EchoProvider::new_arc(),
+        );
+        let session = service.manager().get_or_create("conv-j");
+        session.initialize().await.unwrap();
+        assert_eq!(
+            service.pending_job_id("conv-j").as_deref(),
+            Some("lwjob_x")
+        );
+        let session2 = service.manager().get_or_create("conv-j2");
+        session2.initialize().await.unwrap();
+        assert!(service.pending_job_id("conv-j2").is_none());
+        assert!(service.pending_job_id("nope").is_none());
+        // 未 attach station（直连/测试形态）→ cancel 静默 no-op 不 panic
+        service.spawn_station_cancel("lwjob_x".into());
+    }
+
+    #[tokio::test]
+    async fn mid_generation_job_metadata_persisted_before_finish() {
+        // #29 ①（大肥鱼复核阻塞项）：模拟杀进程——流式已出 meta + 半截文本、
+        // finish_generation 未跑；盘上应已有 assistant {jobId, partsFrom} +
+        // 断点残尾（jobId 变立即落盘 + 750ms 周期检查点），resume 靠它找候选
+        struct MetaHangingProvider;
+        #[async_trait]
+        impl AiProvider for MetaHangingProvider {
+            async fn stream_text(
+                &self,
+                _c: &OpenAiConfig,
+                _m: &[UIMessage],
+                _p: &GenerationParams,
+            ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError>
+            {
+                let (tx, rx) = mpsc::unbounded_channel();
+                let _ = tx.send(Ok(StreamChunk::Meta {
+                    job_id: "lwjob_p".into(),
+                }));
+                let _ = tx.send(Ok(StreamChunk::TextStart {
+                    id: "t1".into(),
+                    metadata: None,
+                }));
+                let _ = tx.send(Ok(StreamChunk::TextDelta {
+                    id: "t1".into(),
+                    text: "half".into(),
+                    metadata: None,
+                }));
+                let _ = tx.send(Ok(StreamChunk::TextEnd { id: "t1".into() }));
+                // 挂住：模拟「进程将死」——无 Finish、流不关
+                tokio::spawn(async move {
+                    let _tx = tx;
+                    std::future::pending::<()>().await;
+                });
+                Ok(rx)
+            }
+            async fn generate_text(
+                &self,
+                _c: &OpenAiConfig,
+                _m: &[UIMessage],
+                _p: &GenerationParams,
+            ) -> Result<TextGenerationResult, ProviderError> {
+                Err(ProviderError::http("not used"))
+            }
+        }
+        let db = Arc::new(Db::in_memory().unwrap());
+        let mut settings = test_settings();
+        settings["assistants"][0]["streamOutput"] = json!(true);
+        let service = ChatService::new(
+            db.clone(),
+            SettingsStore::from_value_for_test(settings),
+            Arc::new(MetaHangingProvider),
+        );
+        let id = "conv-persist";
+        service.send_message(id, vec![UIMessagePart::text("hello")], true);
+
+        // 轮询库（至多 5s）：jobId flush 应立即落盘，残尾靠周期检查点写入
+        let mut found = None;
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let Ok(nodes) = db.load_nodes(id) else {
+                continue;
+            };
+            for node in &nodes {
+                let Ok(msgs) = serde_json::from_str::<Vec<UIMessage>>(&node.messages) else {
+                    continue;
+                };
+                for m in msgs {
+                    let has_job = m.role == MessageRole::Assistant
+                        && m.metadata
+                            .as_ref()
+                            .and_then(|md| md.get("jobId"))
+                            .and_then(Value::as_str)
+                            == Some("lwjob_p");
+                    if has_job {
+                        found = Some(m);
+                        break;
+                    }
+                }
+            }
+            if found
+                .as_ref()
+                .is_some_and(|m| {
+                    m.parts
+                        .iter()
+                        .any(|p| matches!(p, UIMessagePart::Text { text, .. } if text.contains("half")))
+                })
+            {
+                break;
+            }
+        }
+        let msg =
+            found.expect("盘上应有带 jobId 的 assistant（jobId 变化立即 flush，大肥鱼复核①）");
+        assert!(msg.finished_at.is_none(), "杀进程模拟：不应 finished");
+        assert_eq!(
+            msg.metadata
+                .as_ref()
+                .unwrap()
+                .get("partsFrom")
+                .and_then(Value::as_u64),
+            Some(0)
+        );
+        assert!(
+            msg.parts.iter().any(
+                |p| matches!(p, UIMessagePart::Text { text, .. } if text.contains("half"))
+            ),
+            "断点残尾应落盘（周期检查点）: {:?}",
+            msg.parts
+        );
+
+        // 收口：取消 job 结束挂起任务（无 station → cancel no-op）
+        service.stop_generation(id).await.unwrap();
     }
 
     #[tokio::test]

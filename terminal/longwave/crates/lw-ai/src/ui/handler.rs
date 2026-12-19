@@ -40,6 +40,10 @@ impl StreamChunkHandler {
     /// panic: `messages` 为空（Kotlin require）
     pub fn handle(&mut self, messages: &mut Vec<UIMessage>, chunk: StreamChunk) {
         assert!(!messages.is_empty(), "messages must not be empty");
+        // #29 meta 首帧不建消息壳：job id 不属于消息内容，直接忽略
+        if matches!(chunk, StreamChunk::Meta { .. }) {
+            return;
+        }
         if messages.last().map(|m| m.role) != Some(MessageRole::Assistant) {
             messages.push(
                 UIMessage::builder(MessageRole::Assistant)
@@ -54,6 +58,9 @@ impl StreamChunkHandler {
 
     fn append(&mut self, message: &mut UIMessage, chunk: StreamChunk) {
         match chunk {
+            // #29 电台脱管 job id 首帧：不进消息 parts（job_id 由调用方落消息
+            // metadata），折叠路径直接忽略。
+            StreamChunk::Meta { .. } => {}
             StreamChunk::TextStart { id, metadata } => {
                 if self.text_part_indexes.contains_key(&id) {
                     return;

@@ -10,6 +10,13 @@ use crate::ui::usage::TokenUsage;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StreamChunk {
+    /// 电台脱管流首帧回带 chat job id（#29 契约：不带 seq，chunk seq 从 1 起与 log 对齐）。
+    /// 终端捕获后落消息 metadata，供后续 resume / cancel。旧终端 decode_envelope
+    /// 对未知 type 按契约 Skip，向前兼容。
+    #[serde(rename_all = "camelCase")]
+    Meta {
+        job_id: String,
+    },
     #[serde(rename_all = "camelCase")]
     TextStart {
         id: String,

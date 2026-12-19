@@ -221,6 +221,11 @@ pub struct GenerationParams {
     pub custom_headers: Vec<CustomHeader>,
     pub custom_body: Vec<CustomBody>,
     pub session_id: Option<String>,
+    /// #29：消息所属会话 id（station ChatRequest 可选字段，脱管 job 头行落库用；
+    /// 非电台 provider 忽略）
+    pub conversation_id: Option<String>,
+    /// #29：助手消息 id 占位（同上，终端先落库占位消息再发送时带上）
+    pub message_id: Option<String>,
 }
 
 impl GenerationParams {
@@ -237,6 +242,8 @@ impl GenerationParams {
             custom_headers: Vec::new(),
             custom_body: Vec::new(),
             session_id: Some(uuid::Uuid::new_v4().to_string()),
+            conversation_id: None,
+            message_id: None,
         }
     }
 }

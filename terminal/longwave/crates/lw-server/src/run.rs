@@ -163,14 +163,35 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
     if let Some(cfg) = &station_cfg {
         crate::station_sync::StationSync::new(state.settings.clone(), cfg).spawn_detached();
     }
-    let provider: Arc<dyn lw_ai::agent::AiProvider> = match station_cfg {
-        Some(cfg) => {
+    // #29 S2：具体实例留一份给 resume（AiProvider 对象只有 stream_text/
+    // generate_text；resume/cancel 是 StationProxyProvider 的具体方法）
+    let station_provider: Option<Arc<lw_ai::provider::station::StationProxyProvider>> =
+        station_cfg.as_ref().map(|cfg| {
             tracing::info!("station mode: AI 流量代理到 {}", cfg.base_url);
-            Arc::new(lw_ai::provider::station::StationProxyProvider::new(cfg))
-        }
+            Arc::new(lw_ai::provider::station::StationProxyProvider::new(cfg.clone()))
+        });
+    let provider: Arc<dyn lw_ai::agent::AiProvider> = match &station_provider {
+        Some(p) => p.clone(),
         None => Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
     };
+    let db_for_resume = db.clone();
     let chat = lw_core::ChatService::new(Arc::new(db), store, provider);
+    // #29 S2：cancel 接线——attach 电台实例（cancel 是 StationProxyProvider
+    // 具体方法，AiProvider trait 对象表达不了）
+    if let Some(sp) = &station_provider {
+        chat.attach_station(sp.clone());
+    }
+    // #29 S2：启动扫描——补全中断回复（detached 不阻塞启动；仅电台模式有
+    // resume 端点。并发边界与终态语义见 lw_core::resume 模块文档）
+    if let Some(sp) = station_provider {
+        let db2 = db_for_resume.clone();
+        tokio::spawn(async move {
+            let n = lw_core::resume::resume_interrupted(db2, sp).await;
+            if n > 0 {
+                tracing::info!("#29 resume: 补全 {n} 条中断回复");
+            }
+        });
+    }
     // MCP（M5-5）：连接池随 settings 变更对齐；配置驱动，启动先 reconcile 一次
     let mcp = lw_core::mcp::McpManager::new(state.settings.clone());
     chat.attach_mcp(Arc::clone(&mcp));
