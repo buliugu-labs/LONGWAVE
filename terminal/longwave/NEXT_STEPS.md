@@ -1062,6 +1062,16 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   开放问题四则 + 工作量 1-2 天起，明天议归属）。推送策略：5d5bdc5（S3①②
   代码）+ 文档 commit 均留本地，明日大肥鱼复核后一并推（git 祖先链文档
   无法单独先推）。
+- **深夜场（12-19，付费额度少扰大肥鱼）**：① 文档完善 = 设计文档加落地状态表
+  （切片×证据×待复核清单）+ S3③ 扩为可议设计案（三路线 A/B/C 权衡 + C 案
+  「补缺不覆盖」+ 开放问题初答 + 归属建议）= `88b89e8`。② S3② session 回写
+  路径单测 = session_path_writes_back_via_session（resume_interrupted 拆
+  wrapper + resume_interrupted_with(&dyn ResumeTransport) 注入 mock）——
+  resume 7 例 + 三包 28 result 行全绿 = `6c06d51`。③ 徽标视觉验证阻塞：13P
+  锁屏（PIN/图案，不猜）——API + 单测已实证，视觉 = Buliugu 解锁开 e2e 会话
+  6e4af9de 看（3 条中断消息应挂「已中断」+ 原因）。④ 15U 回归阻塞：无线调试
+  半死（MIUI 冻结 Dozing + adb ping 挂起）且 kill-server 重启后 mDNS 不回——
+  等 Buliugu USB/重开无线调试；回归范围待确认或 Buliugu 手动跑回报。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。
