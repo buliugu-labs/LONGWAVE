@@ -208,6 +208,15 @@ pub async fn resume_interrupted(
     chat: ChatServiceRef,
     station: Arc<StationProxyProvider>,
 ) -> usize {
+    resume_interrupted_with(chat, &*station).await
+}
+
+/// 可测核心（S3②）：transport 抽象——生产 = StationProxyProvider，单测 = mock
+/// （session 回写路径不依赖活电台）。
+pub async fn resume_interrupted_with(
+    chat: ChatServiceRef,
+    station: &dyn ResumeTransport,
+) -> usize {
     let db = chat.db().clone();
     let ids: Vec<String> = match db.with_conn(|c| {
         let mut stmt = c.prepare("SELECT id FROM conversation")?;
@@ -240,7 +249,7 @@ pub async fn resume_interrupted(
         let mut changed = false;
         let mut unreachable = false;
         for cand in &cands {
-            let (msg, outcome) = resume_one(&*station, cand).await;
+            let (msg, outcome) = resume_one(station, cand).await;
             match &outcome {
                 ResumeOutcome::Finished => {
                     done += 1;
@@ -311,6 +320,7 @@ pub async fn resume_interrupted(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Db;
     use lw_ai::ui::part::UIMessagePart;
 
     fn interrupted_msg(job_id: &str, parts_from: u64, extra_text: Option<&str>) -> UIMessage {
@@ -557,5 +567,87 @@ mod tests {
             .parts
             .iter()
             .any(|p| matches!(p, UIMessagePart::Text { text, .. } if text == "replayed tail")));
+    }
+
+    /// S3② session 路径：会话已加载（session 存在且初始化）→ 回写走
+    /// session.update + flush（非直写 db），补全后 session 态与 db 一致。
+    #[tokio::test]
+    async fn session_path_writes_back_via_session() {
+        use crate::{ChatService, SettingsStore};
+        use lw_ai::provider::types::{GenerationParams, OpenAiConfig, TextGenerationResult};
+        use tokio::sync::mpsc;
+
+        struct StubProvider;
+        #[async_trait]
+        impl lw_ai::agent::AiProvider for StubProvider {
+            async fn stream_text(
+                &self,
+                _c: &OpenAiConfig,
+                _m: &[UIMessage],
+                _p: &GenerationParams,
+            ) -> Result<mpsc::UnboundedReceiver<Result<StreamChunk, ProviderError>>, ProviderError>
+            {
+                Err(ProviderError::http("stub"))
+            }
+            async fn generate_text(
+                &self,
+                _c: &OpenAiConfig,
+                _m: &[UIMessage],
+                _p: &GenerationParams,
+            ) -> Result<TextGenerationResult, ProviderError> {
+                Err(ProviderError::http("stub"))
+            }
+        }
+
+        let transport = MockTransport {
+            open_err: None,
+            script: std::sync::Mutex::new(Some(text_chunks("t1", "resumed full"))),
+        };
+
+        let db = Arc::new(Db::in_memory().unwrap());
+        let mut conv = Conversation::new("conv-sess", "assistant-1");
+        conv.upsert_message("n-user", UIMessage::user("hi"));
+        let mut half = UIMessage::builder(MessageRole::Assistant)
+            .id("msg-sess")
+            .build();
+        half.metadata = Some(json!({"jobId": "lwjob_sess", "partsFrom": 0}));
+        conv.upsert_message("n-reply", half);
+        db.save_conversation(&conv.to_row(), &conv.to_node_rows())
+            .unwrap();
+
+        let settings_path =
+            std::env::temp_dir().join(format!("lw-resume-test-{}.json", uuid::Uuid::new_v4()));
+        let store = SettingsStore::open(&settings_path, json!({})).await.unwrap();
+        let chat = ChatService::new(db.clone(), store, Arc::new(StubProvider));
+        let session = chat.manager().get_or_create("conv-sess");
+        session.initialize().await.unwrap();
+
+        let done = resume_interrupted_with(chat.clone(), &transport).await;
+        let _ = std::fs::remove_file(&settings_path);
+        assert_eq!(done, 1, "应补全 1 条");
+
+        // session 态：已补全
+        let state = session.state();
+        let m = state
+            .message_nodes
+            .iter()
+            .find_map(|n| n.messages.iter().find(|m| m.id == "msg-sess"))
+            .expect("msg-sess 应在");
+        assert!(m.finished_at.is_some(), "session 态应已补全");
+        assert!(m
+            .parts
+            .iter()
+            .any(|p| matches!(p, UIMessagePart::Text { text, .. } if text == "resumed full")));
+
+        // db 已 flush：重读验证
+        let row = db.get_conversation("conv-sess").unwrap().unwrap();
+        let nodes = db.load_nodes("conv-sess").unwrap();
+        let conv2 = Conversation::from_db(row, nodes).unwrap();
+        let m2 = conv2
+            .message_nodes
+            .iter()
+            .find_map(|n| n.messages.iter().find(|m| m.id == "msg-sess"))
+            .expect("msg-sess 应在");
+        assert!(m2.finished_at.is_some(), "db 应已 flush");
     }
 }
