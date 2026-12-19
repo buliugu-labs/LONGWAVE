@@ -1091,6 +1091,21 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   （root css 双媒体查询含 mob:min-h-11/size-10/min-w-44；defaultOpen:!isMobile
   与类名在 bundle）；13P 已装新包；视觉截图待 Buliugu 解锁补验（锁屏 PIN 不猜）。
   工单 = 移动 #33/#34（xlsx 行 42/43，已解决/1.9.14 预计，审计@44）。
+- **HyperFrames 宣传片《反云宣言：自己织一朵云》（12-19 夜，Operator 部署的工具，
+  E:\HyperFrames；Operator 额度尽不扰她）**：Buliugu 拍板 storyline（反云宣言：
+  前 18s CRT ASMR 纯视觉 + 后段无配音纯字幕）/ 3840×2160@90fps / chroma 444 /
+  渲染明天 / 21:9 暂缓 / logo 纯白（渐变只留发丝线/涟漪环/下划线）。项目
+  E:\HyperFrames\projects\longwave-promo：root + 8 场景（s1 CRT 开机/s2 真日志打字/
+  s3 白 logo 波纹/s4 张力卡×3/s5 转折/s6 功能卡×4+真证据/s7 claim/s8 end card
+  白 logo+CTA 占位）+ 本地合成音频床（numpy：CRT 嗡鸣+键声 ASMR+28s 起 A 小调 pad）
+  + 真品牌资产（logo.svg 自 web-ui logo.tsx；渐变真值 #cc00c0→#fe6400→#00cc94 自
+  sidebar/about）。check 全过（0 errors；修过：s2 光标 occlusion→data-layout-ignore、
+  s4/s6 卡片 tween 漏累计起点致黑屏、场景 id、audio data-start、s1 首帧发丝线）。
+  快照逐帧核过。preview 常驻 PID 30744，Studio
+  http://localhost:3002/#project/longwave-promo。**明天渲染**：
+  `render --resolution landscape-4k --fps 90 --chroma-subsampling 444 --gpu`
+  （~6120 帧预计 30-60min）。教训：PS 内联 python -c 引号三炸→一律脚本文件；
+  接触表标签不可信→以 frame-N-at-Xs.png 绝对时刻为准。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。
