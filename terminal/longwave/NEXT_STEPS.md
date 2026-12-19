@@ -991,6 +991,49 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   pending_job_id 限定 current_messages；UI 边界确认：S2 验收 = 后端 metadata
   明示，web-ui/android「已中断+原因」渲染 = S3。修正后三包全绿（lw-core
   新增 mid_generation 落盘 + transport 可重试两测）。
+- **#29 e2e 进展（12-19 晚）**：大肥鱼复核 eafa667 通过 → 已推 origin/main；
+  烟测 d3a7f5e（station_resume_smoke.rs，opt-in）→ 已推。**loopback 烟测 PASS**
+  （lwjob_bc27f1ed…：断连脱管跑完 → resume done=1，43.5s 对齐 mock + Finish，
+  finished_at/全文/无 resumeFailed）；**cancel 链路 PASS**（curl 直验：200
+  {"status":"cancelled"} + end=cancelled + mock DISCONNECT BrokenPipeError）。
+  大肥鱼 e2e 实例常驻：入口 http://192.168.1.16:19380（Windows Python 中继
+  0.0.0.0:19380 → WSL 127.0.0.1:19382，免提权）/ 本机 127.0.0.1:19380；用户
+  e2e / token lw_e2e_0123… / prov_0123456789abcdef / mock-e2e；mock 关键词控速
+  （slow=45s/hang=60s/fast=0.9s/abortmid=4 chunk 后硬断）；目录
+  lw-wsl-scratch\station-s1-e2e\。**13P adb 掉线**（无线调试半死，kill-server
+  后 mDNS 发现不了）等 Buliugu 修；恢复后跑真机场景 1（杀 app→重启补全）/
+  2（停止按钮→cancel）/ 3（aborted，大肥鱼 kill 电台）/ 4（404，大肥鱼删 job
+  log）。13P settings 已切 e2e 实例 + Mock E2E 模型（cbf88ac6…），**e2e 完还原
+  NAS 配置**（备份 lw-13p-settings-e2e-backup.json）。教训：无线 adb 上
+  `exec-out run-as sh -c 'cat > file'` 写入会挂死并截断文件——settings 写入
+  改用 push + run-as cp。
+- **#29 e2e 全谱闭环（12-19 晚，四场景真机全过）**：大肥鱼 WSL 实例（入口
+  192.168.1.16:19380 = Windows Python 中继 0.0.0.0:19380 → WSL 127.0.0.1:19382，
+  免提权；mock 关键词控速 slow=45s/hang=60s）。**场景 1**（杀 app→重启补全）：
+  job end=finished，assistant fin=True 全文 T1..T90 在库 ✓。**场景 2**（停止→
+  cancel）：stop 200 → mock 立刻 DISCONNECT（cancel 止安静上游实锤）→ job end=
+  cancelled → 重启后 db 实核 resumeFailed="cancelled: generation cancelled by
+  client" + finishedAt=null ✓。**场景 4**（404）：杀 app → 大肥鱼删 job log
+  （fd 处理干净未重建）→ 重启后 resumeFailed="job_not_found: no such job" ✓。
+  **场景 3'**（aborted）：hang 流中杀 app（消重试）→ 大肥鱼 kill 电台+重启
+  （sweep 补 end=job_aborted）→ 重启 app 后 resumeFailed="job_aborted: station
+  restarted before job finished" ✓。四终态（finished 清标补全 / cancelled /
+  job_aborted / job_not_found 保「已中断」+原因）全谱验实。
+- **附带发现（良性）**：app 活着时电台重启 → agent with_retry 自动重试 → 新 job
+  跑完把回复救回（场景 3 第一轮搅局者 lwjob_1b2135c5 即此）——与 resume 互补：
+  app 死（关终端/杀进程）→ resume 补全；app 活网络断 → 自动重试。测 abort 需
+  生成中先杀 app。
+- **db 验证方法教训**：WAL 模式 db 拷贝必须 base+wal+shm 三件套 + size 对照 +
+  独立 scan 目录扫描（直接 sqlite 打开拷贝会因不一致触发 checkpoint 把拷贝毁成
+  0 字节）；API DTO 不暴露 metadata（验证标记只能走 db）。脚本：
+  lw-wsl-scratch\e2e-db-verify2.py（拷贝+扫描一体）。
+- **13P settings 还原待办（阻塞：NAS token）**：temp 目录被清理把 e2e 前的
+  settings 备份冲掉（lw-13p-settings-e2e-backup.json 丢失），NAS token
+  （longwave.buliugu.cloud:19443）找回途径：① 15U 读 settings（debug 包装上
+  即可 run-as——release 本就 debug key 签名，覆盖装不丢数据，需 Buliugu 接
+  15U）② Buliugu 从电台管理台取/重签。还原项：stationConfig（baseUrl/token/
+  enabled）+ assistant chatModelId（aef20841 Strata）+ 镜像 provider 集（重启
+  后自动重同步）。当前 13P 仍指 e2e 实例 + Mock E2E 模型。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。
