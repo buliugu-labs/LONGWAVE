@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.animation.ValueAnimator
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -17,6 +18,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -32,6 +34,50 @@ class MainActivity : Activity() {
 
     /** 返回桥问答代际：连按返回时旧问答作废，防双导航 */
     private var backToken = 0
+
+    /** #31：AOSP parseResult 语义自提（MIUI 魔改版对 clipData 返 null）：clipData → data → extras */
+    private fun extractUrisFromIntent(data: Intent): Array<Uri>? {
+        val clip = data.clipData
+        if (clip != null && clip.itemCount > 0) {
+            val out = mutableListOf<Uri>()
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i).uri?.let { out.add(it) }
+            }
+            if (out.isNotEmpty()) return out.toTypedArray()
+        }
+        data.data?.let { return arrayOf(it) }
+        return extractUrisFromExtras(data)
+    }
+
+    /** #31：MIUI photopicker 结果兜底提取——扫 extras 里的 Uri / Uri[] / List<Uri> / content 字符串 */
+    private fun extractUrisFromExtras(data: Intent): Array<Uri>? {
+        val extras = data.extras ?: return null
+        val out = mutableListOf<Uri>()
+        for (k in extras.keySet()) {
+            when (val v = extras.get(k)) {
+                is Uri -> out.add(v)
+                is Array<*> -> v.forEach { if (it is Uri) out.add(it) }
+                is List<*> -> v.forEach { e ->
+                    when (e) {
+                        is Uri -> out.add(e)
+                        is String -> {
+                            val u = Uri.parse(e)
+                            if (u.scheme == "content") out.add(u)
+                        }
+                    }
+                }
+                is String -> {
+                    val u = Uri.parse(v)
+                    if (u.scheme == "content") out.add(u)
+                }
+            }
+        }
+        return if (out.isEmpty()) null else out.toTypedArray()
+    }
+
+    /** #31：web-ui <input type=file> 的选择器回调；null = 无选择器在飞 */
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserRequestCode = 0x5101
 
     /** web 推过来的应用主题（明暗 + 底色）；null = 尚未收到，沿用系统深浅色 */
     private var webDark: Boolean? = null
@@ -162,6 +208,32 @@ class MainActivity : Activity() {
                 Log.d(WEB_TAG, "${msg.message()} (-- ${msg.sourceId()}:${msg.lineNumber()})")
                 return true
             }
+
+            // #31：此前未实现 onShowFileChooser，web-ui <input type=file> 无接收方，
+            // 相册/文件选择器完全拉不起（移动端发图全坏，Buliugu 2026-12-19 报）。
+            // createIntent() 尊重 input 的 accept 类型；多选补 EXTRA_ALLOW_MULTIPLE；
+            // 结果在 onActivityResult 里由 parseResult 解析（取消/失败 = null）。
+            override fun onShowFileChooser(
+                webView: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams,
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = callback
+                return try {
+                    val intent = params.createIntent()
+                    if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    startActivityForResult(intent, fileChooserRequestCode)
+                    true
+                } catch (e: Exception) {
+                    Log.w(TAG, "onShowFileChooser failed", e)
+                    fileChooserCallback = null
+                    callback.onReceiveValue(null)
+                    false
+                }
+            }
         }
         // 站内导航留在 WebView 内（SPA 路由 + 回环 API）；外链（关于页的
         // GitHub/官网、消息里的引用链接等）交给系统浏览器——否则一点外链
@@ -286,6 +358,26 @@ class MainActivity : Activity() {
         web.loadUrl("http://127.0.0.1:$port/")
     }
 
+    /** #31：文件选择器结果回传（与 onShowFileChooser 配套；parseResult 统一处理取消/失败） */
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == fileChooserRequestCode) {
+            val callback = fileChooserCallback
+            fileChooserCallback = null
+            // MIUI 魔改 Frameworks 的 FileChooserParams.parseResult 会对标准 clipData
+            // 载体返回 null（AOSP 原版见 clipData 必返数组；MIUI 自坏自家 picker 的
+            // 标准返回，工单 #31 断点）。不信它，按 AOSP 语义自提：clipData → data → extras。
+            val uris = if (data != null && resultCode == Activity.RESULT_OK) {
+                extractUrisFromIntent(data)
+            } else {
+                null
+            }
+            callback?.onReceiveValue(uris)
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     // 深浅色切换时 uiMode 在 configChanges 里、Activity 不重建：原生侧背景
     // （WebView 画布 + 窗口底色，edge-to-edge 下状态栏/手势条区域露的就是它）
     // 手动跟着换，免得深色模式下顶一条浅色边。web 内容不会自己跟——部分内核的
@@ -393,6 +485,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         web.destroy()
         super.onDestroy()
     }
