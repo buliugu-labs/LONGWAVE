@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CircleAlert,
   Clock3,
   Copy,
   Ellipsis,
@@ -639,6 +640,30 @@ const ChatMessageContextCheckpoint = React.memo(
   },
 );
 
+// #29：「已中断」标——无 finishedAt 且非流式中的助手消息 = 中断残尾
+// （finishedAt=null 落盘；resumeFailed 带 resume 终态原因；resume 补全成功的
+// 消息有 finishedAt，不在此显示）。生成中的消息 loading=true，不显示。
+const ChatMessageInterruptedRow = React.memo(
+  ({ message, loading }: { message: MessageDto; loading: boolean }) => {
+    const { t } = useTranslation("message");
+    if (message.role !== "ASSISTANT" || message.finishedAt || loading) {
+      return null;
+    }
+    const reason = message.metadata?.resumeFailed;
+    return (
+      <div
+        className="flex w-full items-center gap-1.5 text-xs text-amber-600 dark:text-amber-500/80"
+        data-message-interrupted
+        title={reason}
+      >
+        <CircleAlert className="size-3.5 shrink-0" />
+        <span className="shrink-0 font-medium">{t("chat_message.interrupted")}</span>
+        {reason && <span className="truncate text-muted-foreground/70">{reason}</span>}
+      </div>
+    );
+  },
+);
+
 export const ChatMessage = React.memo(
   ({
     node,
@@ -707,6 +732,8 @@ export const ChatMessage = React.memo(
               />
             </div>
           </div>
+
+          <ChatMessageInterruptedRow message={message} loading={loading} />
         </div>
 
         {showActions && (

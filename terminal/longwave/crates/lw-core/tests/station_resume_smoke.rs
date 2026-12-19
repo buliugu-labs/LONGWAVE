@@ -20,6 +20,7 @@ use lw_ai::ui::{MessageRole, UIMessage, UIMessagePart};
 use lw_core::conversation::Conversation;
 use lw_core::db::Db;
 use lw_core::resume::resume_interrupted;
+use lw_core::{ChatService, SettingsStore};
 use serde_json::json;
 
 #[tokio::test]
@@ -35,7 +36,7 @@ async fn slow_generation_survives_disconnect_and_resumes() {
     }));
 
     // 1. 种子会话：user 消息含 slow（mock 按关键词控速 45s）
-    let db = Db::in_memory().unwrap();
+    let db = Arc::new(Db::in_memory().unwrap());
     let mut conv = Conversation::new("conv-e2e-smoke", "assistant-1");
     conv.upsert_message("node-1", UIMessage::user("slow smoke test please"));
     db.save_conversation(&conv.to_row(), &conv.to_node_rows())
@@ -97,9 +98,16 @@ async fn slow_generation_survives_disconnect_and_resumes() {
         .unwrap();
 
     // 4. resume_interrupted（启动扫描角色）：job 还在跑 → 重放 + tail 实时续流
-    //    到 Finish（~45s）
+    //    到 Finish（~45s）。S3② 签名吃 ChatServiceRef（session-aware 回写；
+    //    烟测不开 session → 走直写 db 路径，行为同旧版）
+    let settings_path =
+        std::env::temp_dir().join(format!("lw-smoke-settings-{}.json", uuid::Uuid::new_v4()));
+    let store = SettingsStore::open(&settings_path, json!({})).await.unwrap();
+    let provider_dyn: Arc<dyn AiProvider> = station.clone();
+    let chat = ChatService::new(db.clone(), store, provider_dyn);
     let t0 = std::time::Instant::now();
-    let done = resume_interrupted(db.clone(), station.clone()).await;
+    let done = resume_interrupted(chat, station.clone()).await;
+    let _ = std::fs::remove_file(&settings_path);
     eprintln!("resume_interrupted: done={done}，耗时 {:.1}s", t0.elapsed().as_secs_f64());
     assert_eq!(done, 1, "应补全 1 条");
 

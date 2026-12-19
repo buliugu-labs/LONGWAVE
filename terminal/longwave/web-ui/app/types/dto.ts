@@ -1,7 +1,7 @@
 import type { TokenUsage } from "./core";
 import type { UIMessageAnnotation } from "./annotations";
 import type { ConversationConfig } from "./conversation";
-import type { ModelSnapshot } from "./message";
+import type { MessageMetadata, ModelSnapshot } from "./message";
 import type { UIMessagePart } from "./parts";
 
 export interface ConversationListDto {
@@ -83,6 +83,8 @@ export interface MessageDto {
   translation?: string | null;
   /** 压缩检查点：此消息是它之前全部历史的摘要，之前的消息不再发送给模型 */
   isContextCheckpoint?: boolean;
+  /** #29：脱管 job 元数据（仅 station 模式；旧消息无此字段） */
+  metadata?: MessageMetadata | null;
 }
 
 export interface MessageNodeDto {

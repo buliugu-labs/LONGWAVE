@@ -1034,6 +1034,27 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   15U）② Buliugu 从电台管理台取/重签。还原项：stationConfig（baseUrl/token/
   enabled）+ assistant chatModelId（aef20841 Strata）+ 镜像 provider 集（重启
   后自动重同步）。当前 13P 仍指 e2e 实例 + Mock E2E 模型。
+- **13P 还原完成（12-19 晚，Buliugu 重签 token）**：Buliugu 指正「重签只作废
+  13P 的 token」（per-device token，我担心波及全设备是想当然了）→ 新 token
+  lw_5650106f… 写入 + baseUrl 回 NAS + chatModelId 回 Strata（aef20841）→
+  重启后 THEANSER 镜像自动回来（新 token 被认可 + 镜像同步正常实证），Mock
+  E2E 消失。持久备份 lw-wsl-scratch\lw-13p-settings-restored-20261219.json
+  （含新 token，不进 git）。e2e 测试消息留在会话 6e4af9de（测试会话，未清）。
+- **#29 S3①② 完成（12-19 深夜，Buliugu 指示今晚做完 S3+S4）**：
+  ① 「已中断+原因」标——lw-server MessageDto.metadata（skip_serializing_if
+  None：旧消息 wire 字节不变，conversation_wire_contract 三测原样过；新字段只
+  随 job 消息附加 additive）+ web-ui MessageMetadata 类型 + UIMessage/MessageDto
+  对齐 + ChatMessageInterruptedRow（ASSISTANT + 无 finishedAt + 非流式中 →
+  CircleAlert 琥珀「已中断」+ resumeFailed 原因；生成中 loading 不显示；i18n
+  zh/en）。13P API 实核：5 条 job 消息 metadata 在（3 条 resumeFailed = 徽标
+  目标：cancelled/job_not_found/job_aborted），2 条旧消息字段省略。
+  ② 并发收口——resume_interrupted 改吃 ChatServiceRef：会话已加载（用户开着）
+  → session.update + flush（与用户动作串行化 + 实时广播 UI + bump updated_at）；
+  未加载 → 直写 db（无 session 即无竞态）。run.rs 传 chat；烟测签名同步
+  （不开 session → 直写路径行为同旧版）。lw-core/lw-server 全绿。
+  S3③（对话对象写入 dav）范围评估 + S4（ONLY 模式文档/发布描述/TTL 评估）
+  进行中。分工（群里已对齐）：千问 S3①②+S4，大肥鱼明日复核 + S4 电台侧
+  （TTL 若电台侧）；S3③ 明天议归属。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。

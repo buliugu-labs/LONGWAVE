@@ -15,9 +15,9 @@
 //! 折叠语义：保留 parts[..partsFrom]（前序工具 step 的 parts），新 handler 从零
 //! 折叠重放 chunk（Meta 被 handler 忽略；part id 映射每 step 独立，跨 job 无碰撞）。
 //!
-//! 并发边界（S2 已知、S3 收口）：启动 detached 任务直写 db（save_conversation
-//! 全量覆盖）；若用户抢先打开该会话，ChatService 内存副本的后续 flush 可能覆盖
-//! resume 结果——resume 快（本地电台）、窗口极小；被覆盖则下次启动重扫重补。
+//! 并发边界（S3② 收口）：会话已加载（用户正开着）→ 回写走 session.update +
+//! flush（与用户动作串行化 + 变更实时广播 UI）；未加载 → 直写 db（无 session
+//! 即无竞态）。
 
 use std::sync::Arc;
 
@@ -30,8 +30,8 @@ use lw_ai::ui::{MessageRole, UIMessage};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::chat::ChatServiceRef;
 use crate::conversation::Conversation;
-use crate::db::Db;
 
 /// resume 传输抽象：生产 = `StationProxyProvider`，测试 = mock
 #[async_trait]
@@ -199,7 +199,16 @@ pub async fn resume_one(
 
 /// 扫描全部会话 → 逐条补全中断回复。返回补全条数（Finished）。
 /// 电台不可达即整轮早停（剩余 resume 同因必败）。
-pub async fn resume_interrupted(db: Db, station: Arc<StationProxyProvider>) -> usize {
+///
+/// 回写分流（S3② 并发收口）：会话已加载（用户正开着该会话）→ 走
+/// session.update + flush——与用户动作串行化，消除「resume 直写 db 被
+/// session flush 覆盖」竞态，且变更实时广播 UI；未加载 → 直写 db（无
+/// session 即无竞态）。
+pub async fn resume_interrupted(
+    chat: ChatServiceRef,
+    station: Arc<StationProxyProvider>,
+) -> usize {
+    let db = chat.db().clone();
     let ids: Vec<String> = match db.with_conn(|c| {
         let mut stmt = c.prepare("SELECT id FROM conversation")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
@@ -251,13 +260,34 @@ pub async fn resume_interrupted(db: Db, station: Arc<StationProxyProvider>) -> u
                 }
             }
             // 有实质变化才回写（Finished：finished_at/内容；Failed：resumeFailed
-            // 标记）；Unreachable 不落库不标记（下次启动整轮重试，大肥鱼复核②）
+            // 标记）；Unreachable 不落库不标记（下次启动整轮重试，大肥鱼复核②）。
+            // S3② 分流：会话已加载（用户正开着）→ session.update + flush（与用户
+            // 动作串行化 + 实时广播 UI）；未加载 → 直写 db（无 session 即无竞态）
             let differs = msg.metadata != cand.message.metadata
                 || msg.finished_at != cand.message.finished_at
                 || msg.parts != cand.message.parts;
             if differs && !matches!(outcome, ResumeOutcome::Unreachable) {
-                conv.upsert_message(&cand.node_id, msg);
-                changed = true;
+                let session = chat.manager().get(&cid).filter(|s| s.is_initialized());
+                if let Some(session) = session {
+                    let node_id = cand.node_id.clone();
+                    let m = msg.clone();
+                    session.update(move |c| {
+                        let mut next = c.clone();
+                        next.upsert_message(&node_id, m);
+                        // 补全 = finishGeneration 等价物：bump updated_at（同 db 路径口径）
+                        next.updated_at = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(next.updated_at);
+                        next
+                    });
+                    if let Err(e) = session.flush().await {
+                        tracing::warn!("#29 resume: {cid} session flush 失败: {e}");
+                    }
+                } else {
+                    conv.upsert_message(&cand.node_id, msg);
+                    changed = true;
+                }
             }
         }
         if changed {

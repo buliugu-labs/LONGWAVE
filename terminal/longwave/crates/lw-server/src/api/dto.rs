@@ -138,6 +138,11 @@ pub struct MessageDto {
     pub step_count: Option<i32>,
     pub translation: Option<String>,
     pub is_context_checkpoint: bool,
+    /// #29：脱管 job 元数据（jobId/partsFrom/resumeFailed）——web-ui「已中断+原因」标用。
+    /// skip：None 不序列化——旧消息 wire 字节不变（conversation_wire_contract 钉死），
+    /// 新字段只随 job 消息附加（additive，旧客户端忽略未知字段）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Value>,
 }
 
 #[derive(Clone, Serialize, PartialEq)]
@@ -253,6 +258,7 @@ impl MessageDto {
             step_count: msg.step_count,
             translation: msg.translation.clone(),
             is_context_checkpoint: msg.is_context_checkpoint,
+            metadata: msg.metadata.clone(),
         }
     }
 }

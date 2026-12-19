@@ -174,7 +174,6 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
         Some(p) => p.clone(),
         None => Arc::new(lw_ai::provider::openai::OpenAiChatClient::new()),
     };
-    let db_for_resume = db.clone();
     let chat = lw_core::ChatService::new(Arc::new(db), store, provider);
     // #29 S2：cancel 接线——attach 电台实例（cancel 是 StationProxyProvider
     // 具体方法，AiProvider trait 对象表达不了）
@@ -182,11 +181,12 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
         chat.attach_station(sp.clone());
     }
     // #29 S2：启动扫描——补全中断回复（detached 不阻塞启动；仅电台模式有
-    // resume 端点。并发边界与终态语义见 lw_core::resume 模块文档）
+    // resume 端点。S3② session-aware 回写：会话开着走 session 串行化，
+    // 见 lw_core::resume 模块文档）
     if let Some(sp) = station_provider {
-        let db2 = db_for_resume.clone();
+        let chat2 = chat.clone();
         tokio::spawn(async move {
-            let n = lw_core::resume::resume_interrupted(db2, sp).await;
+            let n = lw_core::resume::resume_interrupted(chat2, sp).await;
             if n > 0 {
                 tracing::info!("#29 resume: 补全 {n} 条中断回复");
             }
