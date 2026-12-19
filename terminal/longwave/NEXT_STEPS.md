@@ -1106,6 +1106,20 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   `render --resolution landscape-4k --fps 90 --chroma-subsampling 444 --gpu`
   （~6120 帧预计 30-60min）。教训：PS 内联 python -c 引号三炸→一律脚本文件；
   接触表标签不可信→以 frame-N-at-Xs.png 绝对时刻为准。
+  - **12-20 深夜续（Buliugu 睡前拍板开场重构）**：废弃旧 s1 CRT 开机/s2 终端打字/s3
+    logo 波纹三场景，新开篇改纯几何 MV——`s1-open`（0-5.3s：纯黑→0.4s 中心白点→1.1s
+    点阵白圈 ping→2.6-2.7s 平滑长波从右进入→蓄力至 5.3s 炸点硬切）+ `s2-mv`（5.3-
+    17.92s 干练音乐 MV 零文字：均衡器条踩拍→平滑长波 trace→白 logo 线框+渐变填充闪→
+    发丝线横扫→收束）。音乐换 Buliugu 指定 `Daily天利 - Dice 20.flac` 裁 0:00-1:06
+    （`assets/dice20-climax.flac`，尾 1.5s 淡出），合成床已删。**RMS 验证炸点**：4.4-
+    4.9s breakdown 骤静（RMS 0.05-0.077）→ 5.0s 炸开（0.205）→ 5.3s 峰值（0.254）——
+    视频 5.3s 硬切与音轨炸点分毫不差，音频无需重裁。修掉的坑：GSAP 对 SVG `<circle>`
+    scale 的 transform-origin 落 (0,0) 致点阵圈偏心（改 `attr r` 动画绕圆心同心）、
+    fromTo immediateRender 致圈提前泄漏（immediateRender:false）、波形 120 周期密锯齿
+    不像长波（改 ~8 周期平滑正弦）、logo 被密 trace 搅浑（trace 调细调淡）。check 0
+    errors。旧 s1-ignite/s2-typing/s3-ripple 保留未挂载（unmounted warning 无害）。
+    **明早待办**：① Buliugu 逐项过开场/MV（Studio 热重载）；② 文字段 dead_stretch
+    警告（21-27.8/30.7-33.8/39.3-55.9s）待处理；③ 渲染 4K90 444。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。
