@@ -1072,6 +1072,16 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   6e4af9de 看（3 条中断消息应挂「已中断」+ 原因）。④ 15U 回归阻塞：无线调试
   半死（MIUI 冻结 Dozing + adb ping 挂起）且 kill-server 重启后 mDNS 不回——
   等 Buliugu USB/重开无线调试；回归范围待确认或 Buliugu 手动跑回报。
+- **15U 回归结果（12-19 深夜，USB 接上后 API 驱动跑完）**：冷启动 929ms ✅ /
+  crash buffer 无新增（仅 12-12 旧崩溃，日期过滤误报已排除）✅ / 会话列表 43 ✅ /
+  图片上传 201+url ✅ / 图片读回 200·69B 匹配 ✅（首读曾瞬时 404——写入可见性
+  延迟怪癖，复测即过，记一笔观察）。**聊天生成 = 环境阻塞**：15U `ping
+  longwave.buliugu.cloud` → unknown host——**家庭 WiFi 间歇 DNS 故障**（既有
+  已知问题）；provider 不可达 → agent 无 MessageUpdated → assistant 不创建 →
+  fail_turn 静默（isGenerating True→False 无输出，症状全吻合）。Buliugu 17:26
+  手测同包能通 = 链路当日健康 → **非 release 缺陷**，网络稳定后复测即可。
+  新会话 API 自动创建路径生成未观察到（同 DNS 阻塞大概率；UI 创建路径未测）。
+  残留：15U 新会话 a79ff3be + 「Image Test」会话各一条探针消息（Buliugu 可删）。
 - **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
   正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
   版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。
