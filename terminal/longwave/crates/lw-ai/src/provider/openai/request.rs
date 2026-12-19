@@ -113,7 +113,11 @@ pub fn build_chat_completion_request(
         insert_reasoning_params(&host, level, &params.model.model_id, &mut body);
     }
 
-    if params.model.has_ability(ModelAbility::Tool) && !params.tools.is_empty() {
+    // #30 v2：abilities 空 = 未配置，不剥（照发由上游裁决）；仅显式配置（非空）
+    // 且缺 Tool 才剥（#4 语义保留）。
+    let tools_allowed =
+        params.model.has_ability(ModelAbility::Tool) || params.model.abilities.is_empty();
+    if tools_allowed && !params.tools.is_empty() {
         let tools: Vec<Value> = params
             .tools
             .iter()
@@ -728,6 +732,40 @@ mod tests {
     }
 
     #[test]
+    fn tools_passthrough_when_abilities_unset() {
+        // #30 v2：abilities 空 = 未配置，工具照发（上游裁决）
+        let mut p = GenerationParams::new(ModelInfo {
+            model_id: "m1".into(),
+            abilities: vec![],
+            ..Default::default()
+        });
+        p.tools = vec![AiTool {
+            name: "search_web".into(),
+            description: "d".into(),
+            parameters: None,
+        }];
+        let body = build_chat_completion_request(&config("https://a.b/v1"), &p, &[], true);
+        assert!(body.get("tools").is_some());
+    }
+
+    #[test]
+    fn tools_dropped_when_explicitly_no_tool() {
+        // 显式配置（abilities 非空）且缺 Tool → 剥（#4 语义保留）
+        let mut p = GenerationParams::new(ModelInfo {
+            model_id: "m1".into(),
+            abilities: vec![ModelAbility::Reasoning],
+            ..Default::default()
+        });
+        p.tools = vec![AiTool {
+            name: "search_web".into(),
+            description: "d".into(),
+            parameters: None,
+        }];
+        let body = build_chat_completion_request(&config("https://a.b/v1"), &p, &[], true);
+        assert!(body.get("tools").is_none());
+    }
+
+    #[test]
     fn host_of_rules() {
         assert_eq!(host_of("https://api.openai.com/v1"), "api.openai.com");
         assert_eq!(host_of("https://openrouter.ai/api/v1"), "openrouter.ai");
@@ -872,10 +910,15 @@ mod tests {
             b["tools"][0]["function"]["parameters"],
             json!({"type": "object", "properties": {}})
         );
-        // 无 tool ability → 不发 tools
-        p.model.abilities = Vec::new();
+        // 显式配置（非空）且缺 Tool → 不发 tools（#4 语义保留）
+        p.model.abilities = vec![ModelAbility::Reasoning];
         let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
         assert!(b.get("tools").is_none());
+        // #30 v2：空 abilities = 未配置 → 照发（上游裁决；
+        // 详见 tools_passthrough_when_abilities_unset）
+        p.model.abilities = Vec::new();
+        let b = build_chat_completion_request(&config("https://api.openai.com/v1"), &p, &[], true);
+        assert!(b.get("tools").is_some());
     }
 
     fn text(s: &str) -> UIMessagePart {

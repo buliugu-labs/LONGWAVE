@@ -113,7 +113,11 @@ pub fn build_chat_completion_request(
         insert_reasoning_params(&host, level, &params.model.model_id, &mut body);
     }
 
-    if params.model.has_ability(ModelAbility::Tool) && !params.tools.is_empty() {
+    // #30 v2：abilities 空 = 未配置，不剥（照发由上游裁决）；仅显式配置（非空）
+    // 且缺 Tool 才剥（#4 语义保留）。
+    let tools_allowed =
+        params.model.has_ability(ModelAbility::Tool) || params.model.abilities.is_empty();
+    if tools_allowed && !params.tools.is_empty() {
         let tools: Vec<Value> = params
             .tools
             .iter()

@@ -926,16 +926,28 @@ impl ChatService {
         // openai/request.rs、电台转发 vendor 同名闸门）会静默剥掉 tools，模型凭
         // 记忆作答、用户一头雾水（2026-12-17 搜索事故）。宁可直接失败这一轮并给
         // 可操作指引（MCP 非法服务器名同款路径），不再装死。
-        if !agent_tools.is_empty() && !turn.model.has_ability(lw_ai::provider::types::ModelAbility::Tool)
+        // #30 v2：abilities 空 = 「未配置」（fetch 路径模型的默认形态，如 Strata），
+        // 不是「明确不支持」——该组合不前置报错，工具照发由上游裁决（真不支持的模型
+        // 上游会自己报错，比这里误报诚实）；仅 abilities 非空且缺 Tool 才前置报错，
+        // 保 #4 语义。
+        if !agent_tools.is_empty()
+            && !turn.model.abilities.is_empty()
+            && !turn.model.has_ability(lw_ai::provider::types::ModelAbility::Tool)
         {
             let names: Vec<&str> = agent_tools.iter().map(|t| t.name()).collect();
             return self.fail_turn(
                 session,
                 format!(
                     "Model '{}' does not support tool calls (missing Tool ability); dropped tools: {}. Enable tool calling for this model in its provider settings, or select a tool-capable model.",
-                    turn.model.display_name,
+                    model_label_for_message(&turn.model),
                     names.join(", ")
                 ),
+            );
+        }
+        if !agent_tools.is_empty() && turn.model.abilities.is_empty() {
+            tracing::warn!(
+                model = %turn.model.model_id,
+                "tools injected but model abilities unset — passing tools through, upstream decides"
             );
         }
         turn.tool_prompts = vec![String::new(); agent_tools.len()];
@@ -2263,8 +2275,37 @@ impl ChatService {
     }
 }
 
+/// #30：报错消息里的模型名。displayName 可能是空串（数据形态允许：新增模型
+/// 默认 displayName 空，UI 侧有 getModelDisplayName(displayName, modelId) 回退
+/// 惯例），旧版消息直接取 display_name，空串时用户看到 `Model ''` 不知指哪个
+/// 模型（工单 #30，2026-12-19）。按 model_id → id 回退；全空（不可解析引用）
+/// 用占位文案，避免空引号。
+fn model_label_for_message(model: &lw_ai::provider::types::ModelInfo) -> String {
+    if !model.display_name.is_empty() {
+        model.display_name.clone()
+    } else if !model.model_id.is_empty() {
+        model.model_id.clone()
+    } else if !model.id.is_empty() {
+        model.id.clone()
+    } else {
+        "(unresolved model reference)".to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn model_label_fallback_chain() {
+        use lw_ai::provider::types::ModelInfo;
+        let mut m = ModelInfo::default();
+        assert_eq!(model_label_for_message(&m), "(unresolved model reference)");
+        m.id = "uuid-1".into();
+        assert_eq!(model_label_for_message(&m), "uuid-1");
+        m.model_id = "qwen-x".into();
+        assert_eq!(model_label_for_message(&m), "qwen-x");
+        m.display_name = "Qwen X".into();
+        assert_eq!(model_label_for_message(&m), "Qwen X");
+    }
     use super::*;
     use crate::settings::SettingsStore;
     use lw_ai::provider::types::{

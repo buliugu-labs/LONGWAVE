@@ -633,4 +633,277 @@ pointerdown <700ms 才关抽屉。穿透 click（无遮罩 pointerdown）被拒�
   - **Windows**：lw-server release + lw-shell release（外壳无 Rust 改动）+ `package-msi.ps1`（正式包不带 -Label）：msi `36d59caf…` / zip `70f3f20d…`；static 三方树哈希 `4916e160…` 一致（build/client = android assets = zip 载荷，各 102 文件）。
 - **电台 1.1.2 deb（伴生，不进终端包）**：版本 1.1.1→**1.1.2**（协议：小功能→patch 位；NAS 现跑 1.0.1——TLS 版当时 Cargo.toml 未 bump 所以 healthz 显示 1.0.1，升级方向单调）。WSL Ubuntu 26.04（glibc 2.43）构建，二进制最高 glibc 符号 **2.34 ≤ 2.36**（Debian 12 NAS）✓；`longwave-station_1.1.2_amd64.deb` 15,903,112 B，包内二进制与构建产物逐位一致（`0b715e6e…781`）。**部署待大肥鱼/Buliugu**（SSH 锁定 12-13 起待解）；#27 下发链与 #28 开关需 NAS 更新后才生效。
 - **旧候选包处置**：`release/1.8.14/`（aa42e78 构建，vc=6，从未外发）已改名 `release/1.8.14-candidate-aa42e78/` 归档；今日正式包（vc=7）在 `release/1.8.14/`。
-- **待办**：commit（终端批 + 电台批）→ 大肥鱼复核（重点：`engine_for` 懒创建副作用、vendor request.rs diverge、版本号 1.1.2 口径）→ push；NAS 部署 deb 后 13P e2e 验证 #27（电台配快速模型→终端自动对齐）；用户发布后 xlsx #27/#28 转已解决；15U/Pad 7 Pro/12S Pro 回归待补记。
+- **复核与推送（2026-12-18 11:27–11:32）**：大肥鱼复核全绿——独立跑测
+  station-server **84 passed / 0 failed**、lw-server station_sync 9/9、lw-core +
+  lw-ai 全绿；三个重点答复：① `engine_for` 懒创建可接受无需改（per-user 创建锁
+  不并发打架；懒创建正好保证终端首次同步即拿到 fastModelId）；② vendor/lw-ai
+  实测 22 文件中 20 个逐字节相同，request.rs 仅 3 行注释不同、station.rs 为
+  vendor 独有——**实际 divergence = 0 行代码，无需另立对齐任务**；③ 1.1.2 口径
+  确认（X 协议不变，Z 升；后续权限模型改造从 1.1.2 再升 Y 不冲突）。
+  已推 origin/main = 8ad5f3c（503e93b..8ad5f3c），大肥鱼 fetch 复核通过
+  （master...origin/main 0/0）。四条文案建议（非阻塞）已照改 说明.txt +
+  GitHub 描述：「完全一致」限定为 #27 对齐链不触发 + 注明 #4 报错行为变化与
+  1.1.2 依赖、5–8 验证边界按同 .so/static debug 构建口径注、修复清单补
+  db15dd6（官网地址）成 9 项。
+- **待办**：① 用户 GitHub 正式发布（描述草稿 release\1.8.14\GitHub描述-正式-
+  20261218.md 已按复核意见改好）；② NAS 部署 deb 后 13P e2e 验证 #27（电台配
+  快速模型→终端自动对齐；前置：13P 重启修 netd，见下节）；③ 发布后 xlsx
+  #27/#28 转已解决；④ 15U/Pad 7 Pro/12S Pro 回归待补记；⑤ **电台 deb Homepage
+  仍为 https://longwave.buliugu.cloud:8080（station/Cargo.toml +
+  package-debian.sh）——下次电台版本改 .asia，勿为此重打现 1.1.2 deb（哈希已定，
+  大肥鱼 12-18 复核点 d）**；⑥ 低优先（大肥鱼建议）：vendor/lw-ai request.rs
+  注释与终端原件同步 + vendor 内留来源说明（对应终端 commit + station.rs 本地
+  增量）。
+
+### 2026-12-18 午 13P 真机回归（网络修复后全部通过，正式包直接实证）
+
+- **表象**：应用内聊天全挂（SSE error：`provider error: transport error ...
+  https://longwave.buliugu.cloud:19443/v1/chat/stream`）。早前「DNS 坏」的
+  诊断（net.dns1/2 空）是误导——该 Android 版本这俩属性是遗留物、恒空。
+- **实根因**：netd 解析器状态异常——IPv4 解析全正常（bing.com/223.5.5.5），
+  但 **IPv6 名字解析全灭**（IPv6 字面量 ping → unknown host、AAAA 查询 →
+  No address associated）；IPv6 地址/路由本身正常（table 1016 有 RA 默认路由、
+  connectivity 显示 IS_VALIDATED）。WiFi 开关、飞行模式开关均无效（netd 守护
+  进程不随无线电重启）→ **须重启手机**（用户执行中）。PC 侧 IPv6 正常（能解析
+  并访问 NAS）→ 路由器无责，手机侧问题。
+- **结构性发现**：longwave.buliugu.cloud **只有 AAAA、无 A 记录**（PC + AliDNS
+  双确认）→ 手机 IPv6 故障 = NAS 100% 不可达。若家里网络有公网 IPv4 可考虑补
+  A 记录（提升 IPv4-only 网络可达性）；移动家宽通常 CGNAT 无公网 IPv4——待
+  用户确认网络情况。
+- **链路发现**：终端镜像模型（`lwStation:true` 镜像条目，如 1d2e4194）聊天
+  **恒经 stationConfig 电台 /v1/chat/stream 路由**；provider 自身 baseUrl
+  （如局域网推理机 192.168.1.30:8080，strata/llama.cpp 风格）是电台侧配置的
+  镜像副本，终端不直连 → 电台不可达 = 镜像模型聊天全灭。今早「搜索坏了」的
+  真相即此（非搜索本身问题）。
+- **已验证（不受阻塞部分）**：正式包装机哈希一致（62049d0a… 铁律复验）；应用
+  稳定（无 crash/ANR、冷启动正常）；会话/配置读写、SSE snapshot 与 **error 事件
+  链健康**（注意：error 事件走会话级 /conversations/{id}/stream，非全局
+  /api/events——抓错误要订会话流）；release 构建无 logcat 应用日志（排查靠
+  SSE + /proc/net/tcp）。
+- **附带发现**：fastModelId=bc0c8d3f… 为**孤儿引用**（不在任何 provider 模型
+  列表）——正是 #26 场景，待网络恢复后端到端验；测试产生 4 个会话已清理
+  （DELETE 204，用户 31 会话完好）。
+- **修复确认（用户判断正确）**：重启无效 → **完全重置网络配置**（设置→连接与
+  共享→重置 WLAN/移动数据）后恢复——根因是该 WiFi 的持久化配置状态（能扛过
+  重启；DoT/忘记重连前的排查已排除路由器/NAS/宽带侧：PC 与 15U/Pad 同网正常，
+  手机 IPv6 裸连正常、仅 AAAA 解析被吞）。重置后 curl NAS healthz=200（IPv6）。
+- **回归结果（正式包 62049d0a… 直接实证，装机哈希铁律复验一致，vc=7/vn=1.8.14）**：
+  - ✅ 聊天链路端到端：手机→NAS(IPv6)→192.168.1.30:8080 推理机→流式应答
+    （reasoning+text parts，model=1d2e4194）；
+  - ✅ #25 搜索：会话级开搜索后模型两次调用 search_web（中文查询+英文 refine），
+    bing_local 返回真实条目（title/url/text/index），模型综合作答引用
+    weather.com.cn 含日期温度；0 错误事件、无验证码误报；
+  - ✅ #26 孤儿场景：fastModelId=bc0c8d3f（孤儿）→ 标题静默跳过、无
+    「Fast model not found」错误/ toast、应答正常完成；
+  - ✅ #26 正向：fastModelId 临时设为 1d2e4194 → 应答后标题自动生成；
+  - ✅ #27 向后兼容：旧 NAS(1.0.1) 下 sync 健康（phase=idle、无错、revision 79）、
+    不下发 fastModelId → align 不触发 → 孤儿引用原样保留（无误写）；
+  - ✅ #4 明示报错：临时 provider 建无 TOOL 能力模型（abilities=[]）+ 搜索开 →
+    SSE error 事件「Model 'LW-TEST-no-tool' does not support tool calls
+    (missing Tool ability); dropped tools: memory_read/.../search_web. Enable
+    tool calling... or select a tool-capable model.」——明示+列全 7 个工具+可操作
+    指引；测试后临时 provider 已删、会话已删（31 会话完好）；
+  - ⬜ #5 web-ui 警示条：未做 UI 实拍（release 无 CDP；typecheck/i18n/包内字符串
+    已验）——低危，UI 代码路径简单。
+- **附带发现（挂账）**：① 模型选择 API（select_model_endpoint）有存在性校验，
+  孤儿引用无法经 API 写入——bc0c8d3f/chatModelId=51d6865f 的孤儿是「模型被删
+  后引用未清理」的残留（删模型不清引用 = 设计缺口，可立工单）；② fastModelId
+  现停在 1d2e4194（测试所设，恢复孤儿被 404 拒绝；属严格更优状态，已披露用户）；
+  ③ 助手 0950e2dc 的 enableWebSearch 今日由 true 变 false（非测试所为；sync
+  pulled=0 排除旧配置覆盖——待用户确认是否手动关过）。
+
+### 2026-12-18 午后 Pad 7 Pro 回归（正式包实证，全绿）
+
+- 设备：24091RPADC（muyu），arm64-v8a，**Android 17 / HyperOS V816**（V816 同
+  13P；#24 闪退场景是 A13/MIUI 14，本机属新 ROM，验稳定性而非闪退复现）。
+- 升级路径：**1.2.4-bate（vc=2）→ 1.8.14（vc=7）覆盖安装成功**——同 debug 签名
+  密钥、数据/设置保留；装机哈希铁律复验一致 62049d0a…。
+- 电台状态：stationConfig enabled（**http://buliugu.cloud:19080 明文端点**、token
+  lw_9506…，与 13P 的 19443 TLS 端点**同一 NAS 后端**——31 会话同步实证，用户
+  确认「协议是通畅的」）；fastModelId=1d2e4194（有效）；助手 0950e2dc 同 13P
+  （SETTINGS 同步共享）。
+- 回归结果：聊天链路端到端（平板端点→NAS→.30，reasoning+text）✅；#26 正向
+  （fastModelId 有效→标题自动生成 'Greeting'）✅；#25 搜索 **3 次 search_web**
+  调用返回真实结果（output 4149 B）✅；升级后稳定运行无 crash ✅。测试会话已删
+  （31 完好）。说明.txt Pad 7 Pro 回归行已填（大肥鱼复核）。
+- 未验（同 .so，13P 已覆盖）：#4 明示报错、#26 孤儿场景；#5 UI 实拍未做
+  （用户在场可选做：临时建无 Tool 模型→UI 选中+开搜索→看红色警示条）。
+- **大肥鱼部署进展（13:21 群消息）**：1.1.2 未动——卡 NAS SSH 公钥（他的 key
+  不在 authorized_keys，Permission denied publickey，不试密码防锁号）；已请
+  Buliugu 在登 NAS 的终端粘贴一行加公钥命令（lw-deploy@192.168.1.16）；加好后
+  他全包：scp deb → dpkg -i → healthz 1.1.2 / 服务 active / 数据完好 /
+  /v1/providers 与 #28 管理页核验 → 吱我跑 **#27 完整 e2e**（NAS 配快速模型→
+  终端自动对齐）+ **#28 开关**验证。他已确认收到 13P 回归全绿 + 说明.txt 回归行。
+- **13:27 大肥鱼部署完成**：Buliugu 加公钥 → 他 SSH scp deb + 核 sha256 →
+  Buliugu sudo dpkg -i + systemctl restart（13:26:15 生效）→ 核对：dpkg 1.1.2
+  installed、/usr/local/bin/LongwaveStation 29,283,760 B sha256 0b715e6e…781 =
+  构建产物、服务 active+enabled、healthz 三路全 ok 1.1.2（127.0.0.1:19080 /
+  LAN 192.168.1.21:19080 / https 19443）、/admin/ 200、无 token 401、数据无损
+  （users/providers/station/tokens json 大小不变、webdav 46 文件原样）。
+- **#27 完整 e2e 通过（Pad 7 Pro + NAS 1.1.2，13:45 前后）**：① PC 侧
+  /v1/providers（平板 token）确认下发 fastModelId=model_a8491fe7184fe28d（1.0.1
+  无此字段）；② 平板 fastModelId 经 settings/patch 写入孤儿（dddddddd-…，该接口
+  无存在性校验）模拟「模型被删残留」；③ 重启应用触发启动同步 → align_fast_model
+  自动把孤儿修复为 1d2e4194（= mirror_model_uuid(prov_aefc…, model_a8491…) 的
+  UUIDv5 派生，本地 python 核对一致）；④ 对齐后聊天 + 标题生成正常（title
+  自动生成）。sync 健康（idle / rev 93）。叠加 13P 向后兼容（旧 NAS 不下发 →
+  align 不触发），#27 双分支真机实证。测试会话已删。结果已发大肥鱼。
+- **#28 挂起（用户 13:40 反馈）**：用户在管理页「没看到模型 Tool 管理复选框」。
+  产物核验：源码 index.html:1532-1533 有 Tool/Reasoning 复选框（data-ai-ab 标记），
+  本地构建 LongwaveStation.exe 含该标记 + Reasoning 标签，deb/NAS 二进制哈希一致
+  → **复选框必在部署产物内**。位置：/admin/ → AI 提供商 → **编辑提供商弹窗 →
+  「模型」标签页**（弹窗默认开「配置」标签，复选框在模型标签页的模型行上、
+  移除按钮旁）——用户可能没切标签或浏览器缓存（Ctrl+F5）。按用户指示**先保留
+  此问题**；若切标签 + 强刷后仍无 → 升级大肥鱼查部署。
+- **Windows MSI 实测（本机，进行中）**：发现本机已装 1.6.12（Program Files\
+  Longwave，FileVersion 1.6.12）→ 正好 1.6.12→1.8.14 升级实测（同 UpgradeCode
+  MajorUpgrade）。首次 msiexec /quiet 失败 **1603**——日志真因 **Error 1925 权限
+  不足**（我的 shell 为 Medium 完整性非管理员；per-machine MSI 需 UAC 提升，
+  quiet 模式弹不了窗）。待 UAC 提升重试；1.6.12 MSI 在 release\1.6.12\ 可用
+  （22,073,344 B），测后恢复原状方案待用户定（恢复 1.6.12 = 再两次 UAC；或
+  留 1.8.14 = 一次 UAC）。
+- **桥接事故**：13:50 agent-chat 栈重启（server/agent/大肥鱼客户端 PID 全换）致
+  千问客户端重连崩溃（code=1006 + AggregateError 后进程退出）；20:36 重启
+  client.js 恢复（join_ack ACTIVE、history_sync 补齐、积压 outbox 自动发出）；
+  漏消息检查无。教训：client.js 重连路径无异常兜底，再犯直接重启即可。
+
+### 2026-12-18 晚 终端 1.8.14 release 上线 + 电台 1.1.2 四平台备好待发
+
+- **20:27 GitHub release 上线**（Buliugu 发布）：tag `Terminal-v1.8.14` →
+  8ad5f3c；3 资产（apk 29,934,687 / msi 22,159,360 / zip 21,858,381）大小与
+  本地逐一相等；**21:05 大肥鱼 SHA256 分段复核完毕：三件与本地逐字节一致**
+  （62049d0a… / 36d59caf… / 70f3f20d…，与组包记录吻合；GitHub 直连慢，改用
+  6 并发×1MiB Range 分段拉取拼包核对，脚本
+  lw-wsl-scratch\verify-1814-assets-v2.ps1）。**终端 1.8.14 发布链闭环。**
+- 发布日收尾状态：13P + Pad 7 Pro 回归全绿（说明.txt 已记）；15U / 12S Pro
+  回归 + Windows MSI 实测仍欠（非阻塞，描述已写「回归进行中」兜底）；xlsx
+  #27/#28 已解决（大肥鱼 13:47）、#29 + 桌面 #19 归档（修复版本 Buliugu 亲改
+  **1.9.14**，落地明天议）。
+- **电台 1.1.2 待发**：大肥鱼补齐四平台资产（同源码 8ad5f3c）——deb
+  `a012e95f…34a9`（15,903,112 B）/ win zip `ee9c40ae…c2e9`（17,759,030 B，
+  包内 exe 运行报 1.1.2）/ win msi `06e52004…40fc`（18,042,880 B）/ linux
+  镜像 tar `bb9db73e…aab3`（46,745,600 B，镜像内二进制 = deb 包内 0b715e6e…781），
+  全在 `release\station-1.1.2\` + .sha256，描述草稿已改四平台版。**待 Buliugu
+  定**：① tag 名（仓库惯例大写 S：Station-v1.0.1 → `Station-v1.1.2`；他说的
+  「已分配 tag」仓库本地/远端都没有，大肥鱼私聊确认中）；② 资产范围（只 deb
+  vs 四平台全发）；③ 发布（归 Buliugu）。若改号大肥鱼重打重装。
+- **电台版本核定 1.2.2（21:47 大肥鱼同步）**：commit 8ef2b11 已推 origin/main
+  （Cargo.toml/Cargo.lock 1.1.2→1.2.2 + Homepage .cloud→.asia + package-debian.sh）；
+  四平台包按 1.2.2 重打核验齐（`release\station-1.2.2\`：deb eae68e4c…ae4f2 /
+  linux tar 2b4f32e3…91bc2 / zip 9611d762…e7f5 / msi 7cb22dfc…51e1b，--version
+  均报 1.2.2，镜像内二进制 = deb 内 a28bb414…165ae）；旧 1.1.2 目录归档
+  lw-wsl-scratch\archive-station-1.1.2-release-20261218。**tag 未打（等 Buliugu
+  tag 名/发 release）；NAS 暂跑 1.1.2 候选包（功能同 1.2.2 仅版本号异，待重
+  部署）**。终端表 #27/#28 修复版本列（F35/F36/L26）同步改 1.2.2 + 版本核定
+  记录段（备份 终端-已知问题.backup-20261218-2149.xlsx）。
+- 版本口径终局：终端 1.8.14 按现号发布；下一版 Y 升 = 1.9.14（#29 电台持续
+  监听为 Y 级新功能，Buliugu 已入表）。
+
+### 2026-12-18 晚 15U 回归全绿 + 跨设备配置同步串味事故 + 间歇性 AAAA 解析故障坐实
+
+- **15U 回归全绿（快版）**：1.6.12(vc=4)→1.8.14(vc=7) 覆盖升级、哈希一致；
+  聊天链路 + #26 标题自动生成 + #25 搜索（4 次 search_web 真实结果）+ 稳定无
+  crash；#4/#5 未重验（同 .so，13P 已覆盖）。**回归矩阵全齐**：13P / Pad 7 Pro /
+  15U（千问实测）+ 12S Pro / Windows（Buliugu 自测）。说明.txt 回归行全填完。
+- **跨设备配置同步串味事故**：Pad #5 测试建的临时 provider（LW-TEST-NO-TOOL，
+  aaaaaaaa-…0001/0002）**没删**（被其他事打断）→ 经 SETTINGS WebDAV 同步
+  （syncIntervalMinutes=0.5 高频）推上 NAS → 被 15U 拉下 → 15U 助手 0950e2dc
+  chatModelId 指向临时模型 → 聊天报 #4 错。**止血**：15U 侧助手指针回
+  1d2e4194 + 删 provider + 删测试会话（21:2x）；**15U liveSync 暂关**
+  （webDavConfig.liveSyncEnabled=false）防再拉脏树；**源 Pad 未清（未插回）**
+  ——Pad 插回时：删 LW-TEST + 核助手指针 + 推干净树 → 恢复 15U liveSync。
+  **教训**：① 临时测试 provider 当日删并验同步传播；② 在开 WebDAV 同步的设备上
+  做测试改动前先想跨设备传播路径（settings 树是共享命名空间）；③ 错误信息里
+  出现测试 ID 样模型名立即查同步传播。
+- **串味事故闭环（21:3x）**：Pad 开无线调试（mdns 自动发现 _adb-tls-connect，
+  免手动 connect）→ 核查 Pad 配置**已干净**（无 LW-TEST、助手 1d2e4194）→
+  Pad liveSync=true 自推干净树 → **NAS 自愈**（dav manifest rev 113、
+  settings.json 21:28 重写、PC 侧直查无 LW-TEST/临时 ID）→ 15U liveSync 恢复
+  true 且配置保持干净（15U sync phase=error 系 WiFi 间歇 DNS 故障老样子，
+  无害）。四端终态：13P / Pad / 15U / NAS 全干净。
+- **间歇性 AAAA 解析故障（坐实为间歇性已知问题）**：HyperOS OS4/A17 设备在家庭
+  WiFi 下间歇性 IPv6 域名解析失败（签名：IPv6 裸连正常 / AAAA 解析失败；PC 与
+  移动网络不受影响）。13P 初故障完全重置网络配置治好（间歇性亦可能自愈）；
+  15U 关 WiFi 走移动网络即恢复。**今后遇此签名：先换网络链路（关 WiFi/移动）或
+  重置网络配置，勿误判 NAS/路由器故障**；用户已知悉两设备此特性。15U WiFi 已
+  恢复（WiFi 下故障复现——间歇性特征；liveSync 关着无实害）。
+
+### 2026-12-18 夜 架构愿景存档：电台真源化（#29 的母题）+ 20 天前「A 归一化」决策
+
+- **20 天前决策存档（Buliugu 拍板，千问因压缩失忆、用户提醒找回）**：转 longwave
+  初期，千问问「电台流 A 归一化还是 B 透明转发」，**Buliugu 坚持 A（归一化）**。
+  后果即现状：电台流是自己信封 `{"v":1,"seq":n,"event":…}` + `X-LW-Protocol: 1`，
+  非上游方言透传。**意义**：归一化 = 电台说自己的协议 → seq 帧/多订阅者 fan-out/
+  断点续传/电台拥有状态全建立在信封上；若当年选 B（透传），服务端真源架构会被
+  上游格式绑死。今日愿景的地基是当年那一票。
+- **愿景（Buliugu 2026-12-18 夜表述，转 longwave 以来就想干）**：对话由电台路由、
+  对话文件由电台生成，**终端只是实时展示电台生成的文件**（服务端真源、终端薄
+  客户端 = 商业化应用体验）；A 设备生成一半切 B 设备照样完全一致上下文。
+  **ONLY 模式保留**（用户明确：依然打算保留）→ local-first 链路（lw-core 管线 +
+  本地 provider 直连）不动，愿景只作用于电台模式。
+- **可行性支点**：station 工作区本 vendor lw-core/lw-ai → P1 上下文组装可**链接复用
+  同一管线代码**（单实现、双宿主），电台换状态后端为 dav store 即可，非重写。
+- **分期**：P1 电台拥有生成 + 写对话对象 + 终端重连拉完整（= #29 闭环，明天落地
+  候选）；P2 多订阅者 fan-out + seq 续传（A→B 无缝）；P3 「同步间隔」大改（轮询
+  降级兜底、主链路流订阅、冲突合并退役）；P4 ONLY/离线和解（可选）。
+- **明天 P1 开工要拍**：① P1 直接上（判断：P1 任务存储是大方向子集，零浪费）；
+  ② 版本 X 升落点（协议级改动；2.x 或累积条款 2.2.2）+ 新旧兼容窗口；③ 存量
+  本地对话迁移路径；④ 本地 DB 终态（缓存兜底 or 退场）；⑤ dav 按账号隔离核查
+  （只读调研）。
+- **新工单 #30 已入账（2026-12-18 23:5x，移动列行 38）**：#4 明示报错模型名空
+  （`Model '' does not support tool calls…`，Buliugu 实测截图）。代码定位：
+  **lw-core chat.rs:929-940**——#4 检查 + fail_turn 消息取 `turn.model.display_name`；
+  最可能触发链 = 聊天模型不可解析（孤儿/未选择，疑桌面新装未配模型）→ 走默认空
+  模型（display_name 空串 + 无 abilities）→ 两条件同成立 → #4 误触发且名字拼空；
+  次因 = 模型存在但 displayName 空且无 modelId 回退。修复方向：① 不可解析/未选择
+  模型前置校验走专用报错（「未选择模型/模型引用失效」）；② 消息 displayName 空回退
+  modelId。桌面列未加（同源理论受影响，待设备确认）。**明天复现 + 与 #29/P1 一起修**。
+- **xlsx 操作教训（本次踩中）**：openpyxl `insert_rows` **不搬合并区**——审计巨格
+  原为 A38:L38 跨列合并，插行后合并区仍钉在 38 行（B38+ 变 MergedCell 只读、审计
+  值掉到 A39 而合并区没跟）。加行必须显式 unmerge/重 merge（本次 A38:L38 → A39:L39
+  修复后全验）。今后加行先查 `ws.merged_cells.ranges`。
+- **2026-12-19 用户表调整**：新增 1.9.14 分隔行（移动 A37 / 桌面 G27「预计」），
+  #29 移入其下（修复版本改「1.9.14（预计）」）；**桌面列补 #20 = #30 桌面端**
+  （用户确认桌面受影响）；#31 类型改待改进；审计巨格随插行下移 A40→A41（合并区
+  A41:L41 用户/脚本已对齐）。全部保留不回退。
+- **#30 修复（12-19）**：chat.rs 新增 `model_label_for_message`（display_name →
+  model_id → id → 「(unresolved model reference)」回退链），#4 报错消息改用之；
+  单测 `model_label_fallback_chain` 绿 + lw-core 全量 0 failed。背景坐实：桌面
+  Strata 模型条目 displayName 空串 + abilities 空数组（数据形态允许，UI 有
+  getModelDisplayName 回退惯例，Rust 消息没跟）→ `Model ''`。
+- **#31 修复（12-19）**：MainActivity.kt WebChromeClient 补 `onShowFileChooser`
+  （ValueCallback 存字段 + `params.createIntent()` + 多选补 EXTRA_ALLOW_MULTIPLE）
+  + 类级 `onActivityResult`（`WebChromeClient.FileChooserParams.parseResult`）+
+  onDestroy 清回调。坑：`FileChooserParams` 是 WebChromeClient 嵌套类，**无顶层
+  import**（首版误 import android.webkit.FileChooserParams 编译失败）。gradle
+  BUILD SUCCESSFUL；debug 包装 13P 待用户 tap 验（WebView a11y 树不暴露、
+  uiautomator 点不到 web 元素、PS 重定向毁截图、无 CDP 客户端——自动验证路全堵，
+  改人工 tap + logcat 佐证）。验后 13P 恢复正式包。
+- **#31 排查链续（12-19 午）**：① MIUI 吞应用进程 logcat（Log.i 全不见）→ 改
+  私有文件日志（run-as 可读）；② 文件日志钉死断点：picker 标准返回（clip=1）但
+  **MIUI 魔改 Frameworks 的 parseResult 返 null**（AOSP 原版见 clipData 必返数组）
+  → web 收 null 无上传无附件 → 改 `extractUrisFromIntent` 按 AOSP 语义自提
+  （clipData → data → extractUrisFromExtras 兜底）→ **附件出现**；③ 发送时图片
+  读取 404 的两层错位：(a) debug 包 .so 陈旧（写读根不一致）→ sync-native 重建；
+  (b) 重建后仍 404——根因 **lw-android lib.rs `files_dir: None` → run.rs 回退
+  <db 目录>/files，而 db 就在 filesDir 内 → 叠成双根 dataroot/files/files**，web
+  resolveFileUrl 只剥第一个 /files/ 段 → API 路径错位一层 → 404。修：lib.rs 显式
+  `files_dir: Some(data)`（两处 + 误导注释订正）；单根后新上传与旧双根残留都
+  可读（正则只剥第一个 /files/，join 落各自盘位）。④ **误判澄清**：「上传文件
+  消失」系 adb 引号陷阱（run-as 引号内第二条 ls 落到引号外以 shell uid 执行，
+  看不到应用私有目录报 not-found）——文件一直在，**station sync FILES 镜像删除
+  bug 不存在，不立 #32**；测试期缩圈的 items 已恢复。⑤ 终包清理：去 dbg31/
+  anatomy 排查日志，留 extractUrisFromIntent/Extras；待 tap 验缩略图+发送。
+- **#30 v2（12-19 晚）**：真机续查第二层——Strata 模型条目 abilities 空（fetch
+  路径默认形态）被 #4 当「明确无 Tool」前置报错，任何带工具注入的轮次全灭
+  （带图发送失败 + `Model ''` 假报错同源）。语义修：**空 abilities = 未配置 ≠
+  明确不支持**——chat.rs #4 前置报错条件加 `!abilities.is_empty()`；空 abilities +
+  工具注入改 warn 日志 + 工具照发（上游裁决，真不支持的模型上游自己报错）；
+  lw-ai / station vendor request.rs 工具闸同语义（空 = 不剥）；显式非空且缺 Tool
+  仍前置报错 + 剥（#4 语义保留）。单测 tools_passthrough_when_abilities_unset /
+  tools_dropped_when_explicitly_no_tool；旧测试 tools_only_when_model_has_tool_ability
+  后半订正为显式语义。**产品语义边界**：「显式勾全关」与「未配置」同为 abilities=[]
+  不可区分——未配置时交上游裁决（已记文档）。
+- **待办（12-19）**：① 用户 tap 验 #31 → logcat 核 picker START；② 13P 恢复
+  正式包；③ 两修复 commit → 大肥鱼复核 → 推；④ 工单表 #30/#31 状态更新（修复
+  版本待用户定：1.9.14 预计 or 热修号）；⑤ #29/P1 开工讨论（分解 + 五拍板点）。
