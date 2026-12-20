@@ -5,7 +5,6 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { PanelLeftIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
-import { useIsMobile } from "~/hooks/use-mobile"
 import { registerNativeBackHandler } from "~/lib/native-back"
 import { cn } from "~/lib/utils"
 import { Button } from "~/components/ui/button"
@@ -25,6 +24,29 @@ const SIDEBAR_WIDTH = "21rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
+
+// #33 重做（大肥鱼 12-20 判据）：侧栏「合拢」判据 = 窄宽 或 竖屏。
+// 窄宽(<1024) 或 竖屏(高>宽) → 合拢进抽屉（默认收起）；
+// 宽且横屏（桌面 / 横屏平板）→ 保持 inline 21rem 默认展开共存（B1 平板推挤语义）。
+// 同步初始态 + resize/orientationchange 响应。替代 useIsMobile(768)——旧判据平板竖屏
+// (≥768) 返回 false 致 inline 恒展开、且 SSR 期恒 true 使 defaultOpen 不跟随，#33 no-op 根因。
+function useNarrowOrPortrait() {
+  const compute = () =>
+    typeof window !== "undefined" &&
+    (window.innerWidth < 1024 || window.innerHeight > window.innerWidth)
+  const [narrow, setNarrow] = React.useState(compute)
+  React.useEffect(() => {
+    const onResize = () => setNarrow(compute())
+    onResize()
+    window.addEventListener("resize", onResize)
+    window.addEventListener("orientationchange", onResize)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      window.removeEventListener("orientationchange", onResize)
+    }
+  }, [])
+  return narrow
+}
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
@@ -60,7 +82,8 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const isMobile = useIsMobile()
+  // #33：此处 isMobile 语义 = 「应合拢」（窄宽或竖屏），判据见 useNarrowOrPortrait
+  const isMobile = useNarrowOrPortrait()
   const [openMobile, setOpenMobile] = React.useState(false)
 
   // This is the internal state of the sidebar.
