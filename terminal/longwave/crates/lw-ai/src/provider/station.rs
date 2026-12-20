@@ -26,7 +26,63 @@ use crate::provider::types::{
 };
 use crate::ui::chunk::StreamChunk;
 use crate::ui::handler::StreamChunkHandler;
-use crate::ui::{MessageRole, TokenUsage, UIMessage};
+use crate::ui::{MessageRole, TokenUsage, UIMessage, UIMessagePart};
+
+/// #32/#21：本地 `file://` 图片发电台前必须编码成 `data:<mime>;base64`——电台 NAS
+/// 对手机本地路径 `fs::read` 必失败 → content_blocks 静默替换空文本块（零提示），
+/// 视觉模型亦不达。读失败 warn 保留原 url（电台侧旧行为，终端至少留日志）。
+/// 镜像 openai/request.rs `encode_image_url`（彼供直连上游，此供电台路径）。
+fn station_image_data_url(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("file://")?;
+    // file:///D:/… → D:/…（Windows 盘符去前导斜杠）；file:///data/… 保留前导 /（Unix 绝对路径，
+    // 不能像旧 encode_image_url 那样 trim——会把 /data/… 削成相对路径必读失败）
+    let b = rest.as_bytes();
+    let path = if b.first() == Some(&b'/')
+        && b.get(1).is_some_and(|c| c.is_ascii_alphabetic())
+        && b.get(2) == Some(&b':')
+    {
+        &rest[1..]
+    } else {
+        rest
+    };
+    let data = std::fs::read(path).ok()?;
+    let mime = match path.rsplit('.').next().map(|e| e.to_lowercase()).as_deref() {
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        Some("svg") => "image/svg+xml",
+        _ => "image/png",
+    };
+    use base64::Engine;
+    Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(data)
+    ))
+}
+
+/// 消息内全部本地 `file://` 图片编码为 data URL；data:/http 原样透传，读失败 warn 保留原值。
+fn encode_local_images(messages: &[UIMessage]) -> Vec<UIMessage> {
+    messages
+        .iter()
+        .map(|m| {
+            let mut m = m.clone();
+            for part in &mut m.parts {
+                if let UIMessagePart::Image { url, .. } = part {
+                    if url.starts_with("file://") {
+                        match station_image_data_url(url) {
+                            Some(data) => *url = data,
+                            None => tracing::warn!(
+                                "#32/#21 本地图片不可达，保留原 url（电台侧将回退空块）: {url}"
+                            ),
+                        }
+                    }
+                }
+            }
+            m
+        })
+        .collect()
+}
 
 /// 电台连接参数（settings `stationConfig` 的解析结果）
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,9 +228,11 @@ impl StationProxyProvider {
         if !params.model.model_id.is_empty() {
             body.insert("model".into(), json!(params.model.model_id));
         }
+        // #32/#21：本地图片编码成 data URL 再进 body（电台 NAS 读不到手机本地路径）
         body.insert(
             "messages".into(),
-            serde_json::to_value(messages).unwrap_or_else(|_| Value::Array(Vec::new())),
+            serde_json::to_value(&encode_local_images(messages))
+                .unwrap_or_else(|_| Value::Array(Vec::new())),
         );
         if let Some(sid) = &params.session_id {
             body.insert("sessionId".into(), json!(sid));
@@ -599,5 +657,18 @@ mod tests {
         let body = provider().chat_body(&config(), &params, &[]);
         assert!(body.get("conversationId").is_none());
         assert!(body.get("messageId").is_none());
+    }
+
+    #[test]
+    fn station_image_data_url_encodes_local_and_misses_none() {
+        // #32/#21：本地 file:// 图片编码成 data URL；不可达返回 None（调用方 warn 保留原值）
+        let path = std::env::temp_dir().join("lw32_station_img.png");
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\n fake").unwrap();
+        let url = format!("file://{}", path.display());
+        let got = super::station_image_data_url(&url).unwrap_or_default();
+        assert!(got.starts_with("data:image/png;base64,"), "got: {got}");
+        std::fs::remove_file(&path).ok();
+        // Unix 绝对路径形态（前导 / 保留）不可达 → None
+        assert!(super::station_image_data_url("file:///definitely/missing/lw32.png").is_none());
     }
 }
