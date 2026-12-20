@@ -6,6 +6,8 @@ import { toast } from "sonner";
 
 import { SettingsPageShell } from "~/components/settings/menu";
 import { SwitchRow } from "~/lib/assistant-editor";
+import { SettingsSliderRow } from "~/components/settings/controls";
+import { Slider } from "~/components/ui/slider";
 import { PRESET_THEMES, PRESET_THEME_IDS } from "~/lib/theme-presets";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { useSettingsStore } from "~/stores";
@@ -26,6 +28,50 @@ function newId(): string {
 }
 
 const COLOR_MODES: ThemeMode[] = ["system", "light", "dark"];
+
+function fontWeightKey(value: number): "light" | "normal" | "medium" | "bold" {
+  if (value <= 350) return "light";
+  if (value <= 450) return "normal";
+  if (value <= 550) return "medium";
+  return "bold";
+}
+
+function FontSliderRow({
+  label,
+  value,
+  min,
+  max,
+  step,
+  format,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  onCommit: (value: number) => void;
+}) {
+  const [local, setLocal] = React.useState(value);
+  React.useEffect(() => {
+    setLocal(value);
+  }, [value]);
+  return (
+    <SettingsSliderRow label={label} valueLabel={format(local)}>
+      <Slider
+        min={min}
+        max={max}
+        step={step}
+        value={[local]}
+        onValueChange={([next]) => setLocal(next)}
+        onValueCommit={([next]) => {
+          if (next !== value) onCommit(next);
+        }}
+      />
+    </SettingsSliderRow>
+  );
+}
 
 function hexToArgb(hex: string): number {
   // "#rrggbb" -> 0xFFrrggbb
@@ -62,6 +108,10 @@ export default function SettingsThemePage() {
     } catch (error) {
       toast.error(patchErrorMessage(error, t("settings_page.save_failed")));
     }
+  };
+
+  const patchDisplay = async (field: string, value: unknown) => {
+    await patch({ displaySetting: { ...(settings.displaySetting ?? {}), [field]: value } });
   };
 
   const customThemes = settings.customThemes ?? [];
@@ -106,6 +156,30 @@ export default function SettingsThemePage() {
           onCheckedChange={(checked) => void patch({ dynamicColor: checked })}
         />
       </div>
+
+      <section className="space-y-2">
+        <h2 className="px-1 text-sm font-medium text-muted-foreground">
+          {t("settings_page.font_section")}
+        </h2>
+        <FontSliderRow
+          label={t("settings_page.font_size_ratio")}
+          value={Number(settings.displaySetting?.fontSizeRatio ?? 1)}
+          min={0.8}
+          max={1.4}
+          step={0.05}
+          format={(value) => `${Number(value.toFixed(2))}x`}
+          onCommit={(value) => void patchDisplay("fontSizeRatio", value)}
+        />
+        <FontSliderRow
+          label={t("settings_page.font_weight")}
+          value={Number(settings.displaySetting?.fontWeight ?? 400)}
+          min={300}
+          max={600}
+          step={100}
+          format={(value) => t(`settings_page.font_weight_${fontWeightKey(value)}`)}
+          onCommit={(value) => void patchDisplay("fontWeight", value)}
+        />
+      </section>
 
       <section className="space-y-2">
         <h2 className="px-1 text-sm font-medium text-muted-foreground">
