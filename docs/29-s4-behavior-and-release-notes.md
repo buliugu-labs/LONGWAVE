@@ -7,7 +7,7 @@
 
 | 场景 | 电台模式（stationConfig 启用） | ONLY 模式（无电台） |
 |---|---|---|
-| 生成中途关终端/杀进程 | 电台脱管续跑（chunk log 落盘）；重启后启动扫描 resume 补全（from_seq=1 全量重放 + tail 实时续流）；补全后 finishedAt 置位、resumeFailed 清除、全文在场 | 无电台无 job：回复保持截断（finishedAt=null、无 jobId）；界面显示「已中断」标（无原因——直连中断无终态查询渠道） |
+| 生成中途关终端/杀进程 | 电台脱管续跑（chunk log 落盘）；重启后启动扫描 resume 补全（from_seq=1 全量重放 + tail 实时续流）；补全后 finishedAt 置位、resumeFailed 清除、全文在场 | 无电台无 job：无 jobId → `resume_flush_job` 恒 None、750ms 检查点 flush 不启动（chat.rs L1048-1061）；杀进程时内存半截回复**不落盘即丢**，db 通常不留本轮 assistant 半段 → **不出现「已中断」标**（徽标前提 = db 有无 finishedAt 的 ASSISTANT），亦无可 resume 的截断（大肥鱼 12-20 复核订正） |
 | app 活着网络断/电台重启 | agent 自动重试（with_retry）：电台恢复 → 新 job 跑完回复救回；重试耗尽 → fail_turn，消息保持中断（有 jobId）→ 下次启动 resume 补终态 | 自动重试：成功或 fail_turn 截断（无 jobId，「已中断」标无原因） |
 | 用户点停止 | stop_generation → cancel 端点 → 电台立刻停上游；纯文本生成消息不 wrap（finishedAt=null + jobId）→ 重启 resume 到 cancelled 帧 → resumeFailed=cancelled「已中断」标；带 pending 工具的消息被 wrap（finishedAt 置位，无标） | 仅本地取消（无电台可取消）；消息同上两种形态 |
 | 电台重启（job 在跑） | 启动 sweep 标 job_aborted；app 重启 resume → job_aborted 帧 → resumeFailed=job_aborted 标 | 不适用 |
