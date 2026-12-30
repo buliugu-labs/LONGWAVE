@@ -17,7 +17,17 @@ pub async fn settings_patch(
     State(state): State<Arc<AppState>>,
     body: Bytes,
 ) -> ApiResponse<(StatusCode, Json<Value>)> {
-    let incoming = json_object(body).await?;
+    let mut incoming = json_object(body).await?;
+    // #35：字体是跨设备同步里唯一「本机改过才推」的展示键——本机提交字号/粗细时
+    // 置本地脏标记 fontSyncDirty（推送剥除、拉取本地优先，见 sync.rs）
+    let font_touched = incoming
+        .get("displaySetting")
+        .and_then(Value::as_object)
+        .map(|o| o.contains_key("fontSizeRatio") || o.contains_key("fontWeight"))
+        .unwrap_or(false);
+    if font_touched {
+        incoming.insert("fontSyncDirty".into(), json!(true));
+    }
     state
         .settings
         .patch(incoming)

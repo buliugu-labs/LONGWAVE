@@ -124,6 +124,16 @@ fn merge_remote_settings(local: &Value, remote: Value) -> Result<Value> {
             incoming.remove("stationConfig");
         }
     }
+    // #35：字体脏标记本地优先——拉取整树替换不得清掉「本机改过字体」的标记
+    // （标记置位后永不自动复位，见 settings_patch  handler）
+    match local.get("fontSyncDirty").cloned() {
+        Some(v) => {
+            incoming.insert("fontSyncDirty".into(), v);
+        }
+        None => {
+            incoming.remove("fontSyncDirty");
+        }
+    }
     let remote_has_live = incoming
         .get("webDavConfig")
         .and_then(|w| w.get("liveSyncEnabled"))
@@ -143,6 +153,35 @@ fn merge_remote_settings(local: &Value, remote: Value) -> Result<Value> {
         }
     }
     Ok(Value::Object(incoming))
+}
+
+/// #35 字体跨设备覆盖对策：推送是整对象 PUT（直接剥键会把电台上的字体值
+/// 一并删掉），故本设备未改过字体（fontSyncDirty 未置位）时把推送 payload
+/// 的字体键回填为电台现值——本机「不推自己的旧字体值」，其余设置变更照常同步。
+/// 返回本地字节是否被改动（没改动则调用方可跳过重序列化）。
+fn inject_font_keys(local: &mut Value, remote: &Value) -> bool {
+    let Some(rds) = remote.get("displaySetting").and_then(Value::as_object) else {
+        return false;
+    };
+    let Some(lroot) = local.as_object_mut() else {
+        return false;
+    };
+    let lds = lroot
+        .entry("displaySetting")
+        .or_insert_with(|| Value::Object(Default::default()));
+    let Some(lds) = lds.as_object_mut() else {
+        return false;
+    };
+    let mut changed = false;
+    for k in ["fontSizeRatio", "fontWeight"] {
+        if let Some(rv) = rds.get(k) {
+            if lds.get(k) != Some(rv) {
+                lds.insert(k.into(), rv.clone());
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 // ---------------------------------------------------------------------------
@@ -417,6 +456,8 @@ impl SyncEngine {
                         let mut tree = settings.snapshot().as_object().cloned().unwrap_or_default();
                         // 凭据面绝不进同步（stationConfig 不进 settings 对象）
                         tree.remove("stationConfig");
+                        // #35：字体脏标记是本地语义（本机改过字体才置位），不进推送 payload
+                        tree.remove("fontSyncDirty");
                         Ok(serde_json::to_vec(&Value::Object(tree))?)
                     }),
                 },
@@ -753,6 +794,33 @@ impl SyncEngine {
                 entry.meta.hash = hash;
                 entry.meta.size = size;
                 entry.bytes = Some(bytes);
+            }
+        }
+
+        // #35：本设备未改过字体（fontSyncDirty 未置位）时，推送 payload 的字体键
+        // 回填电台现值（整对象 PUT 语义下剥键会删电台字体值）；拉取路径不动。
+        if entries.contains_key("settings.json") {
+            let dirty = self
+                .settings
+                .snapshot()
+                .get("fontSyncDirty")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if !dirty {
+                if let Ok(Some(rbytes)) = dav.get(&format!("{LIVE_DIR}/settings.json")).await {
+                    if let Ok(rtree) = serde_json::from_slice::<Value>(&rbytes) {
+                        let entry = entries
+                            .get_mut("settings.json")
+                            .ok_or_else(|| anyhow!("lost settings entry"))?;
+                        let mut tree: Value = serde_json::from_slice(entry.ensure_bytes()?)?;
+                        if inject_font_keys(&mut tree, &rtree) {
+                            let nb = serde_json::to_vec(&tree)?;
+                            entry.meta.hash = sha256_hex(&nb);
+                            entry.meta.size = nb.len() as u64;
+                            entry.bytes = Some(nb);
+                        }
+                    }
+                }
             }
         }
 
@@ -1608,5 +1676,41 @@ mod tests {
         assert_ne!(id1, load_or_create_device_id(&other), "different dirs get different ids");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&other);
+    }
+}
+
+#[cfg(test)]
+mod font_sync_tests {
+    use super::*;
+
+    #[test]
+    fn inject_backfills_remote_font_when_local_stale() {
+        let mut local = serde_json::json!({"displaySetting": {"fontSizeRatio": 1}, "themeId": "x"});
+        let remote = serde_json::json!({"displaySetting": {"fontSizeRatio": 1.25, "fontWeight": 700}});
+        assert!(inject_font_keys(&mut local, &remote));
+        assert_eq!(local["displaySetting"]["fontSizeRatio"], serde_json::json!(1.25));
+        assert_eq!(local["displaySetting"]["fontWeight"], serde_json::json!(700));
+        assert_eq!(local["themeId"], serde_json::json!("x"), "其余键不动");
+    }
+
+    #[test]
+    fn inject_noop_when_remote_lacks_keys_or_local_equal() {
+        let mut local = serde_json::json!({"displaySetting": {"fontSizeRatio": 1}});
+        let remote = serde_json::json!({"displaySetting": {"fontSizeRatio": 1}});
+        assert!(!inject_font_keys(&mut local, &remote), "相等不重序列化");
+        let remote2 = serde_json::json!({"themeId": "y"});
+        let mut local2 = serde_json::json!({"displaySetting": {"fontWeight": 500}});
+        assert!(!inject_font_keys(&mut local2, &remote2), "电台缺键不回填");
+        assert_eq!(local2["displaySetting"]["fontWeight"], serde_json::json!(500));
+    }
+
+    #[test]
+    fn merge_keeps_local_font_dirty_flag() {
+        let local = serde_json::json!({"fontSyncDirty": true, "stationConfig": {"a": 1}});
+        let remote = serde_json::json!({"fontSyncDirty": false, "themeId": "t"});
+        let merged = merge_remote_settings(&local, remote).unwrap();
+        assert_eq!(merged["fontSyncDirty"], serde_json::json!(true), "脏标记本地优先");
+        assert_eq!(merged["stationConfig"]["a"], serde_json::json!(1));
+        assert_eq!(merged["themeId"], serde_json::json!("t"));
     }
 }
