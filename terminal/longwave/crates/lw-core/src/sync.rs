@@ -81,6 +81,10 @@ struct Baseline {
     #[serde(default)]
     identity: Option<String>,
     objects: BTreeMap<String, ObjectMeta>,
+    /// B（Buliugu）：各功能项上次发生对象传输（推/拉/删）的时间（epoch ms）。
+    /// 随 baseline 持久化，重启不丢；换同步目标时随对象表一起清空。
+    #[serde(default)]
+    item_last_sync: BTreeMap<String, i64>,
 }
 
 /// 同步目标身份：电台地址 + 令牌的 SHA-256（不落明文令牌）。
@@ -102,6 +106,7 @@ fn reset_baseline_if_target_changed(mut baseline: Baseline, identity: &str) -> B
         baseline = Baseline {
             identity: Some(identity.to_string()),
             objects: BTreeMap::new(),
+            item_last_sync: BTreeMap::new(),
         };
     }
     baseline
@@ -197,6 +202,8 @@ pub struct SyncStatus {
     pub pushed_objects: u32,
     pub pulled_objects: u32,
     pub manifest_revision: Option<i64>,
+    /// B（Buliugu）：各功能项上次对象传输时间（SETTINGS/CONVERSATIONS/FILES → epoch ms）。
+    pub item_last_sync_at: BTreeMap<String, i64>,
 }
 
 impl Default for SyncStatus {
@@ -208,6 +215,7 @@ impl Default for SyncStatus {
             pushed_objects: 0,
             pulled_objects: 0,
             manifest_revision: None,
+            item_last_sync_at: BTreeMap::new(),
         }
     }
 }
@@ -828,6 +836,8 @@ impl SyncEngine {
         let mut pulled = 0u32;
         let mut deleted = 0u32;
         let mut changed = false;
+        // B（Buliugu）：本轮发生对象传输的功能项集合（按项「上次同步」时间用）
+        let mut item_touched: BTreeSet<&'static str> = BTreeSet::new();
         // 本轮收敛后的全量对象表（写 baseline/manifest 用）
         let mut converged: BTreeMap<String, ObjectMeta> = BTreeMap::new();
         // (a) 本轮显式 DELETE 掉的路径（合法本地删除传播到远端）：从新索引剔除
@@ -869,6 +879,7 @@ impl SyncEngine {
         };
 
         for path in paths {
+            let (pushed0, pulled0, deleted0) = (pushed, pulled, deleted);
             let lb = baseline.objects.get(&path).cloned();
             let lm = entries.get(&path).map(|e| e.meta.clone());
             let rm = remote.objects.get(&path).cloned();
@@ -1039,6 +1050,12 @@ impl SyncEngine {
                 self.delete_local(&path)?;
                 deleted += 1;
             }
+            // B：本路径本轮有对象传输（推/拉/删任一）→ 标记对应功能项
+            if pushed != pushed0 || pulled != pulled0 || deleted != deleted0 {
+                if let Some(cat) = item_of_path(&path) {
+                    item_touched.insert(cat);
+                }
+            }
         }
 
         // (a) 新索引 = 远端 ∪ 本地收敛 − 本轮显式删除：远端对象默认保留，
@@ -1075,10 +1092,21 @@ impl SyncEngine {
 
         // baseline 只在 manifest 写成功之后推进：索引没落盘而基线先走，
         // 下一轮会把「刚推上去的对象」误判成远端删除 → 级联事故（顺序交换）。
+        // B（Buliugu）：各功能项上次同步时间随 baseline 持久化（重启不丢），
+        // 本轮有传输的项刷新为当前时间；同时暴露给 SyncStatus 供备份页按项展示。
+        let mut item_last_sync = baseline.item_last_sync.clone();
+        if !item_touched.is_empty() {
+            let now_ms = Local::now().timestamp_millis();
+            for cat in item_touched {
+                item_last_sync.insert(cat.to_string(), now_ms);
+            }
+        }
         self.save_baseline(&Baseline {
             identity: Some(identity),
             objects: new_objects,
+            item_last_sync: item_last_sync.clone(),
         })?;
+        self.set_status(|s| s.item_last_sync_at = item_last_sync);
 
         Ok((pushed, pulled, deleted))
     }
@@ -1372,6 +1400,23 @@ fn items_cover(items: &[String], path: &str) -> bool {
     items.iter().any(|i| i == scope)
 }
 
+/// B（Buliugu）：路径属于哪个功能项（按项「上次同步」时间用）；
+/// 未知路径（含 conflicts/ 隔离区）返回 None，不归属任何项。
+fn item_of_path(path: &str) -> Option<&'static str> {
+    if path == "settings.json" {
+        Some(ITEM_SETTINGS)
+    } else if path == "files.json" || path.starts_with("files/") {
+        Some(ITEM_FILES)
+    } else if path == "folders.json"
+        || path.starts_with("conversations/")
+        || path.starts_with("memories/")
+    {
+        Some(ITEM_CONVERSATIONS)
+    } else {
+        None
+    }
+}
+
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
@@ -1532,6 +1577,7 @@ mod tests {
             Baseline {
                 identity: Some("same".into()),
                 objects: objects.clone(),
+                ..Default::default()
             },
             "same",
         );
@@ -1541,6 +1587,7 @@ mod tests {
             Baseline {
                 identity: Some("old".into()),
                 objects: objects.clone(),
+                ..Default::default()
             },
             "new",
         );
@@ -1682,6 +1729,35 @@ mod tests {
 #[cfg(test)]
 mod font_sync_tests {
     use super::*;
+
+    #[test]
+    fn item_of_path_classifies_sync_categories() {
+        assert_eq!(item_of_path("settings.json"), Some(ITEM_SETTINGS));
+        assert_eq!(item_of_path("files.json"), Some(ITEM_FILES));
+        assert_eq!(item_of_path("files/a/b.png"), Some(ITEM_FILES));
+        assert_eq!(item_of_path("folders.json"), Some(ITEM_CONVERSATIONS));
+        assert_eq!(
+            item_of_path("conversations/x/y.json"),
+            Some(ITEM_CONVERSATIONS)
+        );
+        assert_eq!(item_of_path("memories/m.json"), Some(ITEM_CONVERSATIONS));
+        // conflicts/ 隔离区与未知路径不归属任何功能项
+        assert_eq!(item_of_path("conflicts/settings.json@1"), None);
+        assert_eq!(item_of_path("manifest.json"), None);
+    }
+
+    #[test]
+    fn baseline_roundtrips_item_last_sync() {
+        let mut b = Baseline::default();
+        b.item_last_sync.insert(ITEM_SETTINGS.to_string(), 123);
+        let json = serde_json::to_vec(&b).unwrap();
+        let back: Baseline = serde_json::from_slice(&json).unwrap();
+        assert_eq!(back.item_last_sync.get(ITEM_SETTINGS), Some(&123));
+        // 旧格式（无 item_last_sync 字段）→ 空 map，兼容不报错
+        let old = serde_json::json!({"identity": null, "objects": {}});
+        let back2: Baseline = serde_json::from_value(old).unwrap();
+        assert!(back2.item_last_sync.is_empty());
+    }
 
     #[test]
     fn inject_backfills_remote_font_when_local_stale() {

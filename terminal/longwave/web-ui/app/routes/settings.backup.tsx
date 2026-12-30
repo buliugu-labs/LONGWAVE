@@ -8,6 +8,7 @@ import { SettingsPageShell } from "~/components/settings/menu";
 import { SettingsSelect } from "~/components/settings/controls";
 import { SwipeTrack, useSwipeTabs } from "~/components/settings/swipe-track";
 import { Button } from "~/components/ui/button";
+import { Switch } from "~/components/ui/switch";
 import { SwitchRow } from "~/lib/assistant-editor";
 import { patchErrorMessage, patchSettings } from "~/lib/settings-patch";
 import { confirmDialog } from "~/components/dialog-service";
@@ -286,6 +287,30 @@ function LongwaveSyncPanel({
   const interval = Number(config.syncIntervalMinutes ?? 0.5);
   const ready = stationBaseUrl.length > 0;
 
+  // B（Buliugu）：状态轮询上提——「备份内容」按项行的上次同步时间与下方状态面板
+  // 共用同一份 sync/status（5 秒轮询；探不到就不再轮，避免刷 404）。
+  const [status, setStatus] = React.useState<SyncStatus | null>(null);
+  const refreshStatus = React.useCallback(async () => {
+    try {
+      setStatus(await api.get<SyncStatus>("sync/status"));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+  React.useEffect(() => {
+    let cancelled = false;
+    let id: number | null = null;
+    void refreshStatus().then((ok) => {
+      if (cancelled || !ok) return;
+      id = window.setInterval(() => void refreshStatus(), 5000);
+    });
+    return () => {
+      cancelled = true;
+      if (id !== null) window.clearInterval(id);
+    };
+  }, [refreshStatus]);
+
   return (
     <div className="space-y-1">
       <SwitchRow
@@ -308,32 +333,34 @@ function LongwaveSyncPanel({
       </div>
 
       <div className="px-4 py-3">
-        <div className="mb-2 text-sm text-muted-foreground">{t("settings_page.backup_items")}</div>
-        <div className="flex gap-2">
-          {SYNC_ITEMS.map((item) => {
-            const selected = items.includes(item);
-            return (
-              <button
-                key={item}
-                type="button"
+        <div className="mb-1 text-sm text-muted-foreground">{t("settings_page.backup_items")}</div>
+        {SYNC_ITEMS.map((item) => {
+          const selected = items.includes(item);
+          const lastAt = status?.itemLastSyncAt?.[item] ?? null;
+          return (
+            <div key={item} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-sm">{t(`settings_page.backup_sync_item_${item}`)}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {lastAt
+                    ? t("settings_page.backup_sync_item_last", {
+                        time: new Date(lastAt).toLocaleString(),
+                      })
+                    : t("settings_page.backup_sync_item_never")}
+                </div>
+              </div>
+              <Switch
+                checked={selected}
                 disabled={!ready}
-                className={
-                  "rounded-full px-3 py-1 text-xs transition-colors disabled:opacity-50 " +
-                  (selected
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:bg-accent/50")
-                }
-                onClick={() =>
+                onCheckedChange={(checked) =>
                   onPatch({
-                    items: selected ? items.filter((x) => x !== item) : [...items, item],
+                    items: checked ? [...items, item] : items.filter((x) => x !== item),
                   })
                 }
-              >
-                {t(`settings_page.backup_sync_item_${item}`)}
-              </button>
-            );
-          })}
-        </div>
+              />
+            </div>
+          );
+        })}
       </div>
 
       <div className="flex items-center justify-between px-4 py-3">
@@ -354,7 +381,12 @@ function LongwaveSyncPanel({
         />
       </div>
 
-      <LiveSyncPanel enabled={Boolean(config.liveSyncEnabled) && ready} configured={ready} />
+      <LiveSyncPanel
+        enabled={Boolean(config.liveSyncEnabled) && ready}
+        configured={ready}
+        status={status}
+        onRefreshStatus={refreshStatus}
+      />
     </div>
   );
 }
@@ -366,36 +398,26 @@ type SyncStatus = {
   pushedObjects: number;
   pulledObjects: number;
   manifestRevision: number | null;
+  /** B（Buliugu）：各功能项上次对象传输时间（epoch ms）；从未传输过 = 缺键 */
+  itemLastSyncAt?: Partial<Record<"SETTINGS" | "CONVERSATIONS" | "FILES", number>>;
 };
 
-/** station 同步状态面板：开关 + 状态探测 + 测试/立即同步。
- *  后端 M6 才落地：探一次拿不到状态就不再轮询，避免每 5 秒刷 404。 */
-function LiveSyncPanel({ enabled, configured }: { enabled: boolean; configured: boolean }) {
+/** station 同步状态面板：状态探测 + 测试/立即同步。
+ *  B（Buliugu）：status 与轮询上提到 LongwaveSyncPanel（备份内容按项行共用同一份
+ *  sync/status）；test/run 结束后调 onRefreshStatus 立即刷一次。 */
+function LiveSyncPanel({
+  enabled,
+  configured,
+  status,
+  onRefreshStatus,
+}: {
+  enabled: boolean;
+  configured: boolean;
+  status: SyncStatus | null;
+  onRefreshStatus: () => Promise<boolean>;
+}) {
   const { t } = useTranslation();
-  const [status, setStatus] = React.useState<SyncStatus | null>(null);
   const [busy, setBusy] = React.useState<"test" | "run" | null>(null);
-
-  const refresh = React.useCallback(async () => {
-    try {
-      setStatus(await api.get<SyncStatus>("sync/status"));
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    let id: number | null = null;
-    void refresh().then((ok) => {
-      if (cancelled || !ok) return;
-      id = window.setInterval(() => void refresh(), 5000);
-    });
-    return () => {
-      cancelled = true;
-      if (id !== null) window.clearInterval(id);
-    };
-  }, [refresh]);
 
   const onTest = async () => {
     setBusy("test");
@@ -406,7 +428,7 @@ function LiveSyncPanel({ enabled, configured }: { enabled: boolean; configured: 
       toast.error(patchErrorMessage(error, t("settings_page.backup_live_sync_test_failed")));
     } finally {
       setBusy(null);
-      void refresh();
+      void onRefreshStatus();
     }
   };
 
@@ -429,7 +451,7 @@ function LiveSyncPanel({ enabled, configured }: { enabled: boolean; configured: 
       toast.error(patchErrorMessage(error, t("settings_page.backup_live_sync_run_failed")));
     } finally {
       setBusy(null);
-      void refresh();
+      void onRefreshStatus();
     }
   };
 

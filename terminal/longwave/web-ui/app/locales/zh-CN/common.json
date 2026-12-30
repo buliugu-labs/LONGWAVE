@@ -291,6 +291,8 @@
     "backup_sync_item_SETTINGS": "设置",
     "backup_sync_item_CONVERSATIONS": "会话与消息",
     "backup_sync_item_FILES": "附件",
+    "backup_sync_item_last": "上次同步：{{time}}",
+    "backup_sync_item_never": "上次同步：从未",
     "backup_sync_interval": "同步间隔",
     "backup_sync_interval_manual": "仅手动",
     "backup_sync_minutes_one": "{{count}} 分钟",

@@ -291,6 +291,8 @@
     "backup_sync_item_SETTINGS": "Settings",
     "backup_sync_item_CONVERSATIONS": "Chats & messages",
     "backup_sync_item_FILES": "Attachments",
+    "backup_sync_item_last": "Last synced: {{time}}",
+    "backup_sync_item_never": "Last synced: Never",
     "backup_sync_interval": "Sync interval",
     "backup_sync_interval_manual": "Manual only",
     "backup_sync_minutes_one": "{{count}} minute",
