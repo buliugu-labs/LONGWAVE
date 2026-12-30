@@ -467,10 +467,15 @@ function Sidebar({
   const [mobilePanel, setMobilePanel] = React.useState<HTMLDivElement | null>(null)
   const [mobileOverlay, setMobileOverlay] = React.useState<HTMLDivElement | null>(null)
   // 遮罩关闭判据：Radix 模态弹层（菜单/对话框）pointerdown 即打开并把 body 置
-  // pointer-events:none，面板无显式 pe 声明会继承 none 而不可命中，遮罩却带显式
+  // pointer-events:none，面板若无显式 pe 声明会继承 none 而不可命中，遮罩却带显式
   // pointer-events-auto 类（显式声明压过继承）——于是"点面板内按钮"的合成 click
   // 穿透面板落到遮罩上，误触 setOpenMobile(false)（手机端点底部工具钮抽屉缩回的根因）。
   // 只有手势真正始于遮罩（pointerdown 落在遮罩）才允许 click 关闭。
+  // 2026-12-31 根修：面板类名补显式 pointer-events-auto（Buliugu 报「关下拉列表时
+  // 抽屉跟着滑回」——模态菜单开着时 body pe:none，面板内二次点击命中穿透到遮罩，
+  // 700ms 守卫拦不住真 pointerdown）。Radix 菜单 trigger 是 pointerdown 即 toggle
+  // （@radix-ui react-dropdown-menu 源码），面板可命中后二次点击直接关菜单、
+  // 事件不再落遮罩；本守卫保留作第二道防线（对话框/合成 click 场景）。
   const overlayPressedAt = React.useRef(0)
   useMobileDrawerDrag(mobilePanel, mobileOverlay)
   // 推挤式（平板）跟手拖拽挂的两个联动元素：侧栏容器 + 占位条
@@ -533,6 +538,9 @@ function Sidebar({
           }
           className={cn(
             "bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-50 flex w-(--sidebar-width) flex-col border-r transition-transform duration-200 ease-linear",
+            // 显式 pe-auto：Radix 模态弹层把 body 置 pe:none 时面板不被继承拖成
+            // 不可命中（否则面板内点击穿透到遮罩误关抽屉，见 overlayPressedAt 注释）
+            "pointer-events-auto",
             // 阴影只在展开后加：关闭态紧贴屏幕左缘，阴影会渗出右缘形成暗边
             openMobile && "shadow-lg",
             openMobile ? "translate-x-0" : "-translate-x-full",
