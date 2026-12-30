@@ -458,6 +458,8 @@
     "no_conversations": "暂无会话",
     "pinned": "置顶",
     "back_to_top": "回到顶部",
+    "refreshing": "正在同步…",
+    "refresh_sync_failed": "同步失败，已刷新本地内容",
     "select_assistant": "选择助手",
     "switch_assistant_failed": "切换助手失败",
     "current": "当前",

@@ -29,7 +29,7 @@ import { useCurrentModel } from "~/hooks/use-current-model";
 import { getAssistantDisplayName, getModelDisplayName } from "~/lib/display";
 import { convertConversationToMarkdown, downloadMarkdown } from "~/lib/export-markdown";
 import { cn } from "~/lib/utils";
-import api, { sse } from "~/services/api";
+import api, { ApiError, sse } from "~/services/api";
 import { useChatInputStore, useAppStore } from "~/stores";
 import { WorkbenchHost } from "~/components/workbench/workbench-host";
 import {
@@ -802,6 +802,22 @@ function ConversationsPageInner() {
     [navigate, routeId, setActiveId],
   );
 
+  // #29 对策：侧边栏下拉刷新——强制同步一轮 + 重载当前会话与列表。
+  // 400 = 未配置电台（静默跳过同步，仍刷新本地）；其他同步错误提示但不挡本地刷新。
+  const handlePullRefresh = React.useCallback(async () => {
+    let syncFailed = false;
+    try {
+      await api.post("sync/run", undefined, { timeout: false });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 400) syncFailed = true;
+    }
+    resetDetail();
+    refreshList();
+    if (syncFailed) {
+      toast.error(t("common:conversation_sidebar.refresh_sync_failed"));
+    }
+  }, [refreshList, resetDetail, t]);
+
   React.useEffect(() => {
     setEditingSession(null);
   }, [activeId]);
@@ -1157,6 +1173,7 @@ function ConversationsPageInner() {
         onUpdateTitle={handleUpdateConversationTitle}
         onDelete={handleDeleteConversation}
         onCreateConversation={handleCreateConversation}
+        onRefresh={handlePullRefresh}
         webAuthEnabled={settings?.webServerJwtEnabled === true}
         folders={folders}
         selectedFolderId={selectedFolderId}

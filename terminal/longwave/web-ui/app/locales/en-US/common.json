@@ -458,6 +458,8 @@
     "no_conversations": "No conversations yet",
     "pinned": "Pinned",
     "back_to_top": "Back to top",
+    "refreshing": "Syncing…",
+    "refresh_sync_failed": "Sync failed — local view refreshed",
     "select_assistant": "Select assistant",
     "switch_assistant_failed": "Failed to switch assistant",
     "current": "Current",

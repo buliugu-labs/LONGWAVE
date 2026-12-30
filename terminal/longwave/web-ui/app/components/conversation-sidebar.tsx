@@ -199,6 +199,9 @@ export interface ConversationSidebarProps {
   onUpdateTitle?: (id: string, title: string) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
   onCreateConversation?: () => void;
+  /** #29 对策（Buliugu）：侧边栏下拉刷新——列表顶部下拉触发「强制同步一轮 + 重载当前会话与列表」。
+   *  不传则不启用（无手势、无指示器）。 */
+  onRefresh?: () => Promise<void> | void;
   webAuthEnabled?: boolean;
   folders?: FolderDto[];
   selectedFolderId?: string | null;
@@ -816,6 +819,7 @@ export const ConversationSidebar = React.memo(
     onUpdateTitle,
     onDelete,
     onCreateConversation,
+    onRefresh,
     webAuthEnabled = false,
     folders = [],
     selectedFolderId = null,
@@ -981,6 +985,82 @@ export const ConversationSidebar = React.memo(
       };
     }, [conversations.length]);
 
+    // #29 对策：侧边栏下拉刷新。滚动容器由 InfiniteScrollArea 挂载，按 id 取节点；
+    // touchmove 用原生监听（React 合成事件默认 passive，preventDefault 不生效），
+    // 在列表顶部下拉时阻止系统 overscroll 回弹并跟手展开指示器。
+    const PULL_MAX = 64;
+    const PULL_THRESHOLD = 44;
+    const [pullY, setPullY] = React.useState(0);
+    const [pullDragging, setPullDragging] = React.useState(false);
+    const [refreshing, setRefreshing] = React.useState(false);
+    const onRefreshRef = React.useRef(onRefresh);
+    onRefreshRef.current = onRefresh;
+    const pullRef = React.useRef({ startY: null as number | null, pulling: false });
+    const pullYRef = React.useRef(0);
+    const refreshingRef = React.useRef(false);
+
+    const updatePullY = React.useCallback((value: number) => {
+      pullYRef.current = value;
+      setPullY(value);
+    }, []);
+
+    React.useEffect(() => {
+      const el = document.getElementById("conversationScrollTarget");
+      if (!el || !onRefresh) return;
+
+      const onTouchStart = (event: TouchEvent) => {
+        if (refreshingRef.current || el.scrollTop > 0) {
+          pullRef.current = { startY: null, pulling: false };
+          return;
+        }
+        pullRef.current = { startY: event.touches[0]?.clientY ?? null, pulling: false };
+      };
+      const onTouchMove = (event: TouchEvent) => {
+        const { startY } = pullRef.current;
+        if (startY === null || refreshingRef.current) return;
+        const dy = (event.touches[0]?.clientY ?? startY) - startY;
+        if (dy > 0 && el.scrollTop <= 0) {
+          event.preventDefault();
+          pullRef.current.pulling = true;
+          setPullDragging(true);
+          updatePullY(Math.min(dy * 0.5, PULL_MAX));
+        } else if (dy < 0) {
+          pullRef.current.pulling = false;
+          setPullDragging(false);
+          updatePullY(0);
+        }
+      };
+      const onTouchEnd = () => {
+        const reached = pullRef.current.pulling && pullYRef.current >= PULL_THRESHOLD;
+        pullRef.current = { startY: null, pulling: false };
+        setPullDragging(false);
+        updatePullY(0);
+        const refresh = onRefreshRef.current;
+        if (!reached || !refresh) return;
+        refreshingRef.current = true;
+        setRefreshing(true);
+        void Promise.resolve(refresh())
+          .catch((error) => {
+            console.error("sidebar pull refresh failed", error);
+          })
+          .finally(() => {
+            refreshingRef.current = false;
+            setRefreshing(false);
+          });
+      };
+
+      el.addEventListener("touchstart", onTouchStart, { passive: true });
+      el.addEventListener("touchmove", onTouchMove, { passive: false });
+      el.addEventListener("touchend", onTouchEnd);
+      el.addEventListener("touchcancel", onTouchEnd);
+      return () => {
+        el.removeEventListener("touchstart", onTouchStart);
+        el.removeEventListener("touchmove", onTouchMove);
+        el.removeEventListener("touchend", onTouchEnd);
+        el.removeEventListener("touchcancel", onTouchEnd);
+      };
+    }, [onRefresh, updatePullY]);
+
     return (
       <Sidebar collapsible="offcanvas" variant="floating" className="longwave-sidebar-panel">
         <SidebarHeader>
@@ -1065,6 +1145,21 @@ export const ConversationSidebar = React.memo(
                 onRename={onRenameFolder}
                 onDelete={onDeleteFolder}
               />
+            )}
+            {onRefresh && (
+              <div
+                aria-hidden
+                className={cn(
+                  "flex items-center justify-center overflow-hidden text-muted-foreground",
+                  pullDragging ? "transition-none" : "transition-[height] duration-200",
+                )}
+                style={{ height: refreshing ? 40 : pullY }}
+              >
+                <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+                {refreshing && (
+                  <span className="ml-2 text-xs">{t("conversation_sidebar.refreshing")}</span>
+                )}
+              </div>
             )}
             <InfiniteScrollArea
               dataLength={conversations.length}
