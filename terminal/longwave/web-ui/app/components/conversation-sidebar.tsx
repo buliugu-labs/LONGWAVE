@@ -20,6 +20,7 @@ import {
   PinOff,
   Plus,
   RefreshCw,
+  RotateCwSquare,
   LogOut,
   Settings2,
   Sun,
@@ -1155,7 +1156,8 @@ export const ConversationSidebar = React.memo(
                 )}
                 style={{ height: refreshing ? 40 : pullY }}
               >
-                <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+                {/* 方形刷新图标（Buliugu：圆形太圆，换 RotateCwSquare 对齐全局方形语言） */}
+                <RotateCwSquare className={cn("size-4", refreshing && "animate-spin")} />
                 {refreshing && (
                   <span className="ml-2 text-xs">{t("conversation_sidebar.refreshing")}</span>
                 )}
