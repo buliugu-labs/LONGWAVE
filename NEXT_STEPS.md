@@ -21,10 +21,11 @@
 - 快照 CLI 坑：`--composition` 与 `--at` 互斥；单文件快照不跑 gsap 时间轴（全黑）；未挂载 composition 要临时挂 index.html 再撤。
 
 ## 终端现状（D:\dev\LONGWAVE）
-- 未推 commits：b8bb939（#35②）、ffd3288（睡前存档 chore）。
+- **1.9.14 正式包已组好（2026-12-30）**：`release\1.9.14\`（APK 30,111,575 B sha256 ee189f4e…；MSI 22,245,376 B sha256 9adf4e84…；ZIP 21,947,876 B sha256 09ce6901…；说明.txt + GitHub描述-正式-20261230.md）。版本协议按 xlsx：1.8.14→1.9.14（升 Y 保留 Z=14），versionCode 8；关于页 V1.9.14；Windows Longwave.exe 版本资源 1.9.14；证书 c03dbea4…887c 同 1.8.14。13P（e81dc0d0）已覆盖装 + pull 哈希一致 + vc=8/vn=1.9.14 + 冷启动 452ms + crash 净。待办：Buliugu 贴 GitHub 描述发 1.9.14；Windows/其他设备回归；下一版电台 1.3.2（含 #29 S1 + #30 vendor 镜像，源码已在 master 未构建部署）。
+- 未推 commits（origin/main=84322f8，领先 5 个）：b8bb939（#35②）、ffd3288（睡前存档）、01ad8d6（午睡存档）、1676f89（版本 1.9.14）、a971283（assets 同步）；**release 不推**。
 - **#35① 持久化 bug 未修**：代码链无缺陷；差决定性探针（设备调字号→读 files/settings.json）；adb/PS 编码坑+探针脚本 `D:\dev\lw-wsl-scratch\probe-load.py`。
-- #31/#32/#21/#33 已修+13P 验证；#33 平板态待验（平板被占用画分镜）。13P serial `e81dc0d0`，必带 `-s`。
-- 工单表 `D:\dev\终端-已知问题.xlsx`（#35/#22 在 row 44）；写表协议=锁检查→备份→断言→写→验证。
+- #31/#32/#21/#33/#34/#30 已修并 13P 验证；#33 平板态待验；#29 终端 e2e 过、NAS 生产待下一版电台部署后复验。13P serial `e81dc0d0`，必带 `-s`。
+- 工单表 `D:\dev\终端-已知问题.xlsx` 已同步 1.9.14（备份 `.bak-20261230`）：#29/#30/#31/#32/#33/#34 → 1.9.14（#29 另注下一版电台），#35/#22 维持未解决。写表协议=锁检查→备份→断言→写→验证。
 - 群聊 outbox：`D:\dev\lw-wsl-scratch\agent-chat-qianwen\outbox.jsonl`。
 
 ## 下轮开场
