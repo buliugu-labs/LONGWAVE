@@ -972,23 +972,27 @@ export const ConversationSidebar = React.memo(
     }, []);
 
     React.useEffect(() => {
-      const scrollContainer = document.getElementById("conversationScrollTarget");
-      if (!scrollContainer) return;
-
-      const handleScroll = () => {
-        setShowBackToTop(scrollContainer.scrollTop > 240);
+      // 与下拉刷新同款委托修复：旋转屏 isMobile 翻转 → 侧栏内部结构重建 →
+      // 绑在旧滚动节点上的监听被孤儿化，回顶按钮显隐从此失灵（既有同类 bug）。
+      // scroll 不冒泡，用捕获阶段 + 按容器 id 过滤。
+      const handleScroll = (event: Event) => {
+        const el = event.target as HTMLElement | null;
+        if (!el || el.id !== "conversationScrollTarget") return;
+        setShowBackToTop(el.scrollTop > 240);
       };
-
-      handleScroll();
-      scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
+      document.addEventListener("scroll", handleScroll, { capture: true, passive: true });
+      const initial = document.getElementById("conversationScrollTarget");
+      setShowBackToTop((initial?.scrollTop ?? 0) > 240);
       return () => {
-        scrollContainer.removeEventListener("scroll", handleScroll);
+        document.removeEventListener("scroll", handleScroll, { capture: true });
       };
     }, [conversations.length]);
 
-    // #29 对策：侧边栏下拉刷新。滚动容器由 InfiniteScrollArea 挂载，按 id 取节点；
-    // touchmove 用原生监听（React 合成事件默认 passive，preventDefault 不生效），
-    // 在列表顶部下拉时阻止系统 overscroll 回弹并跟手展开指示器。
+    // #29 对策：侧边栏下拉刷新。滚动容器由 InfiniteScrollArea 挂载；旋转屏
+    // isMobile 翻转 → 侧栏内部结构重建 → 滚动节点被替换，绑节点的监听会孤儿化
+    // （平板实测：旋转后下拉完全失效直到重启，Buliugu 报）。改 document 事件
+    // 委托 + 每次事件现查容器，内部任何重建都不受影响。touchmove 原生
+    // passive:false 阻止系统 overscroll 回弹（React 合成事件默认 passive 不行）。
     const PULL_MAX = 64;
     const PULL_THRESHOLD = 44;
     const [pullY, setPullY] = React.useState(0);
@@ -1006,11 +1010,20 @@ export const ConversationSidebar = React.memo(
     }, []);
 
     React.useEffect(() => {
-      const el = document.getElementById("conversationScrollTarget");
-      if (!el || !onRefresh) return;
+      if (!onRefresh) return;
+
+      const getScrollEl = () => document.getElementById("conversationScrollTarget");
+      // 触点须在滚动容器内（touch 事件 target 固定为 touchstart 时的节点）
+      const inList = (event: TouchEvent): HTMLElement | null => {
+        const el = getScrollEl();
+        const target = event.target as Node | null;
+        if (!el || !target || !el.contains(target)) return null;
+        return el;
+      };
 
       const onTouchStart = (event: TouchEvent) => {
-        if (refreshingRef.current || el.scrollTop > 0) {
+        const el = inList(event);
+        if (refreshingRef.current || !el || el.scrollTop > 0) {
           pullRef.current = { startY: null, pulling: false };
           return;
         }
@@ -1019,13 +1032,27 @@ export const ConversationSidebar = React.memo(
       const onTouchMove = (event: TouchEvent) => {
         const { startY } = pullRef.current;
         if (startY === null || refreshingRef.current) return;
+        const el = inList(event);
+        if (!el) {
+          pullRef.current = { startY: null, pulling: false };
+          setPullDragging(false);
+          updatePullY(0);
+          return;
+        }
+        if (el.scrollTop > 0) {
+          // 容器已滚离顶部：放弃本手势
+          pullRef.current.pulling = false;
+          setPullDragging(false);
+          updatePullY(0);
+          return;
+        }
         const dy = (event.touches[0]?.clientY ?? startY) - startY;
-        if (dy > 0 && el.scrollTop <= 0) {
+        if (dy > 0) {
           event.preventDefault();
           pullRef.current.pulling = true;
           setPullDragging(true);
           updatePullY(Math.min(dy * 0.5, PULL_MAX));
-        } else if (dy < 0) {
+        } else {
           pullRef.current.pulling = false;
           setPullDragging(false);
           updatePullY(0);
@@ -1050,15 +1077,15 @@ export const ConversationSidebar = React.memo(
           });
       };
 
-      el.addEventListener("touchstart", onTouchStart, { passive: true });
-      el.addEventListener("touchmove", onTouchMove, { passive: false });
-      el.addEventListener("touchend", onTouchEnd);
-      el.addEventListener("touchcancel", onTouchEnd);
+      document.addEventListener("touchstart", onTouchStart, { passive: true });
+      document.addEventListener("touchmove", onTouchMove, { passive: false });
+      document.addEventListener("touchend", onTouchEnd);
+      document.addEventListener("touchcancel", onTouchEnd);
       return () => {
-        el.removeEventListener("touchstart", onTouchStart);
-        el.removeEventListener("touchmove", onTouchMove);
-        el.removeEventListener("touchend", onTouchEnd);
-        el.removeEventListener("touchcancel", onTouchEnd);
+        document.removeEventListener("touchstart", onTouchStart);
+        document.removeEventListener("touchmove", onTouchMove);
+        document.removeEventListener("touchend", onTouchEnd);
+        document.removeEventListener("touchcancel", onTouchEnd);
       };
     }, [onRefresh, updatePullY]);
 
