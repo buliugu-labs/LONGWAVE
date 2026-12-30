@@ -219,6 +219,19 @@ pub async fn start(cfg: ServerConfig) -> anyhow::Result<ServerHandle> {
         settings_path.parent().unwrap_or(Path::new(".")).join("livesync"),
     ));
     sync_engine.clone().spawn_loop();
+    // #29 对策（Buliugu 2026-12-30）：打开软件自动同步一次。自动档常驻循环首拍虽
+    // 立即跑，但仅手动档（syncIntervalMinutes<=0）首拍不跑轮、且首拍可能被启动期
+    // 设置事件挤掉——这里补一发一次性任务兜底：busy 锁保证同刻只有一轮真跑
+    // （auto 档下多半被循环首拍占锁而跳过，零成本）；liveSyncEnabled=false 时
+    // sync_once(false) 内部跳过，不违背用户的同步开关。
+    {
+        let engine = Arc::clone(&sync_engine);
+        tokio::spawn(async move {
+            if let Err(e) = engine.sync_once(false).await {
+                tracing::warn!("startup sync failed: {e:#}");
+            }
+        });
+    }
     // 登录电台账号后立即启动同步：stationConfig 变为可用（或换号/换地址）时不等
     // 定时轮/5 秒 debounce，直接强制跑一轮（liveSyncEnabled 关闭时也同步这一次，
     // 对应「刚登录就该把数据对齐」；后续自动同步仍由 liveSyncEnabled 控制）。
