@@ -25,13 +25,13 @@
 - **Linux 版（2026-12-31 晚，Buliugu 点名今晚最后一次更新）**：**已封板**——deb `longwave_1.9.18_amd64.deb` 17,760,824 B `569df507…cb4b` + 免安装 `Longwave-1.9.18-linux-x64.tar.gz` 20,240,600 B `71a247aa…5b1b`（21:45 重打：Depends=libc6 (>= 2.34), libgcc-s1 + 包内文档 LF；大肥鱼两轮复验全绿，含 WSL 隔离 XDG 起服实测）；打包链 `72dc2dd`+`6b5ad1d`+`062d034`；形态 = lw-server Linux 二进制 + static + 启动器（start/stop/status/open，XDG 数据，固定口 39321）；兼容下限 Ubuntu 22.04+ / Debian 12+（glibc 2.34）；Tauri 原生窗口版（webkit2gtk）另议。随 1.9.18 一起交 Buliugu 推送+贴 release（5 资产）。
 - **电台 1.3.2 已部署核验全绿（2026-12-30 晚）**：产物 `release\station-1.3.2\`，**不推不 tag 等 Buliugu**（tag Station-v1.3.2 + GitHub release）。
 - **修复落地**：#35 字体跨设备 gate `6a86ce8`；#37 抽屉关菜单滑回 `29c76d7`；旋转屏下拉失效+回顶同款 `6a6298a`；D① 开 app 自动同步 `7d010f7`；D② 下拉刷新 `97630e7`+`e8cda78`；B 备份页按项同步 `cd98d8e`（UI 均已经 Buliugu 审通过）。#36 仍待排期；D 根因钻取（渲染 gate/resume 终态）仍待 Buliugu 拍板（对策已够日常用）。
-- 未推 commits：**24 个**（84322f8..本同步 commit；含 Linux 打包链 72dc2dd/6b5ad1d/062d034 + 本次 NEXT_STEPS 同步）；**release 不推**等 Buliugu。
+- **已推送+已发布（2026-12-31 晚，Buliugu 授权代执行）**：24 commits → origin/main（84322f8..73b9f52）；**Terminal-v1.9.18 正式版 release**（tag `Terminal-v1.9.18`，5 资产 APK/MSI/ZIP/deb/tar.gz 大小与本地逐一相等，正文=模板描述去注释头，八段齐全）；Station-v1.3.2 与 Terminal-v1.9.14 Pre-release 此前 Buliugu 已自发。剩本条文档同步 commit 未推。
 - 13P serial `e81dc0d0`、平板 `adb-f1f1225c-CNdqr9._adb-tls-connect._tcp`（Pad 7 Pro），必带 `-s`；平板未装 1.9.18（待 Buliugu 插上补）。
 - 工单表已同步 1.9.18（备份链 `.bak-20261230*`/`.bak-20261231-pre-align`/`.bak-20261231-release`/`.bak-20261231-a52`）；写表协议=锁检查→备份→断言→写→验证。
 - 群聊 outbox：`D:\dev\lw-wsl-scratch\agent-chat-qianwen\outbox.jsonl`（inbox 同目录；Temp 下的 agent_chat 路径是假的）。
 
 ## 下轮开场
-1. ~~Linux 构建收尾~~ 已封板（大肥鱼复验通过）；剩：随 1.9.18 交 Buliugu
-2. 等 Buliugu：推 24 commits + 贴 1.9.18 release（5 资产：APK/MSI/ZIP/deb/tar.gz）+ 电台 tag/release
-3. 平板补装 1.9.18（插上后三件套）
-4. 可选：Tauri Linux 原生窗口版评估（webkit2gtk）；D 根因钻取拍板
+1. ~~Linux 构建收尾~~ 已封板；~~推送+贴 release~~ 已执行（Terminal-v1.9.18 正式版 + 5 资产）
+2. 平板补装 1.9.18（插上后三件套）
+3. 可选：Tauri Linux 原生窗口版评估（webkit2gtk）；D 根因钻取拍板
+4. 本条文档同步 commit 未推（docs-only，攒着或随下次一起推）
