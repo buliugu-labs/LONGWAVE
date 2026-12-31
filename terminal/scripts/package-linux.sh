@@ -7,6 +7,8 @@
 #   Longwave-<ver>-linux-<arch>.tar.gz     （usr/ 前缀便携包：解压即可跑，或 tar -C / -xzf 系统安装）
 #   各产物同名 .sha256
 set -euo pipefail
+# WSL root 非交互 shell 不读 .profile，cargo 在 ~/.cargo/bin 里得手动挂上
+export PATH="/root/.cargo/bin:${HOME}/.cargo/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TERMINAL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"     # terminal/
@@ -49,6 +51,13 @@ STATIC_SRC="$BUILD/web-ui/build/client"
 STATIC_N="$(find "$STATIC_SRC" -type f | wc -l)"
 echo "static files: $STATIC_N"
 
+# LICENSE 位置：workspace 优先，仓库根兜底（终端的 LICENSE 在仓库根）
+LICENSE_SRC=""
+for cand in "$WS/LICENSE" "$REPO_DIR/LICENSE"; do
+  if [ -f "$cand" ]; then LICENSE_SRC="$cand"; break; fi
+done
+[ -n "$LICENSE_SRC" ] || { echo "error: LICENSE not found" >&2; exit 1; }
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -62,7 +71,7 @@ install -m 0755 "$SCRIPT_DIR/linux/longwave.sh" "$ROOT/usr/bin/longwave"
 sed -i 's/\r$//' "$ROOT/usr/bin/longwave"   # Windows 工作区可能带 CRLF，Linux 侧必须 LF
 cp -r "$STATIC_SRC/." "$ROOT/usr/share/longwave/static/"
 install -m 0644 "$REPO_DIR/README.md" "$ROOT/usr/share/doc/$PKG/README.md"
-install -m 0644 "$WS/LICENSE" "$ROOT/usr/share/doc/$PKG/copyright"
+install -m 0644 "$LICENSE_SRC" "$ROOT/usr/share/doc/$PKG/copyright"
 install -m 0644 "$SCRIPT_DIR/linux/longwave.desktop" "$ROOT/usr/share/applications/longwave.desktop"
 sed -i 's/\r$//' "$ROOT/usr/share/applications/longwave.desktop"
 
@@ -99,7 +108,7 @@ install -m 0755 "$SCRIPT_DIR/linux/longwave.sh" "$TROOT/usr/bin/longwave"
 sed -i 's/\r$//' "$TROOT/usr/bin/longwave"
 cp -r "$STATIC_SRC/." "$TROOT/usr/share/longwave/static/"
 install -m 0644 "$REPO_DIR/README.md" "$TROOT/usr/share/doc/$PKG/README.md"
-install -m 0644 "$WS/LICENSE" "$TROOT/usr/share/doc/$PKG/copyright"
+install -m 0644 "$LICENSE_SRC" "$TROOT/usr/share/doc/$PKG/copyright"
 TAR="$OUT_DIR/Longwave-${VER}-linux-${LINUX_ARCH}.tar.gz"
 rm -f "$TAR"
 tar -czf "$TAR" -C "$TROOT" usr
