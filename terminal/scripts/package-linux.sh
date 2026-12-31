@@ -72,6 +72,8 @@ sed -i 's/\r$//' "$ROOT/usr/bin/longwave"   # Windows 工作区可能带 CRLF，
 cp -r "$STATIC_SRC/." "$ROOT/usr/share/longwave/static/"
 install -m 0644 "$REPO_DIR/README.md" "$ROOT/usr/share/doc/$PKG/README.md"
 install -m 0644 "$LICENSE_SRC" "$ROOT/usr/share/doc/$PKG/copyright"
+# 文档 CRLF→LF（仓库 Windows 工作区可能带 CRLF，包内文档统一 LF——大肥鱼复核 nit）
+sed -i 's/\r$//' "$ROOT/usr/share/doc/$PKG/README.md" "$ROOT/usr/share/doc/$PKG/copyright"
 install -m 0644 "$SCRIPT_DIR/linux/longwave.desktop" "$ROOT/usr/share/applications/longwave.desktop"
 sed -i 's/\r$//' "$ROOT/usr/share/applications/longwave.desktop"
 
@@ -83,7 +85,7 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: cn451000 <cn451000@users.noreply.github.com>
 Homepage: https://longwave.buliugu.asia
-Depends: libc6
+Depends: libc6 (>= 2.34), libgcc-s1
 Description: Longwave Terminal - local AI chat client
  Longwave is a self-contained AI chat terminal: a local Rust server
  serves a bundled web UI (sessions, streaming chat, station sync).
@@ -109,6 +111,7 @@ sed -i 's/\r$//' "$TROOT/usr/bin/longwave"
 cp -r "$STATIC_SRC/." "$TROOT/usr/share/longwave/static/"
 install -m 0644 "$REPO_DIR/README.md" "$TROOT/usr/share/doc/$PKG/README.md"
 install -m 0644 "$LICENSE_SRC" "$TROOT/usr/share/doc/$PKG/copyright"
+sed -i 's/\r$//' "$TROOT/usr/share/doc/$PKG/README.md" "$TROOT/usr/share/doc/$PKG/copyright"
 TAR="$OUT_DIR/Longwave-${VER}-linux-${LINUX_ARCH}.tar.gz"
 rm -f "$TAR"
 tar -czf "$TAR" -C "$TROOT" usr
