@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Longwave
+Comment=Longwave AI chat terminal (local server + web UI)
+Exec=longwave
+Terminal=false
+Categories=Network;
+StartupNotify=false
