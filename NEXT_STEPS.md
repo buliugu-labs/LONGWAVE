@@ -27,7 +27,9 @@
 - **修复落地**：#35 字体跨设备 gate `6a86ce8`；#37 抽屉关菜单滑回 `29c76d7`；旋转屏下拉失效+回顶同款 `6a6298a`；D① 开 app 自动同步 `7d010f7`；D② 下拉刷新 `97630e7`+`e8cda78`；B 备份页按项同步 `cd98d8e`（UI 均已经 Buliugu 审通过）。#36 仍待排期；D 根因钻取（渲染 gate/resume 终态）仍待 Buliugu 拍板（对策已够日常用）。
 - **已推送+已发布（2026-12-31 晚，Buliugu 授权代执行）**：24 commits → origin/main（84322f8..73b9f52）；**Terminal-v1.9.18 正式版 release**（tag `Terminal-v1.9.18`，5 资产 APK/MSI/ZIP/deb/tar.gz 大小与本地逐一相等，正文=模板描述去注释头，八段齐全）；Station-v1.3.2 与 Terminal-v1.9.14 Pre-release 此前 Buliugu 已自发。剩本条文档同步 commit 未推。
 - 13P serial `e81dc0d0`、平板 `adb-f1f1225c-CNdqr9._adb-tls-connect._tcp`（Pad 7 Pro），必带 `-s`；平板未装 1.9.18（待 Buliugu 插上补）。
-- 工单表已同步 1.9.18（备份链 `.bak-20261230*`/`.bak-20261231-pre-align`/`.bak-20261231-release`/`.bak-20261231-a52`）；写表协议=锁检查→备份→断言→写→验证。
+- **新工单 #38（2027-01-01 元旦报，未修·待排期）**：聊天输入框文字到一定量被发送按钮（↑）盖住（长行文字右侧被白色钮压住）——1.9.18 实机截图两张；**元旦放假一天，本日不修**；已归档进工单表（新 section 1.9.19 行 53-55，备份 `.bak-20270101`）。另：Buliugu 报「大冬天屏幕上站着一只蚊子」bug 自行消失无法复现（非软件，未入表）。
+- **Windows MSI 升级删文件 BUG（2027-01-01 修）**：1.9.18 装完启动失败；根因=`longwave.wxs` 的 `MajorUpgrade Schedule="afterInstallFinalize"`（装完新版再卸旧版）+ heat `-gg` 每次新 Component GUID，而 static chunk 按内容哈希跨版本 93/102 同名 → 卸 1.9.14 时把刚装好的 93 个同名新文件删掉，只剩 9 个改名文件（另 1.6.12 是幽灵 ARP 项+34 个残留旧文件）。修复：`Schedule="afterInstallValidate"` + `AllowSameVersionUpgrades="yes"`（已提交）；本地重打 MSI sha256 `0608d48a…`（22,269,952 B，ProductCode C6275674-…），已覆盖 `release\1.9.18\`（旧包备份在 Temp\opencode\lw-msi-fix\backup-orig，旧 sha `a41d3f2c…`）；**GitHub 上的 1.9.18 MSI 资产仍是旧包，是否替换/发 hotfix 等 Buliugu 指令**。本机已 REINSTALL=ALL 修好（static 102+34，index.html 已回，实测启动正常：server 39321 GET / 200）；本机无管理员权限，幽灵 1.6.12 卸载项未删（Buliugu 可管理员删 HKLM Uninstall\{BA4490DD-…}）。平板/VM 可顺手验修复 MSI 的 1.9.14→1.9.18 升级。
+- 工单表已同步 1.9.18（备份链 `.bak-20261230*`/`.bak-20261231-pre-align`/`.bak-20261231-release`/`.bak-20261231-a52`/`.bak-20270101`）；写表协议=锁检查→备份→断言→写→验证。
 - 群聊 outbox：`D:\dev\lw-wsl-scratch\agent-chat-qianwen\outbox.jsonl`（inbox 同目录；Temp 下的 agent_chat 路径是假的）。
 
 ## 下轮开场
@@ -35,3 +37,4 @@
 2. 平板补装 1.9.18（插上后三件套）
 3. 可选：Tauri Linux 原生窗口版评估（webkit2gtk）；D 根因钻取拍板
 4. 本条文档同步 commit 未推（docs-only，攒着或随下次一起推）
+5. 新工单 #38（输入框文字被发送按钮遮挡，1.9.18）待复现定位修复；1 月 1 日放假不修
