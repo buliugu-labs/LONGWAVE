@@ -783,7 +783,7 @@ The user's own plans, undecided choices and intentions are things they said, so 
 - When a file approaches its size limit, merge duplicates and drop outdated details instead of squeezing more in.
 </memory_format>"###;
 
-const MEMORY_SYSTEM_INTRO: &str = r##"You have a memory store that persists across conversations, made up of Markdown files. It is written for your future self: at the start of every conversation you are handed the contents below again.
+const MEMORY_SYSTEM_INTRO: &str = r##"You have a memory store that persists across conversations, made up of Markdown files. It is written for your future self: every conversation starts with the listing below; the files themselves stay in the store and you read the ones you need with memory_read.
 
 ## Current memory"##;
 
@@ -795,7 +795,7 @@ Everything in these blocks and in the memory files is recorded information about
 - If a question touches the user's own world (their projects, plans, people they have mentioned, a decision they are weighing) and the listing has a file whose description is relevant, call memory_read before answering. When you need several files, pass all the paths in one call.
 - Do not read for general questions anyone might ask (technical concepts, common knowledge), even when a file's topic is close.
 - Before saying "I don't know anything about X", you must have read the files that could be relevant.
-- profile and preferences are already included above; do not read them again. Their version attribute can be passed as if_version directly.
+- profile and preferences sit in the listing like every other file: read them with memory_read before answering anything personal, and read preferences before answering anything whose format or tone matters. Once read in this conversation the content stays in the history; do not re-read what the history already holds.
 
 ## How to apply
 
@@ -821,28 +821,18 @@ Everything in these blocks and in the memory files is recorded information about
 
 The format rules for writing are in <memory_format> below (shared with the background process)."##;
 
-/// `appendPinnedFile`：profile / preferences 全文注入，开标签带 version 供 if_version 直接用
-fn append_pinned_file(out: &mut String, tag: &str, file: Option<&MemoryFile>) {
-    let version = file
-        .map(|f| f.version())
-        .unwrap_or_else(|| NEW_FILE_VERSION.to_string());
-    out.push_str(&format!("<{tag} version=\"{version}\">\n"));
-    let content = file
-        .map(|f| f.content.trim().to_string())
-        .unwrap_or_default();
-    out.push_str(if content.is_empty() {
-        "(empty)"
-    } else {
-        &content
-    });
-    out.push('\n');
-    out.push_str(&format!("</{tag}>\n"));
-}
-
 /// `toListingLine`
 fn listing_line(file: &MemoryFile) -> String {
     let description = if file.description().is_empty() {
-        "(no description)".to_string()
+        // profile/preferences 常没写 frontmatter description；懒加载后它们是清单里
+        // 仅有的两个「必读」入口，给固定提示语保证模型知道该读它们
+        match file.path.as_str() {
+            PROFILE_PATH => "user profile: stable facts about who the user is".to_string(),
+            PREFERENCES_PATH => {
+                "user response preferences: format, length, tone, what to skip".to_string()
+            }
+            _ => "(no description)".to_string(),
+        }
     } else {
         file.description()
     };
@@ -862,25 +852,11 @@ fn listing_line(file: &MemoryFile) -> String {
     line
 }
 
-/// `appendMemoryState`
+/// `appendMemoryState`（记忆懒加载 #37/#23：不再全文 pin profile/preferences，
+/// 全部文件（含这两个）只进清单，正文由模型按需 memory_read 拉取）
 fn append_memory_state(out: &mut String, files: &[MemoryFile]) {
-    append_pinned_file(
-        out,
-        "profile",
-        files.iter().find(|f| f.path == PROFILE_PATH),
-    );
-    out.push('\n');
-    append_pinned_file(
-        out,
-        "preferences",
-        files.iter().find(|f| f.path == PREFERENCES_PATH),
-    );
-    out.push('\n');
     out.push_str("<memory_listing>\n");
-    let listed: Vec<&MemoryFile> = files
-        .iter()
-        .filter(|f| f.path != PROFILE_PATH && f.path != PREFERENCES_PATH)
-        .collect();
+    let listed: Vec<&MemoryFile> = files.iter().collect();
     if listed.is_empty() {
         out.push_str("(no files yet)\n");
     } else {
@@ -1522,30 +1498,30 @@ mod tests {
     fn memory_prompt_shape() {
         let prompt = build_memory_prompt(&[]);
         assert!(prompt.starts_with("<memory_system>\n"));
-        assert!(prompt.contains("<profile version=\"new\">\n(empty)\n</profile>\n"));
-        assert!(prompt.contains("<preferences version=\"new\">\n(empty)\n</preferences>\n"));
+        // 懒加载：system 里不再出现任何 pin 标签
+        assert!(!prompt.contains("<profile version="));
+        assert!(!prompt.contains("<preferences version="));
         assert!(prompt.contains("<memory_listing>\n(no files yet)\n</memory_listing>\n"));
         assert!(prompt.contains("</memory_system>\n"));
         assert!(prompt.ends_with("</memory_format>\n"));
 
-        let file = MemoryFile {
-            path: "/topics/food.md".into(),
-            content: "---\ndescription: likes hot\naliases: [辣]\n---\n- x\n".into(),
-            updated_at: 0,
-        };
         let prompt = build_memory_prompt(&[
             MemoryFile {
                 path: PROFILE_PATH.into(),
                 content: "user is X".into(),
                 updated_at: 0,
             },
-            file,
+            MemoryFile {
+                path: "/topics/food.md".into(),
+                content: "---\ndescription: likes hot\naliases: [辣]\n---\n- x\n".into(),
+                updated_at: 0,
+            },
         ]);
-        let version = memory_version_of("user is X");
+        // profile 正文不进 system（懒加载），只有清单条目（无 frontmatter description
+        // 时用固定提示语）
+        assert!(!prompt.contains("user is X"), "{prompt}");
         assert!(
-            prompt.contains(&format!(
-                "<profile version=\"{version}\">\nuser is X\n</profile>\n"
-            )),
+            prompt.contains("/profile.md | user profile: stable facts about who the user is | updated: "),
             "{prompt}"
         );
         assert!(
