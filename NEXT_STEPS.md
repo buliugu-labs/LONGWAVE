@@ -33,7 +33,8 @@
 - 工单表已同步 1.9.18（备份链 `.bak-20261230*`/`.bak-20261231-pre-align`/`.bak-20261231-release`/`.bak-20261231-a52`/`.bak-20270101`）；写表协议=锁检查→备份→断言→写→验证。
 - 群聊 outbox：`D:\dev\lw-wsl-scratch\agent-chat-qianwen\outbox.jsonl`（inbox 同目录；Temp 下的 agent_chat 路径是假的）。
 
-- **1.9.19 包套已组齐（2027-01-02，release 推送等 Buliugu 指令）**：含 #37/#23 记忆懒加载 `e93df4c`、#38 输入框右缘留空 `675dd7c`、#39/#25 输入框长高+展开/收拢钮+动画 `1d6eb7e`/`6a18f46`、Windows MSI 升级顺序+VCRUNTIME140 修复 `0246606`/`6a9400b`。`release\1.9.19\` 五资产：MSI `ddcd1773…` / ZIP `e2c652b3…` / APK `612f86f2…`（13P 已装同款）/ deb `278e4759…` / tar.gz `a9b78cf9…`（deb 自检起服+API 探针全绿）。工单 #37/#23/#38/#39/#25 已关单（修复版本 1.9.19，备份 `.bak-20270102d`）。**主力机桌面 app 仍旧前端，双击 1.9.19 MSI（UAC）即升**；tag Terminal-v1.9.19 + release 资产等他多设备测完发话。桌面端展开钮在新前端本就存在（浏览器自检 `@e83 展开输入框`），此前"没有"是桌面 app 旧前端所致。
+- **1.9.19 包套已组齐（2027-01-02，release 推送等 Buliugu 指令）**：含 #37/#23 记忆懒加载 `e93df4c`、#38 输入框右缘留空 `675dd7c`、#39/#25 输入框长高+展开/收拢钮+动画 `1d6eb7e`/`6a18f46`、Windows MSI 升级顺序+VCRUNTIME140 修复 `0246606`/`6a9400b`。`release\1.9.19\` 五资产：MSI `ddcd1773…` / ZIP `e2c652b3…` / APK `612f86f2…`（13P 已装同款）/ deb `278e4759…` / tar.gz `a9b78cf9…`（deb 自检起服+API 探针全绿）。工单 #37/#23/#38/#39/#25 已关单（修复版本 1.9.19，备份 `.bak-20270102d`）。**主力机桌面 app 仍旧前端，双击 1.9.19 MSI（UAC）即升**。桌面端展开钮在新前端本就存在（浏览器自检 `@e83 展开输入框`），此前"没有"是桌面 app 旧前端所致。
+- **Terminal-v1.9.19 正式版 release 已发布（2027-01-02，Buliugu 指令）**：tag `Terminal-v1.9.19` @ `48f0441`，release id `507248760`，5 资产大小与本地逐一相等，正文=模板八段描述（`release\1.9.19\GitHub描述-正式-20270102.md`）；标题初版误带 1.9.18 特性清单、已 PATCH 订正为「输入框长文体验 + 记忆懒加载 + 随带 VCRUNTIME140 + MSI 升级顺序修复」。工单表验收备注行 65（备份 `.bak-20270102e`）。
 
 ## 盘务（2027-01-02）
 - **release 已归档到机械盘**：`E:\LONGWAVE-release-archive\LONGWAVE-release-20270102.zip`（0.91 GB，818 文件与原件逐一相等，sha256 `44f2a1ea…` + 旁车）；`D:\dev\LONGWAVE\release\` 已删。今后 `-PayloadDir`/复核要读 release 内容时先从该 zip 解到临时目录。
