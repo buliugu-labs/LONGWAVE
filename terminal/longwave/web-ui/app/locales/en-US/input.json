@@ -115,6 +115,8 @@
     "placeholder_not_ready": "Please select a conversation first",
     "send_hint_enter": "Press Enter to send, Shift + Enter for newline",
     "send_hint_newline": "Press Shift + Enter to send, Enter for newline",
+    "expand_input": "Expand input box",
+    "collapse_input": "Collapse input box",
     "long_text_as_file": "Long text converted to file attachment"
   }
 }

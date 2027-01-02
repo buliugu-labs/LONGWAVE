@@ -7,7 +7,9 @@ import {
   FileDown,
   Image,
   LoaderCircle,
+  Maximize2,
   Mic,
+  Minimize2,
   PackageIcon,
   Plus,
   Square,
@@ -39,6 +41,9 @@ import { resolveFileUrl } from "~/lib/files";
 import { cn } from "~/lib/utils";
 import api from "~/services/api";
 import type { ConversationDto, UIMessagePart, UploadFilesResponseDto } from "~/types";
+
+// 文字量达到该阈值才出现输入框展开/收拢钮（#39/#25）
+const EXPAND_INPUT_MIN_CHARS = 120;
 
 export interface ChatInputProps {
   value: string;
@@ -232,6 +237,8 @@ function ChatInputInner({
   const [extensionMenuOpen, setExtensionMenuOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [dragActive, setDragActive] = React.useState(false);
+  // 长文回看：文字量达阈值出现展开/收拢钮，展开抬高输入框上限（#39/#25）
+  const [inputExpanded, setInputExpanded] = React.useState(false);
   const dragDepthRef = React.useRef(0);
 
   const isEmpty = value.trim().length === 0 && attachments.length === 0;
@@ -624,7 +631,12 @@ function ChatInputInner({
               }}
               placeholder={placeholder}
               disabled={!ready || disabled}
-              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:h-11 mob:min-h-0 mob:pt-3 mob:pr-11"
+              className={cn(
+                // 移动端去固定高（原 mob:h-11 把框锁死只能内滚），随 field-sizing 长高；
+                // 未展开设上限防遮满屏，展开后抬到 60vh 方便回看长文（#39/#25）
+                "min-h-[64px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:min-h-11 mob:pt-3 mob:pr-11",
+                inputExpanded ? "max-h-[60vh]" : "max-h-[200px] mob:max-h-[32vh]",
+              )}
               rows={2}
             />
             {/* 移动端：发送按钮悬在输入区右下角（略离横线，与占位文字同高）；输入区压矮一档 */}
@@ -641,6 +653,30 @@ function ChatInputInner({
               />
             </div>
             <div className="min-w-0 flex-1" />
+            {value.length >= EXPAND_INPUT_MIN_CHARS ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 rounded-[3px] text-muted-foreground hover:text-foreground mob:size-10"
+                onClick={() => setInputExpanded((expanded) => !expanded)}
+                title={
+                  inputExpanded
+                    ? t("chat.collapse_input")
+                    : t("chat.expand_input")
+                }
+                aria-label={
+                  inputExpanded
+                    ? t("chat.collapse_input")
+                    : t("chat.expand_input")
+                }
+              >
+                {inputExpanded ? (
+                  <Minimize2 className="size-4 mob:size-5" />
+                ) : (
+                  <Maximize2 className="size-4 mob:size-5" />
+                )}
+              </Button>
+            ) : null}
             <ModelList
               disabled={!canSwitchModel}
               className="max-w-[120px] sm:max-w-56"
