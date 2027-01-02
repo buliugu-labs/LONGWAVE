@@ -624,7 +624,7 @@ function ChatInputInner({
               }}
               placeholder={placeholder}
               disabled={!ready || disabled}
-              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:h-11 mob:min-h-0 mob:pt-3"
+              className="min-h-[64px] max-h-[200px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:h-11 mob:min-h-0 mob:pt-3 mob:pr-11"
               rows={2}
             />
             {/* 移动端：发送按钮悬在输入区右下角（略离横线，与占位文字同高）；输入区压矮一档 */}
