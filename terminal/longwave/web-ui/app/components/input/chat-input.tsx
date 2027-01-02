@@ -634,7 +634,7 @@ function ChatInputInner({
               className={cn(
                 // 移动端去固定高（原 mob:h-11 把框锁死只能内滚），随 field-sizing 长高；
                 // 未展开设上限防遮满屏，展开后抬到 60vh 方便回看长文（#39/#25）
-                "min-h-[64px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:min-h-11 mob:pt-3 mob:pr-11",
+                "min-h-[64px] resize-none border-0 bg-transparent dark:bg-transparent p-2 text-sm shadow-none focus-visible:ring-0 mob:min-h-11 mob:pt-3 mob:pr-11 transition-[max-height] duration-300 ease-out",
                 inputExpanded ? "max-h-[60vh]" : "max-h-[200px] mob:max-h-[32vh]",
               )}
               rows={2}
