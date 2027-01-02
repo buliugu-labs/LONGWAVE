@@ -33,6 +33,11 @@
 - 工单表已同步 1.9.18（备份链 `.bak-20261230*`/`.bak-20261231-pre-align`/`.bak-20261231-release`/`.bak-20261231-a52`/`.bak-20270101`）；写表协议=锁检查→备份→断言→写→验证。
 - 群聊 outbox：`D:\dev\lw-wsl-scratch\agent-chat-qianwen\outbox.jsonl`（inbox 同目录；Temp 下的 agent_chat 路径是假的）。
 
+## 盘务（2027-01-02）
+- **release 已归档到机械盘**：`E:\LONGWAVE-release-archive\LONGWAVE-release-20270102.zip`（0.91 GB，818 文件与原件逐一相等，sha256 `44f2a1ea…` + 旁车）；`D:\dev\LONGWAVE\release\` 已删。今后 `-PayloadDir`/复核要读 release 内容时先从该 zip 解到临时目录。
+- 空间大头=构建缓存：`terminal\longwave\target\debug` 79.6 GB + `station\target\debug` 18.5 GB + `terminal\src-tauri\target\debug` 3.1 GB ≈ 101 GB；release profile target 共 ~6.5 GB（打包源，留）；node_modules 0.31 GB（留）；`station\vendor` 4.2 GB 是 vendored 源码（留）。debug 缓存删否等 Buliugu 拍板。
+- **A 档缓存搬迁（2027-01-02，Buliugu 拍板）**：陈旧缓存搬 `E:\LONGWAVE-cache-archive\`（复制→校验文件数/字节→删源）：`station\target\debug`、`terminal\src-tauri\target\debug`、`station\vendor\lw-core\target`（vendor 源码本体留）、android 交叉缓存四目录。**终端 `target\debug`（79.6 GB）留 D:** 保日常增量编译。恢复法：哪个项目要重建，把对应目录从 E: 拷回 D: 原绝对路径即可（cargo 指纹绑路径，拷回增量照旧）。station 旧发布载荷（dist 48 文件）归档 `E:\LONGWAVE-release-archive\station-dist-20270102.zip`（sha `ea7e4aee…`）后删源。
+
 ## 下轮开场
 1. ~~Linux 构建收尾~~ 已封板；~~推送+贴 release~~ 已执行（Terminal-v1.9.18 正式版 + 5 资产）
 2. 平板补装 1.9.18（插上后三件套）
