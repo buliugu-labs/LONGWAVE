@@ -67,6 +67,12 @@ $stage = Join-Path $OutDir ".msi-stage-$version"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $payload = Join-Path $stage "Longwave"
 New-Item -ItemType Directory -Force -Path $payload | Out-Null
+# --- VC++ 运行时 DLL 随包携带：longwave-server.exe 动态链接 VCRUNTIME140.dll，
+#     干净系统（无 VC++ redist）会弹「找不到 VCRUNTIME140.dll」系统错误；
+#     从 System32 拷一份进载荷（MSI 与 zip 共用），加载器优先搜应用目录。 ---
+$vcDll = Join-Path $env:SystemRoot "System32\VCRUNTIME140.dll"
+if (-not (Test-Path $vcDll)) { throw "VCRUNTIME140.dll not found in $env:SystemRoot\System32" }
+Copy-Item $vcDll (Join-Path $payload "VCRUNTIME140.dll") -Force
 if (-not $PayloadDir) {
     $shellExe = Join-Path $terminal "src-tauri\target\release\lw-shell.exe"
     $serverExe = Join-Path $terminal "longwave\target\release\longwave-server.exe"

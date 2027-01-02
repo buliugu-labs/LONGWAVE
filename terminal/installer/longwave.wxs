@@ -65,10 +65,14 @@
       <ComponentGroupRef Id="StaticFiles" />
     </Feature>
 
-    <!-- 主程序（与免安装包 zip 内容一致） -->
+    <!-- 主程序（与免安装包 zip 内容一致）；VCRUNTIME140.dll 随包携带
+         （server 动态链接 C++ 运行时，干净系统缺它会弹系统错误；
+         加载器优先搜应用目录，放 exe 同侧即可），由 package-msi.ps1 从
+         System32 拷入载荷。 -->
     <Component Id="MainFiles" Directory="INSTALLFOLDER" Guid="{E5D78FDF-F2D4-4082-987F-B61148DF6137}">
       <File Id="ShellExe" Name="Longwave.exe" Source="$(var.SrcDir)\Longwave.exe" KeyPath="yes" />
       <File Id="ServerExe" Name="longwave-server.exe" Source="$(var.SrcDir)\longwave-server.exe" />
+      <File Id="VcRuntime140" Name="VCRUNTIME140.dll" Source="$(var.SrcDir)\VCRUNTIME140.dll" />
     </Component>
 
     <!-- 开始菜单快捷方式 -->
