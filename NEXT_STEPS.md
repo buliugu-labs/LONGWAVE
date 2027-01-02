@@ -38,6 +38,13 @@
 - 空间大头=构建缓存：`terminal\longwave\target\debug` 79.6 GB + `station\target\debug` 18.5 GB + `terminal\src-tauri\target\debug` 3.1 GB ≈ 101 GB；release profile target 共 ~6.5 GB（打包源，留）；node_modules 0.31 GB（留）；`station\vendor` 4.2 GB 是 vendored 源码（留）。debug 缓存删否等 Buliugu 拍板。
 - **A 档缓存搬迁（2027-01-02，Buliugu 拍板）**：陈旧缓存搬 `E:\LONGWAVE-cache-archive\`（复制→校验文件数/字节→删源）：`station\target\debug`、`terminal\src-tauri\target\debug`、`station\vendor\lw-core\target`（vendor 源码本体留）、android 交叉缓存四目录。**终端 `target\debug`（79.6 GB）留 D:** 保日常增量编译。恢复法：哪个项目要重建，把对应目录从 E: 拷回 D: 原绝对路径即可（cargo 指纹绑路径，拷回增量照旧）。station 旧发布载荷（dist 48 文件）归档 `E:\LONGWAVE-release-archive\station-dist-20270102.zip`（sha `ea7e4aee…`）后删源。
 
+## 本轮修复计划（2027-01-02 晚，Buliugu 授权直接开推）
+目标：#37/#23 + #38 入新 tag **1.9.19**（版本协议 Z 线累加），与已落 Windows 修复 0246606/6a9400b 同车。
+1. **#37/#23 记忆懒加载**（`lw-core/src/memory.rs` + `station/vendor/lw-core` 同步）：现状 build_memory_prompt 每轮注入 profile/preferences **全文**（pin）+ 其余文件清单 + 规则；memory_read 等 6 工具已存在。改：去掉全文 pin，profile/preferences 进 `<memory_listing>`（description 空时给固定提示语）；规则文案改「profile/preferences 在清单里，答个人/格式敏感问题前 memory_read 读一次、结果留在会话历史」；单测（memory_prompt_shape 等）同步；**station vendor 副本同改**（终端模式电台侧组装请求）。验证 `cargo test -p lw-core`。
+2. **#38 输入框遮挡**（`web-ui/app/components/input/chat-input.tsx`）：移动端发送钮 `absolute right-1 bottom-1.5` 悬输入区上、textarea 无右预留 → 长行被盖。改：Textarea 加 `mob:pr-11`（size-9 钮 + right-1 占位）。build 后**停一步等 Buliugu 目视审**（规则：修 UI 做一步停下）。
+3. **组包记账**：Cargo.toml workspace 版本 bump 1.9.19；APK/MSI/ZIP/deb/tar.gz 全套（MSI 含 Windows 修复）；xlsx 工单 #37/#23/#38 → 已解决/1.9.19（锁检查→备份→断言→写→验证）；NEXT_STEPS 记账。
+4. **推送**：代码 commit 直接推 origin/main；tag Terminal-v1.9.19 + release 资产等 Buliugu 真机/多设备确认后一声令下再推（既有约定）。
+
 ## 下轮开场
 1. ~~Linux 构建收尾~~ 已封板；~~推送+贴 release~~ 已执行（Terminal-v1.9.18 正式版 + 5 资产）
 2. 平板补装 1.9.18（插上后三件套）
